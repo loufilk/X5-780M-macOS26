@@ -11,7 +11,26 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
  #include <IOKit/IOLib.h>
  #include <IOKit/pci/IOPCIDevice.h>
  #include <IOKit/graphics/IOFramebuffer.h>
-@@ -93,13 +96,34 @@
+@@ -44,6 +47,9 @@
+ // measurements, and nvrm-accel.cpp times its presents against the last tick (gPhxVblLastAbs, gPhxFrameAbs).
+ static int gVblStaged = 1;
+ static SInt64 gVblN, gVblLateUsSum, gVblLateUsMax;
++static SInt64 x5VblMissed,x5VblService;
++SYSCTL_QUAD(_debug, OID_AUTO, phxfb_timer_skips, CTLFLAG_RD | CTLFLAG_LOCKED, &x5VblMissed, "VBL deadlines missed before dispatch");
++SYSCTL_QUAD(_debug, OID_AUTO, phxfb_service_skips, CTLFLAG_RD | CTLFLAG_LOCKED, &x5VblService, "VBL deadlines crossed in callback");
+ uint64_t gPhxVblLastAbs, gPhxFrameAbs;
+ volatile uint64_t gPhxVblSeq;   // ticks so far, counted before the handlers run: the display pipe completes on the next one
+ SYSCTL_INT(_debug, OID_AUTO, phxfb_vbl_staged, CTLFLAG_RW | CTLFLAG_LOCKED, &gVblStaged, 0,
+@@ -57,7 +63,7 @@
+             NULL, 0, phxfb_hdmi_sysctl, "I",
+             "1 = spawn PhxHDMIHead (external 1080p60 HDMI head), 0 = terminate it");
+ 
+-static struct sysctl_oid *const kFbOids[] = { &sysctl__debug_phxfb_alias, &sysctl__debug_phxfb_vbl_staged, &sysctl__debug_phxfb_vbl_n,
++static struct sysctl_oid *const kFbOids[] = { &sysctl__debug_phxfb_timer_skips,&sysctl__debug_phxfb_service_skips,&sysctl__debug_phxfb_alias, &sysctl__debug_phxfb_vbl_staged, &sysctl__debug_phxfb_vbl_n,
+                                               &sysctl__debug_phxfb_vbl_late_us_sum, &sysctl__debug_phxfb_vbl_late_us_max,
+                                               &sysctl__debug_phxfb_hdmi };
+ 
+@@ -93,13 +99,34 @@
      IOMemoryMap *fAliasMap = nullptr;
      IOMemoryMap *fMmio = nullptr;      // BAR5, for the backlight PWM
      IOService *fBacklight = nullptr;   // the brightness parameter handler, named "backlight"
@@ -47,7 +66,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
      bool fBeside = false;   // another framebuffer (the firmware's IONDRV one) already drives this GPU: not the console
      IOPhysicalAddress fBase = 0;
      uint32_t fWidth = 0, fHeight = 0, fRowBytes = 0;
-@@ -137,7 +161,7 @@
+@@ -137,7 +164,7 @@
              if (b && b->prepare() != kIOReturnSuccess) OSSafeReleaseNULL(b);
              if (!b) continue;
              fPoolRange = IORangeAllocator::withRange(bytes, PAGE_SIZE, 0, IORangeAllocator::kLocking);
@@ -56,7 +75,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
              fPool = b; fPoolKva = (uint8_t *)b->getBytesNoCopy(); fPoolBytes = bytes;
              fPoolPhys = b->getPhysicalSegment(0, nullptr, kIOMemoryMapperNone);
              PFBLOG("VRAM pool: %llu MB at phys 0x%llx", bytes >> 20, fPoolPhys);
-@@ -164,7 +188,8 @@
+@@ -164,7 +191,8 @@
  
      IOReturn vramAlloc(NVRMVramRequest *r) {
          if (!r || r->version != NVRM_VRAM_ABI_VERSION || !r->size) return kIOReturnBadArgument;
@@ -66,7 +85,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          if ((uint64_t)OSAddAtomic64((SInt64)bytes, &fVramBytes) + bytes > kVramCap) {
              OSAddAtomic64(-(SInt64)bytes, &fVramBytes);
              if (fRmLogged++ < 16) PFBLOG("VRAM: %llu bytes refused, %lld already out (cap %llu)", bytes, fVramBytes, kVramCap);
-@@ -193,15 +218,20 @@
+@@ -193,15 +221,20 @@
      IOReturn vramFree(NVRMVramRequest *r) {
          if (!r || r->version != NVRM_VRAM_ABI_VERSION) return kIOReturnBadArgument;
          if (IOSubMemoryDescriptor *s = OSDynamicCast(IOSubMemoryDescriptor, (OSObject *)r->handle)) {
@@ -90,7 +109,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          OSAddAtomic64(-(SInt64)b->getLength(), &fVramBytes);
          b->complete(); b->release();
          return kIOReturnSuccess;
-@@ -242,7 +272,7 @@
+@@ -242,7 +275,7 @@
          if (me->fStopping || me->fBlDark) return;
          const uint64_t at = mach_absolute_time(), due = me->fVblNext;
          uint64_t near; nanoseconds_to_absolutetime(50000, &near);
@@ -99,7 +118,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          if (due && at > due) {
              uint64_t ns; absolutetime_to_nanoseconds(at - due, &ns);
              const SInt64 us = (SInt64)(ns / 1000);
-@@ -250,23 +280,25 @@
+@@ -250,23 +283,29 @@
              if (us > gVblLateUsMax) gVblLateUsMax = us;
          }
          OSAddAtomic64(1, &gVblN);
@@ -117,7 +136,11 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
 -        me->fVblNext = (me->fVblNext && me->fVblNext + period > now) ? me->fVblNext + period : now + period;
          uint64_t lead; nanoseconds_to_absolutetime(1500000, &lead);
 -        thread_call_enter_delayed(me->fVblTimer, gVblStaged ? me->fVblNext - lead : me->fVblNext);
-+        const auto alarm=x5::alarmAt(tick,mach_absolute_time(),period,gVblStaged?lead:0);
++        const uint64_t finish=mach_absolute_time();
++        const auto late=x5::missed(due,at,period), service=x5::missed(tick,finish,period);
++        if(late)OSAddAtomic64((SInt64)late,&x5VblMissed);
++        if(service)OSAddAtomic64((SInt64)service,&x5VblService);
++        const auto alarm=x5::alarmAt(tick,finish,period,gVblStaged?lead:0);
 +        me->fVblNext = alarm.next;
 +        if (alarm.fire && !me->fStopping && !me->fBlDark)
 +            thread_call_enter_delayed(me->fVblTimer,alarm.fire);
@@ -131,7 +154,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
      void measureRefresh() {
          fPanelTimingValid = false;
          fPanelTiming = {};
-@@ -282,8 +314,22 @@
+@@ -282,8 +321,22 @@
          }
          const uint32_t ht = r[0x34c0 + 0x1b2a] + 1, vt = r[0x34c0 + 0x1b2f] + 1;
          const uint32_t c0 = r[0x34c0 + 0x1b4c] & 0xffffff; const uint64_t t0 = mach_absolute_time();
@@ -156,7 +179,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          const auto timingAfter = phx::readOtgTiming(r);
          mm->release();
          uint64_t ns; absolutetime_to_nanoseconds(t1 - t0, &ns);
-@@ -293,9 +339,14 @@
+@@ -293,9 +346,14 @@
          static const uint32_t kStd[] = { 48000, 50000, 60000, 75000, 90000, 100000, 120000, 144000, 165000, 240000 };
          for (uint32_t k : kStd) if (mhz > k * 49 / 50 && mhz < k * 51 / 50) { mhz = k; break; }
          if (mhz < 24000 || mhz > 360000) { PFBLOG("refresh: %u mHz measured, out of range - 60 Hz assumed", mhz); return; }
@@ -173,7 +196,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          PFBLOG("refresh: OTG0 %ux%u totals, %u frames in %llu us -> %u.%03u Hz", ht, vt, frames, ns / 1000, mhz / 1000, mhz % 1000);
      }
  
-@@ -340,23 +391,26 @@
+@@ -340,23 +398,26 @@
      }
      // Display sleep left the backlight lit over a black or torn frame (2026-10-25). Besides brightness 0, a connection
      // powered down goes dark and gets its level back on power-up; a brightness set while dark waits.
@@ -205,7 +228,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
              if (fVblTimer) {
                  uint64_t d; clock_interval_to_deadline((uint32_t)(fFrameNs / 1000), kMicrosecondScale, &d);
                  fVblNext = d;
-@@ -588,16 +642,17 @@
+@@ -588,16 +649,17 @@
      // The scan-out through the carve-out, once PhxBringup has published where the carve-out sits (phx-fb-phys) and only
      // if that view holds the pixels the BAR shows. NULL (copy through the BAR) until then.
      IOMemoryMap *aliasMap() {
@@ -227,7 +250,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
                  }
                  it->release();
              }
-@@ -608,9 +663,16 @@
+@@ -608,9 +670,16 @@
                      break;
                  }
              }
@@ -246,7 +269,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
                  if (IODeviceMemory *dm = IODeviceMemory::withRange(phys, bytes)) { m = dm->map(kIOMapWriteCombineCache); dm->release(); }
              if (m) {
                  const volatile uint32_t *a = (const volatile uint32_t *)m->getVirtualAddress();
-@@ -620,13 +682,14 @@
+@@ -620,13 +689,14 @@
                  for (uint64_t w = 0; w < words; w += step, n++) { const uint32_t x = a[w], y = b[w]; same += x == y; nz += y != 0; }
                  PFBLOG("alias: scan-out at BAR offset 0x%llx = system RAM 0x%llx: %u of %u samples match the BAR (%u non-zero)",
                         barOff, phys, same, n, nz);
@@ -264,7 +287,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
      }
      IOReturn callPlatformFunction(const OSSymbol *fn, bool wait, void *p1, void *p2, void *p3, void *p4) override {
          if (fn && fn->isEqualTo(NVRM_VRAM_FN_SCANOUT)) {
-@@ -650,22 +713,23 @@
+@@ -650,22 +720,23 @@
              if (!f || f->version != NVRM_FLIP_ABI_VERSION) return kIOReturnBadArgument;
              const bool home = (f->flags & 1u) != 0;
              uint64_t phys = (uint64_t)fBase;
@@ -302,7 +325,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
              f->flipResult = 0;
              return kIOReturnSuccess;
          }
-@@ -692,8 +756,15 @@
+@@ -692,8 +763,15 @@
      OSDeclareDefaultStructors(PhxHDMIHead)
  public:
      PhxAMDFB *fPrimary = nullptr;
@@ -319,7 +342,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
      IOMemoryMap *fSurfMap = nullptr;
      thread_call_t fVblTimer = nullptr;
      uint64_t fVblNext = 0;
-@@ -703,33 +774,20 @@
+@@ -703,33 +781,20 @@
  
      static void vblFire(thread_call_param_t p0, thread_call_param_t) {
          PhxHDMIHead *me = (PhxHDMIHead *)p0;
@@ -360,7 +383,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          setProperty("IOFBDependentID", 0x50485846ull << 32 | 2, 64);
          setProperty("IOFBDependentIndex", 1ull, 32);
          setProperty("IOFBGammaWidth", 8ull, 32);
-@@ -737,29 +795,27 @@
+@@ -737,29 +802,27 @@
          setProperty("DisplayGammaChannels", 3ull, 32);
          setProperty("DisplayGammaEntryCount", 256ull, 32);
          setProperty("DisplayGammaEntrySize", 1ull, 32);
@@ -399,7 +422,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          return true;
      }
  
-@@ -767,7 +823,8 @@
+@@ -767,7 +830,8 @@
      IOReturn powerStateDidChangeTo(IOPMPowerFlags, unsigned long, IOService *) override { return IOPMAckImplied; }
  
      void stop(IOService *provider) override {
@@ -409,7 +432,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          OSSafeReleaseNULL(fSurfMap);
          IOFramebuffer::stop(provider);
      }
-@@ -775,7 +832,7 @@
+@@ -775,7 +839,7 @@
      bool isConsoleDevice() override { return false; }
      IODeviceMemory *getApertureRange(IOPixelAperture aperture) override {
          if (aperture != kIOFBSystemAperture) return nullptr;
@@ -418,7 +441,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
      }
      IODeviceMemory *getVRAMRange() override { return getApertureRange(kIOFBSystemAperture); }
      const char *getPixelFormats() override { return IO32BitDirectPixels "\0"; }
-@@ -784,8 +841,8 @@
+@@ -784,8 +848,8 @@
      IOReturn getInformationForDisplayMode(IODisplayModeID mode, IODisplayModeInformation *info) override {
          if (mode != 1 || !info) return kIOReturnBadArgument;
          bzero(info, sizeof(*info));
@@ -429,7 +452,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          info->flags = kDisplayModeValidFlag | kDisplayModeSafeFlag | kDisplayModeDefaultFlag | kFramebufferSupportsGammaCorrection;
          return kIOReturnSuccess;
      }
-@@ -793,11 +850,11 @@
+@@ -793,11 +857,11 @@
      IOReturn getPixelInformation(IODisplayModeID mode, IOIndex depth, IOPixelAperture aperture, IOPixelInformation *pi) override {
          if (mode != 1 || depth != 0 || aperture != kIOFBSystemAperture || !pi) return kIOReturnUnsupportedMode;
          bzero(pi, sizeof(*pi));
@@ -443,7 +466,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          return kIOReturnSuccess;
      }
      IOReturn getCurrentDisplayMode(IODisplayModeID *mode, IOIndex *depth) override { if (mode) *mode = 1; if (depth) *depth = 0; return kIOReturnSuccess; }
-@@ -810,22 +867,15 @@
+@@ -810,22 +874,15 @@
          return kIOReturnSuccess;
      }
      IOItemCount getConnectionCount() override { return 1; }
@@ -475,7 +498,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          return kIOReturnSuccess;
      }
      IOReturn getAppleSense(IOIndex idx, UInt32 *senseType, UInt32 *primary, UInt32 *extended, UInt32 *displayType) override {
-@@ -840,7 +890,8 @@
+@@ -840,7 +897,8 @@
          switch (attr) {
          case kConnectionEnable: case kConnectionCheckEnable: *value = 1; return kIOReturnSuccess;
          case kConnectionFlags: *value = 0; return kIOReturnSuccess;
@@ -485,7 +508,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          case kConnectionColorModesSupported: case kConnectionColorMode: *value = 0x00000001; return kIOReturnSuccess;
          case kConnectionColorDepthsSupported: case kConnectionControllerColorDepth: case kConnectionControllerDepthsSupported:
              *value = 0x00000002; return kIOReturnSuccess;
-@@ -898,11 +949,13 @@
+@@ -898,11 +956,13 @@
              if (!r || r->version != NVRM_VRAM_ABI_VERSION) return kIOReturnBadArgument;
              if (!fSurfMap) return kIOReturnNotReady;
              r->kva = (void *)fSurfMap->getVirtualAddress();
@@ -502,7 +525,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          if (fPrimary) return fPrimary->callPlatformFunction(fn, wait, p1, p2, p3, p4);
          return IOFramebuffer::callPlatformFunction(fn, wait, p1, p2, p3, p4);
      }
-@@ -914,6 +967,7 @@
+@@ -914,6 +974,7 @@
  static PhxHDMINub *gPhxHDMINub = nullptr;
  
  int phxSpawnHdmi(int enable) {
@@ -510,7 +533,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
      if (enable) {
          if (gPhxHDMIHead) return 0;
          if (!gPhxPrimaryFB || !gPhxPrimaryFB->fPCI) {
-@@ -921,6 +975,50 @@
+@@ -921,6 +982,50 @@
              return -1;
          }
  
@@ -561,7 +584,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          gPhxHDMINub = new PhxHDMINub;
          if (!gPhxHDMINub) return -1;
          if (!gPhxHDMINub->init()) {
-@@ -951,10 +1049,12 @@
+@@ -951,10 +1056,12 @@
              return -1;
          }
  
@@ -577,7 +600,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
  
          if (!gPhxHDMIHead->attach(gPhxHDMINub)) {
              gPhxHDMIHead->release();
-@@ -979,7 +1079,7 @@
+@@ -979,7 +1086,7 @@
              return -1;
          }
  
@@ -586,7 +609,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          return 0;
      } else {
          if (!gPhxHDMIHead) return 0;
-@@ -997,14 +1097,39 @@
+@@ -997,14 +1104,39 @@
      }
  }
  
@@ -632,7 +655,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
  }
  
  // The panel's brightness as a display parameter. IOGraphics looks for parameter handlers under the framebuffer, and
-@@ -1109,8 +1234,8 @@
+@@ -1109,8 +1241,8 @@
  bool PhxAMDFB::start(IOService *provider)
  {
      fPCI = OSDynamicCast(IOPCIDevice, provider);
@@ -643,7 +666,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
  
      char arg[8];
      if (PE_parse_boot_argn("-phxfboff", arg, sizeof arg)) { PFBLOG("-phxfboff: leaving the firmware framebuffer"); return false; }
-@@ -1129,6 +1254,8 @@
+@@ -1129,6 +1261,8 @@
                     v.v_baseAddr, v.v_width, v.v_height, v.v_depth, v.v_rowBytes);
              return false;
          }
@@ -652,7 +675,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          fWidth = (uint32_t)v.v_width; fHeight = (uint32_t)v.v_height; fRowBytes = (uint32_t)v.v_rowBytes;
          uint64_t base = v.v_baseAddr;
          if (base >= 0xFFFF800000000000ull) {
-@@ -1137,7 +1264,7 @@
+@@ -1137,7 +1271,7 @@
              uint64_t found = 0;
              for (uint32_t i = 0; i < fPCI->getDeviceMemoryCount() && !found; i++) {
                  IODeviceMemory *dm = fPCI->getDeviceMemoryWithIndex(i);
@@ -661,7 +684,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
                  IODeviceMemory *sub = IODeviceMemory::withSubRange(dm, 0, 64u * 1024u);
                  IOMemoryMap *m = sub ? sub->map(kIOMapInhibitCache) : nullptr;
                  OSSafeReleaseNULL(sub);
-@@ -1153,10 +1280,11 @@
+@@ -1153,10 +1287,11 @@
              if (!found) { PFBLOG("the console surface is in none of the GPU's BARs: leaving the firmware framebuffer"); return false; }
              base = found;
          }
@@ -675,7 +698,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
              fSurfMap = sm->map(kIOMapWriteCombineCache); sm->release();
          }
          if (!fSurfMap) { PFBLOG("the console surface at 0x%llx would not map write-combined", (unsigned long long)fBase); return false; }
-@@ -1189,7 +1317,9 @@
+@@ -1189,7 +1324,9 @@
          measureRefresh();
          setProperty("PhxFBRefreshMilliHz", fRefreshMilliHz, 32);
          if (fHTotal) { setProperty("PhxFBHTotal", fHTotal, 32); setProperty("PhxFBVTotal", fVTotal, 32); }   // the AGDC's panel timing
@@ -686,7 +709,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          fVblTimer = thread_call_allocate(vblFire, this);
          if (fVblTimer) { uint64_t d; clock_interval_to_deadline((uint32_t)(fFrameNs / 1000), kMicrosecondScale, &d); fVblNext = d; thread_call_enter_delayed(fVblTimer, d); }
          static IOPMPowerState states[2] = {
-@@ -1197,8 +1327,22 @@
+@@ -1197,8 +1334,22 @@
              { 1, kIOPMDeviceUsable, kIOPMPowerOn, kIOPMPowerOn, 0, 0, 0, 0, 0, 0, 0, 0 },
          };
          PMinit();
@@ -709,7 +732,7 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
          phxAgdcInstall();
          if (!gAliasSysctl) { for (auto *o : kFbOids) sysctl_register_oid(o); gAliasSysctl = true; }
          PFBLOG("panel published: %ux%u row %u at 0x%llx (vbl timer %s)", fWidth, fHeight, fRowBytes,
-@@ -1210,20 +1354,24 @@
+@@ -1210,20 +1361,24 @@
  void PhxAMDFB::stop(IOService *provider)
  {
      fStopping = true;

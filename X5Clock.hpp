@@ -26,6 +26,10 @@ inline uint64_t phase(uint64_t due,uint64_t at,uint64_t period) {
     if (at<due) return due;
     return at-(at-due)%period;
 }
+// Separate timer scheduling losses from time spent running callbacks.
+inline uint64_t missed(uint64_t due,uint64_t now,uint64_t period) {
+    return due && now>due && period?(now-due)/period:0;
+}
 struct Alarm { uint64_t next, fire; };
 inline Alarm alarmAt(uint64_t last,uint64_t now,uint64_t period,uint64_t lead) {
     uint64_t base=phase(last,now,period);

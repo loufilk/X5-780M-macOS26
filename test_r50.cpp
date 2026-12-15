@@ -12,6 +12,7 @@
 #include "X5Wave.h"
 #include "X5SurfaceImport.h"
 #include "X5Spirv.h"
+#include "X5Clock.hpp"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -83,6 +84,16 @@ int main(){
         assert(x5_spirv_cacheable(bytes+1,32) && !x5_spirv_cacheable(w,28));
         for(unsigned n=0;n<65536;++n){w[6]=n<<16;assert(bool(x5_spirv_cacheable(w,32))==(n==2));}
         w[6]=2u<<16;w[4]=3;assert(!x5_spirv_cacheable(w,32));
+    }
+    {
+        for(uint64_t p:{8333333u,16666667u}){
+            for(unsigned i=1;i<=10000;i++){
+                uint64_t now=19+p*i+p/2,tick=x5::phase(19,now,p);
+                assert(x5::missed(19,now,p)==i && x5::missed(tick,now+p,p)==1);
+                assert(x5::alarmAt(tick,now+p,p,100).next>now+p);
+            }
+        }
+        assert(!x5::missed(0,100,1) && !x5::missed(1,2,0));
     }
     return 0;
 }
