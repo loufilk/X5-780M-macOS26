@@ -116,7 +116,7 @@ static void display(){
     cta[0]=2;cta[1]=3;cta[2]=6;cta[4]=0x41;cta[5]=16;reader.seal(1);
     Sink s{};
     REQUIRE(readSink(reader,s) && s.count==2);
-    for(int i=1;i<=3;i++){
+    for(int i=1;i<=4;i++){
         auto copy=reader;copy.calls=0;copy.fail=i;
         REQUIRE(!readSink(copy,s) && s.count==0);
     }
@@ -125,7 +125,7 @@ static void display(){
     const uint8_t timing[]={88,227,0,160,160,160,41,80,48,32,53,0,0,0,0,0,0,26};
     std::memcpy(p0+54,timing,sizeof timing);p0[126]=0;reader.seal(0);
     REQUIRE(readSink(reader,s) && s.supported==2);
-    p0[54]++;reader.seal(0);REQUIRE(!readSink(reader,s));
+    p0[71]|=128;reader.seal(0);REQUIRE(!readSink(reader,s));
     auto delay=[](unsigned){};
     uint32_t gpio[]={0x8000,0x101,0,0x101};
     DdcPins<decltype(delay)> pins{gpio,delay};

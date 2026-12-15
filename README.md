@@ -30,3 +30,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R4](docs/R4.md) 固件加载计划与休眠隔离
 * [R5](docs/R5.md) Metal 设备接口与缓存
 * [R6](docs/R6.md) 同池视频回放与系统编码接口
+* [R7](docs/R7.md) 外接显示时序、高刷新率与链路规划

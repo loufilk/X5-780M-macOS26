@@ -102,8 +102,10 @@ template<class Bus> bool readSink(Bus &bus,Sink &sink){
     if(!bus.block(0,tmp) || tmp[126]>3) return false;
     unsigned n=1+tmp[126];
     for(unsigned i=1;i<n;i++) if(!bus.block(i,tmp+128*i))return false;
-    if(!bus.block(0,again))return false;
-    for(unsigned j=0;j<128;j++)if(again[j]!=tmp[j])return false;
+    for(unsigned i=n;i>0;--i){
+        if(!bus.block(i-1,again))return false;
+        for(unsigned j=0;j<128;j++)if(again[j]!=tmp[128*(i-1)+j])return false;
+    }
     return sink.load(tmp,n*128);
 }
 }

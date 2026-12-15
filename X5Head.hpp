@@ -33,23 +33,26 @@ inline Mode mode(const Head &h){
         return {2560,1440,2720,1481,uint32_t(582000000000ull/(2720*1481)),2};
     return {};
 }
-inline bool active(const Head &h,uint64_t expectedMc) {
-    const Mode m=mode(h);
-    return m.flag && expectedMc && h.primary==expectedMc && h.inUse==expectedMc &&
+inline bool active(const Head &h,uint64_t expectedMc,Mode m) {
+    return m.flag && m.ht==h.totalH+1 && m.vt==h.totalV+1 && expectedMc && h.primary==expectedMc && h.inUse==expectedMc &&
         blankWidth(h.blankH,m.ht,m.w) &&
         blankWidth(h.blankV,m.vt,m.h) && h.control!=UINT32_MAX && (h.control&1) &&
         (h.config&0xfff)==8 && !(h.tiling&0x1f) && !(h.blank&1) &&
         !(h.compression&3) && (h.pitch&0x3fff)==m.w-1 &&
         (h.source&0x1100007)==0x1000001 && h.encoder!=UINT32_MAX && (h.encoder&0x101)==0x101;
 }
-inline bool adopt(const Head &a,const Head &b,uint64_t mc,uint64_t elapsedNs) {
-    if (!active(a,mc) || !active(b,mc) || mode(a).flag!=mode(b).flag || a.blankH!=b.blankH || a.blankV!=b.blankV ||
+inline bool active(const Head &h,uint64_t mc){return active(h,mc,mode(h));}
+inline bool adopt(const Head &a,const Head &b,uint64_t mc,uint64_t elapsedNs,Mode m) {
+    if (!active(a,mc,m) || !active(b,mc,m) || a.blankH!=b.blankH || a.blankV!=b.blankV ||
         a.config!=b.config || a.control!=b.control || a.source!=b.source || a.encoder!=b.encoder || a.tiling!=b.tiling ||
         a.compression!=b.compression || a.pitch!=b.pitch || a.blank!=b.blank ||
         elapsedNs<400000000ull || elapsedNs>1100000000ull) return false;
     const uint64_t count=uint64_t((b.count-a.count)&0xffffff)*1000000000ull;
-    const uint64_t expected=elapsedNs*mode(a).mHz/1000;
+    const uint64_t expected=elapsedNs*m.mHz/1000;
     return (count>=expected?count-expected:expected-count)<=1050000000ull;
+}
+inline bool adopt(const Head &a,const Head &b,uint64_t mc,uint64_t elapsedNs) {
+    return adopt(a,b,mc,elapsedNs,mode(a));
 }
 inline bool pitchValue(uint32_t old,uint32_t bytes,uint32_t width,uint32_t &value) {
     if(old==UINT32_MAX || !width || bytes%256 || bytes/4<width || bytes/4>0x4000) return false;
@@ -57,12 +60,48 @@ inline bool pitchValue(uint32_t old,uint32_t bytes,uint32_t width,uint32_t &valu
     return true;
 }
 // EDID is supplied by a separate reader. Never invent the sink's identity.
-// Conservative support for a 1080p60, CTA VIC 16, and the X5 desk display DTD.
+// Only linear 32-bit modes within the second framebuffer. Descriptors can
+// authorize adoption of an already active scanout, never signal generation.
+inline Mode detailed(const uint8_t *p){
+    if(!p || p[17]&128)return {};
+    unsigned clock=p[0]+256u*p[1];
+    unsigned w=p[2]+((p[4]&240)<<4), x=p[3]+((p[4]&15)<<8);
+    unsigned h=p[5]+((p[7]&240)<<4), y=p[6]+((p[7]&15)<<8);
+    unsigned front=p[8]+((p[11]&192)<<2), sync=p[9]+((p[11]&48)<<4);
+    unsigned vf=(p[10]>>4)+((p[11]&12)<<2), vs=(p[10]&15)+((p[11]&3)<<4);
+    if(!clock || clock>60000 || w<640 || w>2560 || h<480 || h>1600 || w%64 ||
+       !front || !sync || front+sync>x || !vf || !vs || vf+vs>y ||
+       p[15] || p[16] || (p[17]&0x79)!=0x18 || (w*h*4)%4096 || w*h*4>X5_EXT_BYTES)return {};
+    unsigned mhz=uint32_t(uint64_t(clock)*10000000ull/((w+x)*(h+y)));
+    if(mhz<48000 || mhz>165000)return {};
+    unsigned flag=w==1920 && h==1080 && x==280 && y==45 && clock==14850?1:
+                  w==2560 && h==1440 && x==160 && y==41 && clock==58200?2:4;
+    return {w,h,w+x,h+y,mhz,flag};
+}
 struct Sink {
     uint8_t bytes[512]{};
-    uint32_t count{0},supported{0};
+    uint32_t count{0},supported{0},used{0};
+    Mode timings[24]{};
+    void remember(Mode m){
+        if(!m.flag || used>=24)return;
+        for(unsigned i=0;i<used;i++){
+            const auto &t=timings[i];
+            if(t.w==m.w && t.h==m.h && t.ht==m.ht && t.vt==m.vt && t.mHz==m.mHz)return;
+        }
+        timings[used++]=m;
+    }
+    Mode observed(const Head &a,const Head &b,uint64_t mc,uint64_t ns) const{
+        Mode found{};
+        if(!count)return found;
+        for(unsigned i=0;i<used;i++){
+            if(!adopt(a,b,mc,ns,timings[i]))continue;
+            if(found.flag)return {}; // ambiguous clock
+            found=timings[i];
+        }
+        return found;
+    }
     bool load(const uint8_t *p,uint32_t length) {
-        count=supported=0;
+        count=supported=used=0;
         if(!p || length<128 || length>sizeof bytes || length%128 ||
            p[0] || p[7] || p[18]!=1 || (p[19]!=3 && p[19]!=4) ||
            !(p[20]&0x80) || p[126]+1u!=length/128) return false;
@@ -75,14 +114,8 @@ struct Sink {
             const auto *b=p+off;
             if(!off){
                 for(unsigned j=54;j<126;j+=18){
-                    const auto *d=b+j;
-                    unsigned clock=d[0]+256u*d[1];
-                    if(clock==14850 && !(d[17]&128) &&
-                       d[2]+((d[4]&0xf0)<<4)==1920 && d[3]+((d[4]&15)<<8)==280 &&
-                       d[5]+((d[7]&0xf0)<<4)==1080 && d[6]+((d[7]&15)<<8)==45) modes|=1;
-                    if(clock==58200 && !(d[17]&128) &&
-                       d[2]+((d[4]&0xf0)<<4)==2560 && d[3]+((d[4]&15)<<8)==160 &&
-                       d[5]+((d[7]&0xf0)<<4)==1440 && d[6]+((d[7]&15)<<8)==41) modes|=2;
+                    Mode m=detailed(b+j);
+                    remember(m);modes|=m.flag;
                 }
             } else if(b[0]==2 && b[2]){
                 const unsigned end=b[2];
@@ -90,8 +123,14 @@ struct Sink {
                 for(unsigned j=4;j<end;){
                     const unsigned tag=b[j]>>5,n=b[j]&31;
                     if(++j+n>end) return false;
-                    if(tag==2) for(unsigned k=0;k<n;k++) if((b[j+k]&127)==16) modes|=1;
+                    if(tag==2) for(unsigned k=0;k<n;k++) if(b[j+k]==16 || b[j+k]==144){
+                        remember({1920,1080,2200,1125,60000,1});modes|=1;
+                    }
                     j+=n;
+                }
+                for(unsigned j=end;j+18<=127;j+=18){
+                    Mode m=detailed(b+j);
+                    remember(m);modes|=m.flag;
                 }
             }
         }

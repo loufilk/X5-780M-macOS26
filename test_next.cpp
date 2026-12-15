@@ -50,7 +50,63 @@ static void media(){
     assert(encodeShape(3840,2160,1,120,true,true));
     assert(!encodeShape(1921,1080,1,60,false,false) && !encodeShape(1920,1080,601,60,false,false));
 }
+#include <initializer_list>
+#include "X5Ddc.hpp"
+#include <cstring>
+struct EdidBus{
+    unsigned calls=0;
+    bool change=false;
+    uint8_t edid[256]{};
+    bool block(unsigned n,uint8_t *to){
+        if(n>1)return false;
+        ++calls;std::memcpy(to,edid+128*n,128);
+        if(change && calls==3){++to[20];--to[127];}
+        return true;
+    }
+    void seal(){
+        for(unsigned offset:{0u,128u}){
+            edid[offset+127]=0;
+            for(unsigned i=offset;i<offset+127;i++)edid[offset+127]-=edid[i];
+        }
+    }
+};
+#include "X5Link.hpp"
+static void monitors(){
+    assert(!tmds(582000,600000,false).accepted && tmds(582000,600000,true).scdc==3);
+    assert(!tmds(582000,340000,true).accepted && tmds(148500,340000,false).accepted);
+    assert(displayPort(582000,4,5400).lanes==4 && !displayPort(582000,2,5400).accepted);
+    Train t;
+    assert(t.next(true,true,false,false,false)==Train::Clock);
+    assert(t.next(true,true,true,false,false)==Train::Equalize);
+    assert(t.next(true,true,true,true,true)==Train::Up);
+    assert(t.next(true,true,false,true,true)==Train::Failed);
+    assert(t.next(false,true,true,true,true)==Train::Down);
+    for(unsigned i=0;i<6;i++)t.next(true,true,false,false,false);
+    assert(t.phase==Train::Failed);
+    for(unsigned hz:{60u,90u,120u,144u}){
+        EdidBus bus;
+        auto *p=bus.edid;
+        for(unsigned i=1;i<7;i++)p[i]=255;
+        p[18]=1;p[19]=4;p[20]=128;p[126]=1;
+        p[128]=2;p[129]=3;p[130]=4;
+        const uint8_t desc[]={0,0,0x80,0x18,0x71,0x38,45,0x40,88,44,0x45,0,0,0,0,0,0,0x1e};
+        std::memcpy(p+132,desc,18);
+        unsigned clock=2200u*1125*hz/10000;
+        p[132]=clock&255;p[133]=clock>>8;bus.seal();
+        Sink sink{};
+        assert(readSink(bus,sink) && sink.used==1 && sink.timings[0].mHz==hz*1000);
+        Head a{};a.totalH=2199;a.totalV=1124;a.pitch=1919;a.config=8;a.control=1;
+        a.blankH=1999+(79<<16);a.blankV=1100+(20<<16);
+        a.encoder=0x101;a.source=0x1000001;a.inUse=a.primary=4096;a.count=0xffffff;
+        Head b=a;b.count=hz/2-1;
+        assert(sink.observed(a,b,4096,500000000).mHz==hz*1000);
+        b.count+=4;assert(!sink.observed(a,b,4096,500000000).flag);
+        bus.calls=0;bus.change=true;assert(!readSink(bus,sink) && !sink.count);
+        bus.change=false;p[149]|=128;bus.seal();assert(!readSink(bus,sink));
+    }
+}
 int main(){
+    monitors();
     media();
     resume();
     assert(!x5_shader_cost(SIZE_MAX,1) && !x5_shader_cost(1,SIZE_MAX));

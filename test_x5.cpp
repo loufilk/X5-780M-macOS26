@@ -248,6 +248,8 @@ static void edid(){
     sum(buf);CHECK(!s.load(buf,128));
     uint8_t *d=buf+54;
     d[0]=2;d[1]=58;d[2]=128;d[3]=24;d[4]=0x71;d[5]=56;d[6]=45;d[7]=0x40;
+    sum(buf);CHECK(!s.load(buf,128)); // reject missing sync data
+    d[8]=88;d[9]=44;d[10]=0x45;d[17]=0x1e;
     sum(buf);
     CHECK(s.load(buf,128) && !s.block(0) && s.block(1)[54]==2 && !s.block(2));
     CHECK(!s.load(buf,129) && !s.block(1));
