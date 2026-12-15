@@ -76,3 +76,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R34](docs/R34.md) Inspect default CoreAudio input and output without recording
 * [R35](docs/R35.md) Separate MT7922 attachment from interface and address readiness
 * [R36](docs/R36.md) Revalidate all three GPU apertures before post-wake register access
+* [R37](docs/R37.md) Measure sleep drain time and identify outstanding GPU queues

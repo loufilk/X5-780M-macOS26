@@ -137,5 +137,11 @@ int main(){
         assert(x5::preserved(a,a) && !x5::preserved(a,{a.base+4096,a.length}));
         assert(!x5::preserved(a,{a.base,4096}) && !x5::preserved({UINT64_MAX,1},{UINT64_MAX,1}));
     }
+    {
+        unsigned mask=0,step=0;
+        assert(x5::drain([&]{return step==0?3u:step==1?2u:0u;},[&]{return ++step<2;},mask));
+        assert(step==2 && !mask);
+        assert(!x5::drain([]{return 1u;},[]{return false;},mask) && mask==1);
+    }
     return 0;
 }
