@@ -84,3 +84,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R42](docs/R42.md) Roll back partial USB controller routing after power changes
 * [R43](docs/R43.md) Differentiate Bluetooth, USB and built-in audio routes
 * [R44](docs/R44.md) Measure advertised conferencing formats without capturing a frame
+* [R45](docs/R45.md) Tie Metal clear and readback to the exact X5 PCI parent

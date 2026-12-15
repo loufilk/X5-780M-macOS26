@@ -88,6 +88,76 @@ static unsigned number(io_registry_entry_t e,CFStringRef key){
     }
     return UINT32_MAX;
 }
+#import <Metal/Metal.h>
+#include "X5Readback.h"
+static bool x5Physical(uint64_t rid){
+    if(!rid)return false;
+    CFMutableDictionaryRef match=IORegistryEntryIDMatching(rid);
+    if(!match)return false;
+    io_registry_entry_t e=IOServiceGetMatchingService(kIOMainPortDefault,match);
+    for(unsigned depth=0;e && depth<12;depth++){
+        if(IOObjectConformsTo(e,"IOPCIDevice")){
+            int exact=x5_target(number(e,CFSTR("vendor-id")),number(e,CFSTR("device-id")),
+                number(e,CFSTR("revision-id")),number(e,CFSTR("subsystem-vendor-id")),
+                number(e,CFSTR("subsystem-id")));
+            IOObjectRelease(e);
+            return exact;
+        }
+        io_registry_entry_t next=IO_OBJECT_NULL;
+        kern_return_t rc=IORegistryEntryGetParentEntry(e,kIOServicePlane,&next);
+        IOObjectRelease(e);
+        if(rc)return false;
+        e=next;
+    }
+    if(e)IOObjectRelease(e);
+    return false;
+}
+static int graphics(void){
+    id<MTLDevice> gpu=nil;
+    for(id<MTLDevice> dev in MTLCopyAllDevices()){
+        if(!x5Physical(dev.registryID))continue;
+        if(gpu)return 6;
+        gpu=dev;
+    }
+    if(!gpu)return 6;
+    enum {width=256,height=144,pitch=width*4,bytes=pitch*height};
+    id<MTLCommandQueue> queue=[gpu newCommandQueue];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+        width:width height:height mipmapped:NO];
+    desc.storageMode=MTLStorageModePrivate;
+    desc.usage=MTLTextureUsageRenderTarget;
+    id<MTLTexture> tex=[gpu newTextureWithDescriptor:desc];
+    id<MTLBuffer> buf=[gpu newBufferWithLength:bytes options:MTLResourceStorageModeShared];
+    if(!queue || !tex || !buf.contents || buf.length<bytes)return 7;
+    for(unsigned i=0;i<16;i++)@autoreleasepool{
+        memset(buf.contents,0xa5,bytes);
+        const int red=i&1;
+        MTLRenderPassDescriptor *pass=[MTLRenderPassDescriptor renderPassDescriptor];
+        pass.colorAttachments[0].texture=tex;
+        pass.colorAttachments[0].loadAction=MTLLoadActionClear;
+        pass.colorAttachments[0].storeAction=MTLStoreActionStore;
+        pass.colorAttachments[0].clearColor=MTLClearColorMake(red,0,!red,1);
+        id<MTLCommandBuffer> cb=[queue commandBuffer];
+        id<MTLRenderCommandEncoder> render=[cb renderCommandEncoderWithDescriptor:pass];
+        if(!render)return 8;
+        [render endEncoding];
+        id<MTLBlitCommandEncoder> blit=[cb blitCommandEncoder];
+        if(!blit)return 8;
+        [blit copyFromTexture:tex sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0,0,0)
+            sourceSize:MTLSizeMake(width,height,1) toBuffer:buf destinationOffset:0
+            destinationBytesPerRow:pitch destinationBytesPerImage:bytes];
+        [blit endEncoding];
+        dispatch_semaphore_t done=dispatch_semaphore_create(0);
+        if(!done)return 8;
+        [cb addCompletedHandler:^(id<MTLCommandBuffer> completed){dispatch_semaphore_signal(done);}];
+        [cb commit];
+        if(dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC)))return 9;
+        if(cb.status!=MTLCommandBufferStatusCompleted || cb.error)return 10;
+        if(!x5_pixels(buf.contents,buf.length,width,height,pitch,red))return 11;
+    }
+    puts("{\"target\":\"X5HP4NAG\",\"metal_clear_blit\":16,\"pixels_checked\":589824}");
+    return 0;
+}
 static bool has(io_registry_entry_t e,const char *type){
     io_iterator_t it=IO_OBJECT_NULL;
     if(IORegistryEntryCreateIterator(e,kIOServicePlane,kIORegistryIterateRecursively,&it))return false;
@@ -173,6 +243,7 @@ static unsigned scan(void){
 int main(int argc,const char **argv){
     if(argc==2 && !strcmp(argv[1],"--audio")){int in=endpoint(1),out=endpoint(0);return in && out?0:4;}
     if(argc==2 && !strcmp(argv[1],"--camera")){@autoreleasepool{return cameras();}}
+    if(argc==2 && !strcmp(argv[1],"--graphics")){@autoreleasepool{return graphics();}}
     if(argc>2 || (argc==2 && strcmp(argv[1],"--watch")))return 2;
     const char *keys[]={"wifi_pci","wifi_wrapper","wifi_driver","wifi_interface","bt_usb","bt_fw_service",
         "bt_transport","camera_usb","hda_layout21","hda_codec","tpad_acpi","tpad_hid","tpad_multitouch","wifi_running","wifi_ipv4","wifi_global_v6"};

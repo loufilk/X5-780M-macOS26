@@ -23,6 +23,7 @@
 #include "X5Power.h"
 #include "X5Head.hpp"
 #include "X5Policy.hpp"
+#include "X5Readback.h"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -195,6 +196,19 @@ int main(){
             assert(x5::routeGroup(4,true,route)==(fault==5?4u:0u));
             assert(bits==(fault==5?15u:0u));
             assert(!x5::routeGroup(4,false,route) && bits==0);
+        }
+    }
+    {
+        assert(x5_target(0x1002,0x1900,0xba,0x1d05,0x5008));
+        assert(!x5_target(0x1002,0x1900,0x1ba,0x1d05,0x5008));
+        uint8_t pixels[]={0,0,255,255,1,2,0,0,255,255,3,4};
+        assert(x5_pixels(pixels,sizeof pixels,1,2,6,1));
+        assert(!x5_pixels(pixels,11,1,2,6,1) && !x5_pixels(pixels,12,1,2,6,0));
+        assert(!x5_pixels(pixels,12,1,2,0,1) && !x5_pixels(pixels,12,SIZE_MAX,2,6,1));
+        for(unsigned i=0;i<12;i++){
+            pixels[i]^=1;
+            assert(bool(x5_pixels(pixels,12,1,2,6,1))==(i%6>=4));
+            pixels[i]^=1;
         }
     }
     return 0;
