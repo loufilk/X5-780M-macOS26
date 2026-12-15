@@ -63,3 +63,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R21](docs/R21.md) Account for wired buffers across GPU clients
 * [R22](docs/R22.md) Use a deadline for buffer retirement and stop on lost VM health
 * [R23](docs/R23.md) Index live client buffers for sparse flush and handle reuse
+* [R24](docs/R24.md) Reject mixed-engine batches and discontinuous GPU address spans

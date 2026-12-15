@@ -8,6 +8,7 @@
 #include "X5Memory.hpp"
 #include "X5Retire.hpp"
 #include "X5Slots.hpp"
+#include "X5Submission.hpp"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -44,6 +45,16 @@ int main(){
         x5::Slots<64> small;
         for(unsigned i=0;i<=64;i++)small.set(i,true);
         assert(small.firstFree()==64 && small.next(63)==64);
+    }
+    {
+        uint32_t selected=0;
+        assert(x5::sameEngine(0,1,selected) && x5::sameEngine(1,1,selected));
+        assert(!x5::sameEngine(2,0,selected) && selected==1 && x5::sameEngine(0,0,selected));
+        const uint64_t half=1ull<<47;
+        for(uint64_t base:{half,2*half}){
+            assert(x5::canonicalSpan(base-4,4) && !x5::canonicalSpan(base-4,8));
+        }
+        assert(x5::canonicalSpan(half,4096) && !x5::canonicalSpan(0,4096));
     }
     return 0;
 }
