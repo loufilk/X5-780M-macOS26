@@ -1,6 +1,15 @@
 Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
 --- a/NVMTLDevice.m
 +++ b/NVMTLDevice.m
+@@ -141,7 +141,7 @@
+ - (instancetype)initWithAcceleratorPort:(mach_port_t)port;
+ @end
+ @protocol MTLDeviceSPI <NSObject> @end
+-@interface NVMTLDevice : MTLIOAccelDevice <MTLDevice, MTLDeviceSPI>
++@interface NVMTLDevice : MTLIOAccelDevice <MTLDevice, MTLDeviceSPI> { uint64_t _x5RegistryID; }
+ @end
+ #import "NVMTLObjects.h"
+ void nvmtl_vendor_compile_airs(NSDictionary<NSString *, NSString *> *airs,
 @@ -170,8 +170,20 @@
  - (id)nvmtlAppleTwinOf:(id)lib;
  @end
@@ -333,10 +342,23 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
  static bool nvmtl_process_is_allowed(void)
  {
      const char *me = getprogname();
-@@ -523,6 +235,13 @@
+@@ -523,6 +235,26 @@
  }
  
  @implementation NVMTLDevice
++@dynamic depth24Stencil8PixelFormatSupported; // NVMTLDevice_contract.m
++- (uint64_t)registryID { return _x5RegistryID; }
++- (uint64_t)maxTransferRate { return 0; }
++- (uint64_t)peerGroupID { return 0; }
++- (uint32_t)peerIndex { return 0; }
++- (uint32_t)peerCount { return 0; }
++- (NSUInteger)sparseTileSizeInBytes { return 0; }
++- (NSUInteger)maximumConcurrentCompilationTaskCount { return 1; }
++- (BOOL)supports32BitFloatFiltering { return NO; }
++- (BOOL)supports32BitMSAA { return NO; }
++- (BOOL)supportsQueryTextureLOD { return NO; }
++- (BOOL)supportsPullModelInterpolation { return NO; }
++- (NSUInteger)maxArgumentBufferSamplerCount { return x5_argument_sampler_capacity(); }
 +// Fixed internal APU. Keep shared-resource semantics conservative until
 +// CPU/GPU coherence has been validated, independent of package topology.
 +- (BOOL)isLowPower { return YES; }
@@ -347,7 +369,16 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
  + (void)load {
      char me[1200], ts[40] = "?"; time_t now = time(NULL); struct tm tm;
      if (localtime_r(&now, &tm)) strftime(ts, sizeof ts, "%Y-%m-%dT%H:%M:%S%z", &tm);
-@@ -577,13 +296,6 @@
+@@ -569,6 +301,8 @@
+     }
+     if (!nvmtl_process_is_allowed()) { nvlog("  not allow-listed: no device for %s", getprogname()); return nil; }
+     nvlog("MTLIOAccelDevice's initWithAcceleratorPort: -> %p", (__bridge void *)self);
++    uint64_t rid=0;
++    if(IORegistryEntryGetRegistryEntryID(port,&rid)==KERN_SUCCESS)_x5RegistryID=rid;
+     gNVMTLMainDevice = self;
+     nvmtl_install_hw_resource_pools(self);
+     [self nvmtlProbeGPUPass];
+@@ -577,13 +311,6 @@
          return nil;
      }
      nvmtl_gl_caps_enable();
@@ -361,3 +392,21 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
      SEL il = sel_registerName("initLimits");
      if ([self respondsToSelector:il]) {
          ((void (*)(id, SEL))objc_msgSend)(self, il);
+@@ -1624,7 +1351,7 @@
+                 nvlog("pipeline: %s writes alpha into A8 target(s) mask %#x (%lu B variant)", ff->_fname.UTF8String, a8mask, (unsigned long)fa.length);
+         }
+     }
+-    uint32_t rsc = (uint32_t)([d respondsToSelector:@selector(rasterSampleCount)] ? d.rasterSampleCount : d.sampleCount); if (!rsc) rsc = 1;
++    uint32_t rsc = (uint32_t)d.rasterSampleCount; if (!rsc) rsc = 1;
+     NSData *flk = nvmtl_varying_link(vf, ffx); const void *fsb = flk ? flk.bytes : ffx->_spirv.bytes; size_t fsl = flk ? flk.length : ffx->_spirv.length;
+     uint32_t tpt = 0, tcps = 0; int prc;
+     if (nvmtl_spirv_tess_info(vf->_spirv.bytes, vf->_spirv.length, &tpt, &tcps)) {
+@@ -2036,7 +1763,7 @@
+         default: return NO;
+     }
+ }
+-- (BOOL)supportsFeatureSet:(MTLFeatureSet)fs { return fs >= 10000 && fs <= 10005; }
++- (BOOL)supportsFeatureSet:(MTLFeatureSet)fs __attribute__((deprecated)) { return fs >= 10000 && fs <= 10005; }
+ - (id<MTLHeap>)newHeapWithDescriptor:(MTLHeapDescriptor *)hd {
+     if (!hd || !hd.size) { nvlog("newHeapWithDescriptor: no size"); return nil; }
+     NVMTLHeap *h = [NVMTLHeap new];

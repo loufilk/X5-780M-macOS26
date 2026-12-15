@@ -49,3 +49,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R11](docs/R11.md) Windows ASan 最小复现与基线
 * [R12](docs/R12.md) Windows ASan 的进程边界保护
 * [R13](docs/R13.md) Metal function table validation and typed nullable slots
+* [R14](docs/R14.md) Bind device and pipeline queries to existing implementations

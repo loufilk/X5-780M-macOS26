@@ -1,0 +1,152 @@
+Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
+--- a/NVMTLObjects.m
++++ b/NVMTLObjects.m
+@@ -772,6 +772,7 @@
+     return t;
+ }
+ @implementation NVMTLBuffer
++- (MTLBufferSparseTier)sparseBufferTier { return MTLBufferSparseTierNone; }
+ - (IOSurfaceRef)iosurface { return NULL; }
+ - (id<MTLTexture>)newTiledTextureWithDescriptor:(MTLTextureDescriptor *)d offset:(NSUInteger)offset bytesPerRow:(NSUInteger)bpr {
+     id<MTLTexture> t = [self newTextureWithDescriptor:d offset:offset bytesPerRow:bpr];
+@@ -1132,6 +1133,7 @@
+ }
+ unsigned long long nvmtl_tex_objs_released(void) { return nvmtl_tex_objs_gone; }
+ @implementation NVMTLTexture
++- (MTLTextureSparseTier)sparseTextureTier { return MTLTextureSparseTierNone; }
+ + (instancetype)alloc { nvmtl_tex_objs_made++; return [super alloc]; }
+ - (void)setResponsibleProcess:(int)pid { static int said; if (!said++) nvlog("setResponsibleProcess: pid %d on a texture - per-process attribution is not kept; nothing to set (said once)", pid); }
+ - (unsigned long long)protectionOptions { return 0; }
+@@ -1931,8 +1933,8 @@
+     NSNumber *k = [tr isKindOfClass:[NSDictionary class]] && [tr[@"control_point_count"] isKindOfClass:[NSNumber class]] ? tr[@"control_point_count"] : nil;
+     return k.integerValue > 0 ? k.integerValue : (NSInteger)n;
+ }
+-- (id<MTLArgumentEncoder>)newArgumentEncoderWithBufferIndex:(NSUInteger)index reflection:(MTLAutoreleasedArgument *)reflection {
+-    if (reflection) *reflection = (MTLArgument *)nvmtl_argument_for_buffer(self, index);
++- (id<MTLArgumentEncoder>)newArgumentEncoderWithBufferIndex:(NSUInteger)index reflection:(MTLAutoreleasedArgument *)reflection __attribute__((deprecated)) {
++    if (reflection) *reflection = (id)nvmtl_argument_for_buffer(self, index);
+     id<MTLArgumentEncoder> e = [self newArgumentEncoderWithBufferIndex:index];
+     nvlog("newArgumentEncoderWithBufferIndex:%lu reflection: -> %p (%s)", (unsigned long)index, (__bridge void *)e, _fname.UTF8String);
+     return e;
+@@ -2015,7 +2017,7 @@
+ @end
+ @implementation NVMTLArgument
+ - (NSString *)name { return _name ?: @""; }
+-- (MTLArgumentType)type { return _type; }
++- (MTLBindingType)type { return _type; }
+ - (MTLBindingAccess)access { return _access; }
+ - (NSUInteger)index { return _index; }
+ - (BOOL)isActive { return _active; }
+@@ -2035,9 +2037,15 @@
+ - (NSString *)description { return [NSString stringWithFormat:@"<arg %@ type %lu index %lu size %lu members %lu>", _name, (unsigned long)_type, (unsigned long)_index, (unsigned long)_bufSize, (unsigned long)_bufStruct->_members.count]; }
+ @end
+ @interface NVMTLBufferArgument : NVMTLArgument <MTLBufferBinding> @end
+-@implementation NVMTLBufferArgument @end
++@implementation NVMTLBufferArgument
++// All getters are provided by NVMTLArgument above.
++@dynamic name,type,access,index,used,argument,bufferAlignment,bufferDataSize,bufferDataType,bufferStructType,bufferPointerType;
++@end
+ @interface NVMTLTextureArgument : NVMTLArgument <MTLTextureBinding> @end
+-@implementation NVMTLTextureArgument @end
++@implementation NVMTLTextureArgument
++// All getters are provided by NVMTLArgument above.
++@dynamic name,type,access,index,used,argument,textureType,textureDataType,depthTexture,arrayLength;
++@end
+ @interface NVMTLStageInArgument : NVMTLBufferArgument @end
+ @implementation NVMTLStageInArgument
+ - (BOOL)isArgument { return NO; }
+@@ -2095,7 +2103,7 @@
+ static BOOL nvmtl_binding_active(NSDictionary *b) { id acc = b[@"access"]; return !([acc isKindOfClass:[NSString class]] && [acc isEqualToString:@"Unused"]); }
+ static NVMTLArgument *nvmtl_build_buffer_argument(NVMTLFunction *fn, NSUInteger index, NSDictionary *binding, NSDictionary *refl, NSDictionary *names) {
+     NVMTLArgument *a = [NVMTLBufferArgument new];
+-    a->_type = MTLArgumentTypeBuffer; a->_index = index; a->_active = nvmtl_binding_active(binding); a->_arrayLength = 1; a->_bufAlign = 16;
++    a->_type = MTLBindingTypeBuffer; a->_index = index; a->_active = nvmtl_binding_active(binding); a->_arrayLength = 1; a->_bufAlign = 16;
+     NSString *key = [NSString stringWithFormat:@"buffer:%lu", (unsigned long)index];
+     a->_name = names[@"args"][key] ?: [NSString stringWithFormat:@"buffer%lu", (unsigned long)index];
+     a->_access = nvmtl_access_for(binding[@"access"]);
+@@ -2187,14 +2195,14 @@
+                 [seenBuf addObject:@(idx)];
+                 [out addObject:nvmtl_build_buffer_argument(fn, idx, b, refl, names)];
+             } else if ([kind isEqualToString:@"Texture"] || [kind isEqualToString:@"TextureArray"] || [kind isEqualToString:@"StorageImage"]) {
+-                NVMTLArgument *a = [NVMTLTextureArgument new]; a->_type = MTLArgumentTypeTexture; a->_index = idx; a->_active = nvmtl_binding_active(b);
++                NVMTLArgument *a = [NVMTLTextureArgument new]; a->_type = MTLBindingTypeTexture; a->_index = idx; a->_active = nvmtl_binding_active(b);
+                 a->_name = names[@"args"][[NSString stringWithFormat:@"texture:%lu", (unsigned long)idx]] ?: [NSString stringWithFormat:@"texture%lu", (unsigned long)idx];
+                 a->_access = [kind isEqualToString:@"StorageImage"] ? MTLBindingAccessReadWrite : nvmtl_access_for(b[@"access"]);
+                 a->_texType = nvmtl_textype_for_shape(b[@"texture_shape"]); a->_texDataType = MTLDataTypeFloat;
+                 id loc = b[@"descriptor"]; a->_arrayLength = [loc isKindOfClass:[NSDictionary class]] && [loc[@"count"] unsignedLongValue] > 1 ? [loc[@"count"] unsignedLongValue] : 1;
+                 [out addObject:a];
+             } else if ([kind isEqualToString:@"Sampler"]) {
+-                NVMTLArgument *a = [NVMTLArgument new]; a->_type = MTLArgumentTypeSampler; a->_index = idx; a->_active = nvmtl_binding_active(b); a->_arrayLength = 1;
++                NVMTLArgument *a = [NVMTLArgument new]; a->_type = MTLBindingTypeSampler; a->_index = idx; a->_active = nvmtl_binding_active(b); a->_arrayLength = 1;
+                 a->_name = names[@"args"][[NSString stringWithFormat:@"sampler:%lu", (unsigned long)idx]] ?: [NSString stringWithFormat:@"sampler%lu", (unsigned long)idx];
+                 [out addObject:a];
+             }
+@@ -2203,7 +2211,7 @@
+             if (x->_type != y->_type) return x->_type < y->_type ? NSOrderedAscending : NSOrderedDescending;
+             return x->_index < y->_index ? NSOrderedAscending : x->_index > y->_index ? NSOrderedDescending : NSOrderedSame; }];
+         NSMutableString *s = [NSMutableString new];
+-        for (NVMTLArgument *a in out) [s appendFormat:@" %@(%lu)=%@%@", a->_type == MTLArgumentTypeBuffer ? @"buffer" : a->_type == MTLArgumentTypeTexture ? @"texture" : @"sampler",
++        for (NVMTLArgument *a in out) [s appendFormat:@" %@(%lu)=%@%@", a->_type == MTLBindingTypeBuffer ? @"buffer" : a->_type == MTLBindingTypeTexture ? @"texture" : @"sampler",
+                                        (unsigned long)a->_index, a->_name, a->_bufStruct ? [NSString stringWithFormat:@"[%lu members, %lu B]", (unsigned long)a->_bufStruct->_members.count, (unsigned long)a->_bufSize] : @""];
+         nvlog("REFL %s (%s): %lu argument(s)%s", fn->_fname.UTF8String ?: "?", fn->_stage.UTF8String ?: "?", (unsigned long)out.count, s.UTF8String);
+         fn->_arguments = out;
+@@ -2212,7 +2220,7 @@
+ }
+ NVMTLArgument *nvmtl_argument_for_buffer(NVMTLFunction *fn, NSUInteger index)
+ {
+-    for (NVMTLArgument *a in nvmtl_arguments_for_function(fn)) if (a->_type == MTLArgumentTypeBuffer && a->_index == index) return a;
++    for (NVMTLArgument *a in nvmtl_arguments_for_function(fn)) if (a->_type == MTLBindingTypeBuffer && a->_index == index) return a;
+     return nil;
+ }
+ static NSArray *nvmtl_stage_in_arguments(MTLRenderPipelineDescriptor *d)
+@@ -2229,7 +2237,7 @@
+     NSMutableArray *out = [NSMutableArray array]; __block NSUInteger n = 0;
+     [bufs enumerateIndexesUsingBlock:^(NSUInteger bi, BOOL *stop) {
+         NVMTLStageInArgument *a = [NVMTLStageInArgument new];
+-        a->_type = MTLArgumentTypeBuffer; a->_index = bi; a->_active = [live containsIndex:bi]; a->_arrayLength = 1; a->_bufAlign = 4;
++        a->_type = MTLBindingTypeBuffer; a->_index = bi; a->_active = [live containsIndex:bi]; a->_arrayLength = 1; a->_bufAlign = 4;
+         a->_access = MTLBindingAccessReadOnly; a->_bufSize = vd.layouts[bi].stride; a->_bufDataType = MTLDataTypeStruct;
+         a->_name = [NSString stringWithFormat:@"vertexBuffer.%lu", (unsigned long)n++];
+         [out addObject:a];
+@@ -2649,6 +2657,14 @@
+ 
+ #pragma mark - pipeline state
+ @implementation NVMTLRenderPipelineState
++// Backed by the mesh extension in NVMTLLibraryLoad.m.
++@dynamic maxTotalThreadsPerObjectThreadgroup,maxTotalThreadsPerMeshThreadgroup,objectThreadExecutionWidth,meshThreadExecutionWidth,maxTotalThreadgroupsPerMeshGrid;
++- (MTLRenderPipelineReflection *)reflection { return _descriptor ? nvmtl_render_reflection(_descriptor) : nil; }
++- (MTLSize)requiredThreadsPerTileThreadgroup { return MTLSizeMake(0,0,0); }
++- (MTLSize)requiredThreadsPerObjectThreadgroup { return MTLSizeMake(0,0,0); }
++- (MTLSize)requiredThreadsPerMeshThreadgroup { return MTLSizeMake(0,0,0); }
++// Vulkan owns pipeline storage and exposes no per-pipeline charge.
++- (NSUInteger)allocatedSize { return 0; }
+ - (void)dealloc { nvmtl_vk_pipeline_destroy(&_p); }
+ - (id<MTLDevice>)device { return (id<MTLDevice>)gNVMTLMainDevice; }
+ - (NSUInteger)maxTotalThreadsPerThreadgroup { return 1024; }
+@@ -4011,6 +4027,7 @@
+ @end
+ 
+ @implementation NVMTLDepthStencilState
++- (MTLResourceID)gpuResourceID { return (MTLResourceID){0}; } // No indirect depth handle.
+ - (NSString *)label { return _label; }
+ - (id<MTLDevice>)device { return (id<MTLDevice>)gNVMTLMainDevice; }
+ - (void)setLabel:(NSString *)l {}
+@@ -4053,6 +4070,9 @@
+ 
+ #pragma mark - compute / blit
+ @implementation NVMTLComputePipelineState
++- (MTLComputePipelineReflection *)reflection { return _function ? nvmtl_compute_reflection(_function) : nil; }
++- (MTLSize)requiredThreadsPerThreadgroup { return MTLSizeMake(0,0,0); }
++- (NSUInteger)allocatedSize { return 0; }
+ - (void)dealloc { nvmtl_vk_pipeline_destroy(&_p); }
+ - (BOOL)supportIndirectCommandBuffers { return _icb; }
+ - (MTLResourceID)gpuResourceID {
+@@ -5597,7 +5617,7 @@
+                     case NVP_DRAW3:
+                         [real drawPrimitives:(MTLPrimitiveType)c->i0 vertexStart:(NSUInteger)c->u0
+                                  vertexCount:(NSUInteger)c->u1]; n++; break;
+-                    case NVP_USERES:  [real useResource:(__bridge id)c->o0 usage:(MTLResourceUsage)c->u0]; n++; break;
++                    case NVP_USERES:  [real useResource:(__bridge id)c->o0 usage:(MTLResourceUsage)c->u0 stages:(MTLRenderStageVertex | MTLRenderStageFragment)]; n++; break;
+                     case NVP_USERES3: [real useResource:(__bridge id)c->o0 usage:(MTLResourceUsage)c->u0 stages:(MTLRenderStages)c->u1]; n++; break;
+                     case NVP_VBYTES:  [real setVertexBytes:c->p0 length:(NSUInteger)c->u0 atIndex:(NSUInteger)c->u1]; n++; break;
+                     case NVP_FBYTES:  [real setFragmentBytes:c->p0 length:(NSUInteger)c->u0 atIndex:(NSUInteger)c->u1]; n++; break;

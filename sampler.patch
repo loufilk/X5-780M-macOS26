@@ -10,3 +10,11 @@ Base-SHA256: d6970dd6cb696445c5fee49ee0d7097bfb855f1f4296d2bdb49b1cae56d51f91
  void nvmtl_vk_cmd_bind_set(nvk_cmdbuf *c, nvk_pipeline *p);
  int  nvmtl_vk_compute_pipeline_create(const void *cs, size_t n, nvk_pipeline *out);
  void nvmtl_vk_cmd_dispatch(nvk_cmdbuf *c, nvk_pipeline *p, uint32_t gx, uint32_t gy, uint32_t gz);
+@@ -221,6 +221,7 @@
+ int  nvmtl_vk_format_is_storage(uint32_t vkfmt);
+ int  nvmtl_vk_bind_storage_view(nvk_cmdbuf *c, uint32_t set, uint32_t index, void *view);
+ uint32_t nvmtl_vk_bindless_put(void *view);
++uint32_t x5_argument_sampler_capacity(void);
+ uint32_t nvmtl_vk_bindless_sampler_slot(void *vksampler);
+ void     nvmtl_vk_bindless_drop(uint32_t slot);
+ int  nvmtl_vk_pipeline_create_ex(const void *vs, size_t vn, const void *fs, size_t fn, uint32_t vkfmt, int hasDepth, nvk_pipeline *out);

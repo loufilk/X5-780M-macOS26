@@ -1,4 +1,6 @@
 {
+  "headers": "src/nmplugin/NVMTLObjects.h",
+  "objects": "src/nmplugin/NVMTLObjects.m",
   "library": "src/nmplugin/NVMTLLibraryLoad.m",
   "present": "src/phxaccel/accel/nvrm-accel.cpp",
   "panel": "tools/reims-office/panel26.c",

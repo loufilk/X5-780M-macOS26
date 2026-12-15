@@ -150,6 +150,17 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      for (NSUInteger k = 0; k < r.length; k++) [self setFragmentIntersectionFunctionTable:ts[k] atBufferIndex:r.location + k];
  }
  @end
+@@ -2542,8 +2564,8 @@
+     NSDictionary *names = nvmtl_air_names(stageFn);
+     NSMutableArray *out = [NSMutableArray new];
+     for (NVMTLArgument *a in nvmtl_arguments_for_function(kp->_function)) {
+-        if (a->_type == MTLArgumentTypeBuffer && (a->_index == 29 || a->_index == 30)) continue;
+-        NSString *k = [NSString stringWithFormat:@"%@:%lu", a->_type == MTLArgumentTypeBuffer ? @"buffer" : a->_type == MTLArgumentTypeTexture ? @"texture" : @"sampler", (unsigned long)a->_index];
++        if (a->_type == MTLBindingTypeBuffer && (a->_index == 29 || a->_index == 30)) continue;
++        NSString *k = [NSString stringWithFormat:@"%@:%lu", a->_type == MTLBindingTypeBuffer ? @"buffer" : a->_type == MTLBindingTypeTexture ? @"texture" : @"sampler", (unsigned long)a->_index];
+         NSString *n = names[@"args"][k]; if ([n isKindOfClass:[NSString class]]) a->_name = n;
+         [out addObject:a];
+     }
 @@ -2555,7 +2577,7 @@
  } @end
  @implementation NVMTLMeshInfo @end
