@@ -11,6 +11,7 @@
 #include "X5Submission.hpp"
 #include "X5Wave.h"
 #include "X5SurfaceImport.h"
+#include "X5Spirv.h"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -75,6 +76,13 @@ int main(){
         assert(!x5_surface_span(65536,SIZE_MAX,4096,4096,128,1,128));
         assert(!x5_surface_span(65536,4096,4096,4096,SIZE_MAX-31,SIZE_MAX,128));
         assert(x5_promote_surface(1,1,0) && !x5_promote_surface(2,1,0) && !x5_promote_surface(0,1,1));
+    }
+    {
+        uint32_t w[]={0x07230203,0x10000,0,1,0,1u<<16,2u<<16,0};
+        unsigned char bytes[33]={};memcpy(bytes+1,w,32);
+        assert(x5_spirv_cacheable(bytes+1,32) && !x5_spirv_cacheable(w,28));
+        for(unsigned n=0;n<65536;++n){w[6]=n<<16;assert(bool(x5_spirv_cacheable(w,32))==(n==2));}
+        w[6]=2u<<16;w[4]=3;assert(!x5_spirv_cacheable(w,32));
     }
     return 0;
 }
