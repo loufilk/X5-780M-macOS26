@@ -83,3 +83,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R41](docs/R41.md) Revalidate HDMI scanout placement on hotplug polls
 * [R42](docs/R42.md) Roll back partial USB controller routing after power changes
 * [R43](docs/R43.md) Differentiate Bluetooth, USB and built-in audio routes
+* [R44](docs/R44.md) Measure advertised conferencing formats without capturing a frame

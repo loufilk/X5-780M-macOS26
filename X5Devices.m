@@ -7,6 +7,32 @@
 #import <CoreAudio/CoreAudio.h>
 #include "X5Audio.h"
 #include <stdlib.h>
+#import <AVFoundation/AVFoundation.h>
+static int cameras(void){
+    // Enumeration only. Do not start a session or request capture access.
+    AVCaptureDeviceDiscoverySession *session=[AVCaptureDeviceDiscoverySession
+        discoverySessionWithDeviceTypes:@[AVCaptureDeviceTypeBuiltInWideAngleCamera,AVCaptureDeviceTypeExternal]
+        mediaType:AVMediaTypeVideo position:AVCaptureDevicePositionUnspecified];
+    unsigned connected=0,hd=0,fhd=0;
+    for(AVCaptureDevice *dev in session.devices){
+        if(!dev.isConnected)continue;
+        ++connected;
+        bool hasHD=false,hasFHD=false;
+        for(AVCaptureDeviceFormat *format in dev.formats){
+            CMFormatDescriptionRef info=format.formatDescription;
+            if(!info || CMFormatDescriptionGetMediaType(info)!=kCMMediaType_Video)continue;
+            CMVideoDimensions size=CMVideoFormatDescriptionGetDimensions(info);
+            for(AVFrameRateRange *range in format.videoSupportedFrameRateRanges){
+                if(!(range.minFrameRate<=30 && range.maxFrameRate>=30))continue;
+                if(size.width>=1280 && size.height>=720)hasHD=true;
+                if(size.width>=1920 && size.height>=1080)hasFHD=true;
+            }
+        }
+        hd+=hasHD;fhd+=hasFHD;
+    }
+    printf("{\"camera_connected\":%u,\"camera_hd30\":%u,\"camera_fhd30\":%u}\n",connected,hd,fhd);
+    return connected?0:5;
+}
 static int endpoint(int input){
     AudioObjectPropertyAddress key={input?kAudioHardwarePropertyDefaultInputDevice:
         kAudioHardwarePropertyDefaultOutputDevice,kAudioObjectPropertyScopeGlobal,kAudioObjectPropertyElementMain};
@@ -146,6 +172,7 @@ static unsigned scan(void){
 }
 int main(int argc,const char **argv){
     if(argc==2 && !strcmp(argv[1],"--audio")){int in=endpoint(1),out=endpoint(0);return in && out?0:4;}
+    if(argc==2 && !strcmp(argv[1],"--camera")){@autoreleasepool{return cameras();}}
     if(argc>2 || (argc==2 && strcmp(argv[1],"--watch")))return 2;
     const char *keys[]={"wifi_pci","wifi_wrapper","wifi_driver","wifi_interface","bt_usb","bt_fw_service",
         "bt_transport","camera_usb","hda_layout21","hda_codec","tpad_acpi","tpad_hid","tpad_multitouch","wifi_running","wifi_ipv4","wifi_global_v6"};
