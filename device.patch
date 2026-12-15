@@ -342,7 +342,7 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
  static bool nvmtl_process_is_allowed(void)
  {
      const char *me = getprogname();
-@@ -522,7 +234,33 @@
+@@ -522,7 +234,167 @@
      return ok;
  }
  
@@ -350,7 +350,141 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
 +- (id<MTLRenderPipelineState>)newX5RenderPipelineStateWithMeshDescriptor:(MTLMeshRenderPipelineDescriptor *)md options:(MTLPipelineOption)o     reflection:(MTLAutoreleasedRenderPipelineReflection *)r error:(NSError **)err;
 +- (void)newX5RenderPipelineStateWithMeshDescriptor:(MTLMeshRenderPipelineDescriptor *)md options:(MTLPipelineOption)o     completionHandler:(MTLNewRenderPipelineStateWithReflectionCompletionHandler)h;
 +@end
++static NSError *x5_unsupported_operation(SEL op) {
++    NSString *reason=[NSString stringWithFormat:@"No GPU backend for %@",NSStringFromSelector(op)];
++    return [NSError errorWithDomain:NSCocoaErrorDomain code:NSFeatureUnsupportedError
++        userInfo:@{NSLocalizedDescriptionKey:reason}];
++}
++@interface NVMTLDevice (X5NoCopy)
++- (id)newX5BufferWithBytesNoCopy:(void *)address length:(NSUInteger)length options:(NSUInteger)options deallocator:(id)callback;
++@end
  @implementation NVMTLDevice
++- (id<MTLLogState>)newLogStateWithDescriptor:(MTLLogStateDescriptor *)descriptor error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (id<MTLBuffer>)newBufferWithBytesNoCopy:(void *)pointer length:(NSUInteger)length options:(MTLResourceOptions)options deallocator:(void (^)(void * , NSUInteger))deallocator {
++    return [self newX5BufferWithBytesNoCopy:pointer length:length options:options deallocator:deallocator];
++}
++- (id<MTLTexture>)newSharedTextureWithDescriptor:(MTLTextureDescriptor *)descriptor {
++    return nil;
++}
++- (id<MTLRenderPipelineState>)newRenderPipelineStateWithTileDescriptor:(MTLTileRenderPipelineDescriptor *)descriptor options:(MTLPipelineOption)options reflection:(MTLAutoreleasedRenderPipelineReflection *)reflection error:(NSError **)error {
++    if (reflection) *reflection=nil;
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (void)newRenderPipelineStateWithTileDescriptor:(MTLTileRenderPipelineDescriptor *)descriptor options:(MTLPipelineOption)options completionHandler:(MTLNewRenderPipelineStateWithReflectionCompletionHandler)completionHandler {
++    if (completionHandler) completionHandler(nil,nil,x5_unsupported_operation(_cmd));
++}
++- (BOOL)supportsRasterizationRateMapWithLayerCount:(NSUInteger)layerCount {
++    return 0;
++}
++- (id<MTLRasterizationRateMap>)newRasterizationRateMapWithDescriptor:(MTLRasterizationRateMapDescriptor *)descriptor {
++    return nil;
++}
++- (id<MTLIOFileHandle>)newIOHandleWithURL:(NSURL *)url error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (id<MTLIOCommandQueue>)newIOCommandQueueWithDescriptor:(MTLIOCommandQueueDescriptor *)descriptor error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (id<MTLIOFileHandle>)newIOHandleWithURL:(NSURL *)url compressionMethod:(MTLIOCompressionMethod)compressionMethod error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (id<MTLIOFileHandle>)newIOFileHandleWithURL:(NSURL *)url error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (id<MTLIOFileHandle>)newIOFileHandleWithURL:(NSURL *)url compressionMethod:(MTLIOCompressionMethod)compressionMethod error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (MTLSize)sparseTileSizeWithTextureType:(MTLTextureType)textureType pixelFormat:(MTLPixelFormat)pixelFormat sampleCount:(NSUInteger)sampleCount {
++    return MTLSizeMake(0,0,0);
++}
++- (NSUInteger)sparseTileSizeInBytesForSparsePageSize:(MTLSparsePageSize)sparsePageSize {
++    return 0;
++}
++- (MTLSize)sparseTileSizeWithTextureType:(MTLTextureType)textureType pixelFormat:(MTLPixelFormat)pixelFormat sampleCount:(NSUInteger)sampleCount sparsePageSize:(MTLSparsePageSize)sparsePageSize {
++    return MTLSizeMake(0,0,0);
++}
++- (id<MTLArgumentEncoder>)newArgumentEncoderWithBufferBinding:(id<MTLBufferBinding>)bufferBinding {
++    if ([(id)bufferBinding isKindOfClass:NVMTLArgument.class]) {
++        NVMTLArgument *binding=(NVMTLArgument *)bufferBinding;
++        id<MTLArgumentEncoder> encoder=[binding->_x5Source newArgumentEncoderWithBufferIndex:binding->_index];
++        if (encoder) return encoder;
++    }
++    @throw [NSException exceptionWithName:NSInvalidArgumentException reason:@"Missing argument buffer reflection" userInfo:nil];
++}
++- (BOOL)supportsVertexAmplificationCount:(NSUInteger)count {
++    return count == 1;
++}
++- (MTLSizeAndAlign)tensorSizeAndAlignWithDescriptor:(MTLTensorDescriptor *)descriptor {
++    return (MTLSizeAndAlign){0,0};
++}
++- (id<MTLTensor>)newTensorWithDescriptor:(MTLTensorDescriptor *)descriptor error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (id<MTLFunctionHandle>)functionHandleWithFunction:(id<MTLFunction>)function {
++    return nil;
++}
++- (id<MTL4CommandAllocator>)newCommandAllocator {
++    return nil;
++}
++- (id<MTL4CommandAllocator>)newCommandAllocatorWithDescriptor:(MTL4CommandAllocatorDescriptor *)descriptor error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (id<MTL4CommandQueue>)newMTL4CommandQueue {
++    return nil;
++}
++- (id<MTL4CommandQueue>)newMTL4CommandQueueWithDescriptor:(MTL4CommandQueueDescriptor *)descriptor error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (id<MTL4CommandBuffer>)newCommandBuffer {
++    return nil;
++}
++- (id<MTL4ArgumentTable>)newArgumentTableWithDescriptor:(MTL4ArgumentTableDescriptor *)descriptor error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (id<MTLTextureViewPool>)newTextureViewPoolWithDescriptor:(MTLResourceViewPoolDescriptor *)descriptor error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (id<MTL4Compiler>)newCompilerWithDescriptor:(MTL4CompilerDescriptor *)descriptor error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (id<MTL4Archive>)newArchiveWithURL:(NSURL *)url error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (id<MTL4PipelineDataSetSerializer>)newPipelineDataSetSerializerWithDescriptor:(MTL4PipelineDataSetSerializerDescriptor *)descriptor {
++    @throw [NSException exceptionWithName:NSInvalidArgumentException reason:x5_unsupported_operation(_cmd).localizedDescription userInfo:nil];
++}
++- (id<MTLBuffer>)newBufferWithLength:(NSUInteger)length options:(MTLResourceOptions)options placementSparsePageSize:(MTLSparsePageSize)placementSparsePageSize {
++    return nil;
++}
++- (id<MTL4CounterHeap>)newCounterHeapWithDescriptor:(MTL4CounterHeapDescriptor *)descriptor error:(NSError **)error {
++    if (error) *error=x5_unsupported_operation(_cmd);
++    return nil;
++}
++- (NSUInteger)sizeOfCounterHeapEntry:(MTL4CounterHeapType)type {
++    return 0;
++}
++- (uint64_t)queryTimestampFrequency {
++    return 1000000000ULL; // sampleTimestamps normalizes to nanoseconds.
++}
++- (id<MTLFunctionHandle>)functionHandleWithBinaryFunction:(id<MTL4BinaryFunction>)function {
++    return nil;
++}
 +- (id<MTLRenderPipelineState>)newRenderPipelineStateWithMeshDescriptor:(MTLMeshRenderPipelineDescriptor *)md options:(MTLPipelineOption)o     reflection:(MTLAutoreleasedRenderPipelineReflection *)r error:(NSError **)err { return [self newX5RenderPipelineStateWithMeshDescriptor:md options:o reflection:r error:err]; }
 +- (void)newRenderPipelineStateWithMeshDescriptor:(MTLMeshRenderPipelineDescriptor *)md options:(MTLPipelineOption)o     completionHandler:(MTLNewRenderPipelineStateWithReflectionCompletionHandler)h { [self newX5RenderPipelineStateWithMeshDescriptor:md options:o completionHandler:h]; }
 +@dynamic depth24Stencil8PixelFormatSupported; // NVMTLDevice_contract.m
@@ -376,7 +510,7 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
  + (void)load {
      char me[1200], ts[40] = "?"; time_t now = time(NULL); struct tm tm;
      if (localtime_r(&now, &tm)) strftime(ts, sizeof ts, "%Y-%m-%dT%H:%M:%S%z", &tm);
-@@ -569,6 +307,8 @@
+@@ -569,6 +441,8 @@
      }
      if (!nvmtl_process_is_allowed()) { nvlog("  not allow-listed: no device for %s", getprogname()); return nil; }
      nvlog("MTLIOAccelDevice's initWithAcceleratorPort: -> %p", (__bridge void *)self);
@@ -385,7 +519,7 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
      gNVMTLMainDevice = self;
      nvmtl_install_hw_resource_pools(self);
      [self nvmtlProbeGPUPass];
-@@ -577,13 +317,6 @@
+@@ -577,13 +451,6 @@
          return nil;
      }
      nvmtl_gl_caps_enable();
@@ -399,7 +533,7 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
      SEL il = sel_registerName("initLimits");
      if ([self respondsToSelector:il]) {
          ((void (*)(id, SEL))objc_msgSend)(self, il);
-@@ -1624,7 +1357,7 @@
+@@ -1624,7 +1491,7 @@
                  nvlog("pipeline: %s writes alpha into A8 target(s) mask %#x (%lu B variant)", ff->_fname.UTF8String, a8mask, (unsigned long)fa.length);
          }
      }
@@ -408,7 +542,7 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
      NSData *flk = nvmtl_varying_link(vf, ffx); const void *fsb = flk ? flk.bytes : ffx->_spirv.bytes; size_t fsl = flk ? flk.length : ffx->_spirv.length;
      uint32_t tpt = 0, tcps = 0; int prc;
      if (nvmtl_spirv_tess_info(vf->_spirv.bytes, vf->_spirv.length, &tpt, &tcps)) {
-@@ -2036,7 +1769,7 @@
+@@ -2036,7 +1903,7 @@
          default: return NO;
      }
  }

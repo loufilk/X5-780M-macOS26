@@ -51,3 +51,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R13](docs/R13.md) Metal function table validation and typed nullable slots
 * [R14](docs/R14.md) Bind device and pipeline queries to existing implementations
 * [R15](docs/R15.md) Give the primary Metal class ownership of public entry points
+* [R16](docs/R16.md) Strict Metal compilation and explicit API boundaries

@@ -1,0 +1,12 @@
+Base-SHA256: 152683557601a4ee44fb148c5f1b48cebd98417223a949816808fc63db91da03
+--- a/NVMTLDevice_contract.m
++++ b/NVMTLDevice_contract.m
+@@ -16,7 +16,7 @@
+ - (BOOL)metalAssertionsEnabled { return NO; }
+ - (NSUInteger)minimumTextureBufferAlignmentForPixelFormat:(NSUInteger)a0 { return 256; }
+ static void nvbt(const char *tag, int *count, int max);
+-- (id)newBufferWithBytesNoCopy:(void *)a0 length:(NSUInteger)a1 options:(NSUInteger)a2 deallocator:(id)a3
++- (id)newX5BufferWithBytesNoCopy:(void *)a0 length:(NSUInteger)a1 options:(NSUInteger)a2 deallocator:(id)a3
+ {
+     const MTLStorageMode sm = (MTLStorageMode)((a2 >> MTLResourceStorageModeShift) & 0xF);
+     if (!a1) { nvlog("newBufferWithBytesNoCopy: zero length -> nil (the deallocator is not called)"); return nil; }

@@ -6,7 +6,7 @@ Base-SHA256: 69d0e5855da3029f5baf5b90f63ee87bca9d3515c8689fc5697c429e2b7c1dc4
  @interface NVMTLStructMember : NSObject { @public NSString *_name; NSUInteger _offset; MTLDataType _dataType; NSUInteger _argIndex;
    NVMTLStructType *_struct; NVMTLTextureReferenceType *_texRef; NVMTLPointerType *_ptr; } @end
 -@interface NVMTLArgument : NSObject { @public NSString *_name; MTLArgumentType _type; MTLBindingAccess _access; NSUInteger _index; BOOL _active;
-+@interface NVMTLArgument : NSObject { @public NSString *_name; MTLBindingType _type; MTLBindingAccess _access; NSUInteger _index; BOOL _active;
++@interface NVMTLArgument : NSObject { @public NSString *_name; id<MTLFunction> _x5Source; MTLBindingType _type; MTLBindingAccess _access; NSUInteger _index; BOOL _active;
    NSUInteger _arrayLength, _bufAlign, _bufSize; MTLDataType _bufDataType; NVMTLStructType *_bufStruct; NVMTLPointerType *_bufPtr;
    MTLTextureType _texType; MTLDataType _texDataType; BOOL _depth; } @end
  @interface NVMTLRenderPipelineReflection : NSObject { @public NSArray *_v, *_f, *_o, *_m; } @end
@@ -30,3 +30,12 @@ Base-SHA256: 69d0e5855da3029f5baf5b90f63ee87bca9d3515c8689fc5697c429e2b7c1dc4
  - (void)nvmtlFinishCallbacks;
  @end
  @interface NVMTLDepthStencilState : NSObject <MTLDepthStencilState> { @public int _write; int _compare;
+@@ -170,7 +172,7 @@
+   @public id _ps; NSMutableArray *_vbufs; NSMutableArray *_fbufs;
+   MTLPrimitiveType _type; NSUInteger _start, _count, _instances, _baseInstance;
+   id _ibuf; NSUInteger _ioff; MTLIndexType _itype; NSInteger _baseVertex;
+-  BOOL _indexed, _armed;
++  BOOL _indexed, _armed; SEL _x5Invalid;
+   MTLCullMode _cull; BOOL _hasCull;
+   MTLWinding _winding; BOOL _hasWinding;
+   MTLTriangleFillMode _fill; BOOL _hasFill;

@@ -5,6 +5,7 @@ def need(ok,why):
     if not ok:raise ValueError(why)
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def verify(b,r):
+    need(r['userland']['metal_warnings']=={},'Metal warnings')
     c=r['compatibility']
     need(c['build']=='25G83' and c['version']=='26.6.2','unexpected kernel')
     modules={'PhxBringup','PhxAccel','WujieSleepPolicy','WujieXhciIntx'}
