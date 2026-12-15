@@ -65,3 +65,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R23](docs/R23.md) Index live client buffers for sparse flush and handle reuse
 * [R24](docs/R24.md) Reject mixed-engine batches and discontinuous GPU address spans
 * [R25](docs/R25.md) Backport RADV table retirement before kernel handle reuse
+* [R26](docs/R26.md) Gate optional compute wave variants on Vulkan subgroup limits

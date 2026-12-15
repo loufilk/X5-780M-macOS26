@@ -9,6 +9,7 @@
 #include "X5Retire.hpp"
 #include "X5Slots.hpp"
 #include "X5Submission.hpp"
+#include "X5Wave.h"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -55,6 +56,16 @@ int main(){
             assert(x5::canonicalSpan(base-4,4) && !x5::canonicalSpan(base-4,8));
         }
         assert(x5::canonicalSpan(half,4096) && !x5::canonicalSpan(0,4096));
+    }
+    {
+        X5Wave wave{32,16,1024,1};uint32_t l[]={16,2,1};
+        assert(!x5_wave_size("auto") && !x5_wave_size("32x") && x5_wave_size("64")==64);
+        assert(!x5_wave_fit(wave,l,0) && x5_wave_fit(wave,l,1));
+        for(unsigned n=0;n<=2048;n++){
+            l[0]=n;l[1]=1;
+            assert(bool(x5_wave_fit(wave,l,0))==(n && n<=512 && !(n%32)));
+        }
+        l[0]=32;l[1]=UINT32_MAX;assert(!x5_wave_fit(wave,l,1));
     }
     return 0;
 }

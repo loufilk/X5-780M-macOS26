@@ -50,7 +50,7 @@
   "src/nmplugin/nvmtl_sass_params.h": "ff15bbb34c45ef3ac916ad08b9eea203bd3b0991aeb1fcb213db0150e182d51e",
   "src/nmplugin/nvmtl_tex_upload.h": "3c46589d1578c9782ccd720bdbae50e16de580a404aa8116c40ae6ab0b4f9c11",
   "src/nmplugin/nvmtl_visibility_sum_spv.h": "978a002c34c91235dac75b7673ac2c49f1114de994f28e9d440332a16618e627",
-  "src/nmplugin/nvmtl_vk.c": "fcfadc6b0cefebde184cf08e00325d19fcbfc6388b76f134c76ba5de4cd133c8",
+  "src/nmplugin/nvmtl_vk.c": "4fe40793cb027e3d67549a52ec5c87f13dc89d1306ba9bc8654855ede6c9bfb8",
   "src/nmplugin/nvmtl_vk.h": "88b148b33fe6610cdcf9253ebc6b1e0d6dec8bd706712fb17a510bdb2e5a0cff",
   "src/nmplugin/NVMTLDevice.m": "4d509dadb91301ae49eb414c4bfa21b68e76bd1d14f0c7adb4e6a6d952b9213f",
   "src/nmplugin/NVMTLDevice_contract.m": "2a64f438e93aaf9a466116006c29a2d6fbd39c2a784dd63b6c8cb0e2b0ccf20e",
@@ -91,5 +91,6 @@
   "X5Slots.hpp": "2e9fb195b1b2ca642bea7f2bd7c562113a31b7b6c5665c1310e2696c6e218e5f",
   "X5Submission.hpp": "b4ea3a30fcde518a6a2dd4d24f5d9757417947cb406456e32abc007fc861021f",
   "X5Surface.h": "e6b7ff1e50b6d00af8a5640c66fcc9074ea21b18a85da25d8e3959a4d1105809",
-  "X5Video.h": "f8fcc1add14faa27f833cedcd3d09b6105447e9dd3e9d51d657e0282672eb2ad"
+  "X5Video.h": "f8fcc1add14faa27f833cedcd3d09b6105447e9dd3e9d51d657e0282672eb2ad",
+  "X5Wave.h": "578f5a3b1d8a6c0a151f430e2a080d99a33d3cd474f6522fc24a9cbe3877a5a6"
 }
