@@ -14,3 +14,14 @@ static inline int x5_pixels(const uint8_t *p,size_t length,size_t width,size_t h
     }
     return 1;
 }
+
+// Match the fragment pattern in probe.frag, including texel coordinates and BGRA order.
+static inline int x5_pattern(const uint8_t *p,size_t length,size_t width,size_t height,size_t pitch,uint32_t frame){
+    if(!p || !width || !height || width>pitch/4 || height>length/pitch)return 0;
+    for(size_t y=0;y<height;y++)for(size_t x=0;x<width;x++){
+        const uint8_t *q=p+pitch*y+4*x;
+        if(q[0]!=(uint8_t)((x^y)+13u*frame) || q[1]!=(uint8_t)(y+31u*frame) ||
+           q[2]!=(uint8_t)(x+17u*frame) || q[3]!=255)return 0;
+    }
+    return 1;
+}

@@ -140,7 +140,26 @@ static int schedule(void){
         d.ns,d.ticks,d.timer,d.service,d.late_us);
     return d.ticks?0:14;
 }
-static int graphics(void){
+static id<MTLRenderPipelineState> x5Pipeline(id<MTLDevice> gpu){
+    NSString *msl=@"#include <metal_stdlib>\nusing namespace metal;\n"
+        "vertex float4 x5v(uint i [[vertex_id]]){\n"
+        "    float2 v[3]={float2(-1,-1),float2(3,-1),float2(-1,3)};\n"
+        "    return float4(v[i],0,1);\n}\n"
+        "fragment float4 x5f(float4 pos [[position]],constant uint &k [[buffer(0)]]){\n"
+        "    uint2 xy=uint2(pos.xy);\n"
+        "    uint3 rgb=uint3(xy.x+17u*k,xy.y+31u*k,(xy.x^xy.y)+13u*k)&255u;\n"
+        "    return float4(float3(rgb)/255.0f,1.0f);\n}\n";
+    NSError *err=nil;
+    id<MTLLibrary> lib=[gpu newLibraryWithSource:msl options:nil error:&err];
+    if(!lib || err)return nil;
+    MTLRenderPipelineDescriptor *p=[MTLRenderPipelineDescriptor new];
+    p.vertexFunction=[lib newFunctionWithName:@"x5v"];
+    p.fragmentFunction=[lib newFunctionWithName:@"x5f"];
+    if(!p.vertexFunction || !p.fragmentFunction)return nil;
+    p.colorAttachments[0].pixelFormat=MTLPixelFormatBGRA8Unorm;
+    return [gpu newRenderPipelineStateWithDescriptor:p error:&err];
+}
+static int graphics(bool draw){
     id<MTLDevice> gpu=nil;
     for(id<MTLDevice> dev in MTLCopyAllDevices()){
         if(!x5Physical(dev.registryID))continue;
@@ -148,6 +167,8 @@ static int graphics(void){
         gpu=dev;
     }
     if(!gpu)return 6;
+    id<MTLRenderPipelineState> pipeline=draw?x5Pipeline(gpu):nil;
+    if(draw && !pipeline)return 15;
     enum {width=256,height=144,pitch=width*4,bytes=pitch*height};
     id<MTLCommandQueue> queue=[gpu newCommandQueue];
     MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
@@ -168,6 +189,13 @@ static int graphics(void){
         id<MTLCommandBuffer> cb=[queue commandBuffer];
         id<MTLRenderCommandEncoder> render=[cb renderCommandEncoderWithDescriptor:pass];
         if(!render)return 8;
+        uint32_t frame=16+i;
+        if(draw){
+            [render setRenderPipelineState:pipeline];
+            [render setViewport:(MTLViewport){0,0,width,height,0,1}];
+            [render setFragmentBytes:&frame length:sizeof frame atIndex:0];
+            [render drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+        }
         [render endEncoding];
         id<MTLBlitCommandEncoder> blit=[cb blitCommandEncoder];
         if(!blit)return 8;
@@ -181,9 +209,12 @@ static int graphics(void){
         [cb commit];
         if(dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC)))return 9;
         if(cb.status!=MTLCommandBufferStatusCompleted || cb.error)return 10;
-        if(!x5_pixels(buf.contents,buf.length,width,height,pitch,red))return 11;
+        if(draw){
+            if(!x5_pattern(buf.contents,buf.length,width,height,pitch,frame))return 16;
+        }else if(!x5_pixels(buf.contents,buf.length,width,height,pitch,red))return 11;
     }
-    puts("{\"target\":\"X5HP4NAG\",\"metal_clear_blit\":16,\"pixels_checked\":589824}");
+    puts(draw?"{\"target\":\"X5HP4NAG\",\"metal_draw\":16,\"pixels_checked\":589824}":
+        "{\"target\":\"X5HP4NAG\",\"metal_clear_blit\":16,\"pixels_checked\":589824}");
     return 0;
 }
 static bool has(io_registry_entry_t e,const char *type){
@@ -271,7 +302,8 @@ static unsigned scan(void){
 int main(int argc,const char **argv){
     if(argc==2 && !strcmp(argv[1],"--audio")){int in=endpoint(1),out=endpoint(0);return in && out?0:4;}
     if(argc==2 && !strcmp(argv[1],"--camera")){@autoreleasepool{return cameras();}}
-    if(argc==2 && !strcmp(argv[1],"--graphics")){@autoreleasepool{return graphics();}}
+    if(argc==2 && !strcmp(argv[1],"--graphics")){@autoreleasepool{return graphics(false);}}
+    if(argc==2 && !strcmp(argv[1],"--draw")){@autoreleasepool{return graphics(true);}}
     if(argc==2 && !strcmp(argv[1],"--timing"))return schedule();
     if(argc>2 || (argc==2 && strcmp(argv[1],"--watch")))return 2;
     const char *keys[]={"wifi_pci","wifi_wrapper","wifi_driver","wifi_interface","bt_usb","bt_fw_service",

@@ -1,8 +1,8 @@
 {
-  "stage": "R20",
+  "stage": "R50",
   "board": "X5HP4NAG",
-  "platform": "Windows host, x86_64 macOS 26 cross-link",
-  "scope": "Offline research only. No kext loading, Apple trust or macOS runtime validation.",
+  "platform": "Windows Vulkan hardware reference, x86_64 macOS 26 cross-link",
+  "scope": "No macOS execution, native firmware upload, driver loading, system trust, panel or desktop validation.",
   "sdk": "26.1",
   "kernel": "26.6.2 recovery only",
   "checks": {
@@ -15,12 +15,12 @@
     "isolated_asan_passes": 3,
     "build": "25G83",
     "imports": {
-      "PhxAccel": 1005,
-      "PhxBringup": 380,
+      "PhxAccel": 1006,
+      "PhxBringup": 381,
       "WujieSleepPolicy": 312,
       "WujieXhciIntx": 310
     },
-    "resolved": 2007,
+    "resolved": 2009,
     "dependencies": 26,
     "objects": 11,
     "tamper_checks": 12,
@@ -68,15 +68,41 @@
   "policy": "X5 native host checks passed: 496144 (synthetic, no hardware)",
   "patches": 22,
   "patch_mutations_rejected": 22,
+  "matched_overlay_files": 63,
   "metal_diagnostics": {},
-  "metal_inputs": 89,
+  "metal_inputs": 103,
+  "windows_vulkan": {
+    "pci": "1002:1900",
+    "driver": "32.0.31041.3013",
+    "runs": 3,
+    "per_run": {
+      "auto": 64,
+      "cache_imports": 1,
+      "clear_pixels": 589824,
+      "draw_pixels": 589824,
+      "wave32": 32,
+      "wave64": 64,
+      "words": 8192
+    },
+    "limitation": "Windows driver, offscreen only, no timings or cache hit claims"
+  },
+  "macos_probe": {
+    "linked": true,
+    "required_imports_checked": 6,
+    "executed": false,
+    "msl_compiled": false
+  },
+  "radv_source": {
+    "sha256": "b2784bd8ea00b7c235da5983b9099423dcb04b26438e976d15434fced42564ec",
+    "mock_handle_reuses": 63,
+    "complete_mesa_build": false
+  },
   "simulator": {
     "synthetic_frames_per_double_replay": 912,
     "expected_cancellations": 3,
-    "toolchain": "Windows x64 LLVM 23.1.7, default ASan quarantine, leak detection disabled",
-    "r12_allocation_control_passes": 20,
-    "r12_combined_video_passes": 12,
-    "r20_integration": "Combined UBSan/bounds, combined ASan/UBSan, three isolated ASan/UBSan streams",
+    "toolchain": "clang version 23.1.7, default ASan quarantine, leak detection disabled",
+    "extra_allocation_control_passes": 10,
+    "extra_combined_video_passes": 3,
     "limitation": "Process-local address reservation. Upstream cause unconfirmed."
   }
 }

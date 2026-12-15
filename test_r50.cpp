@@ -220,5 +220,17 @@ int main(){
         b.ns+=2000000000;assert(!x5_vbl_delta(a,b,&d));
         b.ns-=2000000000;b.timer=0;assert(!x5_vbl_delta(a,b,&d));
     }
+    {
+        uint8_t p[]={208,240,16,255,209,240,17,255,0,0,209,241,16,255,208,241,17,255,0,0};
+        assert(x5_pattern(p,sizeof p,2,2,10,16));
+        assert(!x5_pattern(p,sizeof p,2,2,10,17));
+        assert(!x5_pattern(p,19,2,2,10,16));
+        assert(!x5_pattern(p,sizeof p,2,2,0,16));
+        for(unsigned i=0;i<sizeof p;i++){
+            p[i]^=1;
+            assert(bool(x5_pattern(p,sizeof p,2,2,10,16))==(i%10>=8));
+            p[i]^=1;
+        }
+    }
     return 0;
 }

@@ -4,21 +4,17 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 本项目针对无界 X5HP4NAG（1002:1900 BA、1D05:5008）。当前公开的是原生驱动研究代码，Windows 宿主测试和交叉链接都无法证明 macOS 能启动。请勿把其他机型的成功案例当作这台机器的验证结果。不要运行上游硬件初始化脚本。
 
-R21+ interim tags carry offline tests. The published validation report remains at its stated stage until the next integrated build.
+## [R50 · 780M 图形验证与源码预览](docs/R50.md)
 
-## [R20 · 源码预发布与验证范围](docs/R20.md)
-
-| 公开内容 | 目前已验证 | 真机缺口 |
+| 验证层次 | 本轮结果 | 仍需验证 |
 |---|---|---|
-| 780M / Metal | 固件计划、内存暂存和回滚、图形与计算管线缓存 | GPU 初始化、桌面加速、休眠恢复 |
-| 视频 / 显示 | 同池双轮视频回放、编码接口、动态时序及热插拔逻辑 | 硬解硬编、外屏冷启动与实测帧率 |
-| 电源 / 外设 | 电池异常、休眠决策、无线与 USB 匹配检查 | 实际续航、网络、音频、摄像与触控板体验 |
+| Windows 780M 实测 | Vulkan 计算、Wave32/64、离屏清屏、着色器绘制及缓存重新导入，连续三次逐值通过 | Darwin 驱动与 Metal 运行 |
+| macOS 26 交叉构建 | Metal 主单元 0 警告，4 个开发模块的 2,009 个导入静态解析，检测程序链接通过 | 系统引导、GPU 上电、桌面合成、持续 120 Hz |
+| 模拟与回归 | 合并和三路独立 ASan、视频平面、内存回收、唤醒中断、USB 路由回退 | 硬解硬编、外屏、休眠、无线和会议 |
 
-[验证结果](validation.json) · [补丁路径](patches.json) · [贡献反馈](https://github.com/loufilk/X5-780M-macOS26/issues) · [版本标签](https://github.com/loufilk/X5-780M-macOS26/tags)
+[验证报告与复现](docs/R50.md) · [机器可读结果](validation.json) · [社区资料](docs/COMMUNITY-R50.md) · [补丁路径](patches.json) · [版本标签](https://github.com/loufilk/X5-780M-macOS26/tags) · [反馈](https://github.com/loufilk/X5-780M-macOS26/issues)
 
-**R20 验证摘要** · Windows ASan 合并与分流回放通过。SDK 26.1 的 Metal 主单元启用 -Werror，1332 个 Objective-C 方法实现无重名冲突。[ASan 适用条件](docs/R12.md) · [功能限制](docs/R16.md) · [社区适配笔记](docs/COMMUNITY.md) · [复现说明](docs/R20.md)
-
-**Offline only** · 22 pinned patches. To rebuild the Metal object from the unmodified base, see [R20](docs/R20.md). The Windows sanitizer workaround is specific to the tested address layout. Unsupported Metal features remain unavailable.
+The optional Windows Vulkan reference in [R47–R50](docs/R50.md) uses the existing host GPU driver. The macOS path has only been cross-built. No MSL runtime, panel refresh or desktop performance claims. The RADV delta is a separate source overlay. See [ASan limitations](docs/R12.md) and [Metal API limits](docs/R16.md).
 
 ## Run the portable tests
 
@@ -89,3 +85,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R47](docs/R47.md) Check compute results and requested wave sizes on Windows Vulkan
 * [R48](docs/R48.md) Compare Vulkan dynamic rendering with the Metal readback pattern
 * [R49](docs/R49.md) Draw coordinate patterns across a Vulkan pipeline cache reload
+* [R50](docs/R50.md) Share the draw oracle across Vulkan and Metal and verify the R50 build

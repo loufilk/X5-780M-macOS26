@@ -167,13 +167,6 @@ struct Trial {
         pi.pColorBlendState=&blend;pi.layout=layout;
         OK(vkCreateGraphicsPipelines(d,cache,1,&pi,nullptr,&pipe));
     }
-    void pattern(unsigned frame){
-        const auto *p=static_cast<const uint8_t*>(ptr);
-        for(unsigned y=0;y<height;y++)for(unsigned x=0;x<width;x++,p+=4){
-            require(p[0]==uint8_t((x^y)+13*frame) && p[1]==uint8_t(y+31*frame) &&
-                p[2]==uint8_t(x+17*frame) && p[3]==255,"draw mismatch");
-        }
-    }
     void offscreen(){
         target();
         for(unsigned i=0;i<32;i++){
@@ -212,7 +205,7 @@ struct Trial {
             copy.imageExtent={width,height,1};
             vkCmdCopyImageToBuffer(cb,image,b.newLayout,buffer,1,&copy);
             finish(VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
-            if(i>=16)pattern(i);
+            if(i>=16)require(x5_pattern(static_cast<const uint8_t*>(ptr),bytes,width,height,width*4,i),"draw mismatch");
             else require(x5_pixels(static_cast<const uint8_t*>(ptr),bytes,width,height,width*4,red),"pixel mismatch");
         }
     }
