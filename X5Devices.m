@@ -1,4 +1,4 @@
-// Read-only IOService plane survey. Emits only booleans, no registry dump.
+// Emit route characteristics without personal identifiers or raw registry dumps.
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #include <stdio.h>
@@ -14,6 +14,20 @@ static int endpoint(int input){
     UInt32 bytes=sizeof dev,channels=0;Float64 rate=0;
     if(AudioObjectGetPropertyData(kAudioObjectSystemObject,&key,0,NULL,&bytes,&dev) ||
         dev==kAudioObjectUnknown || bytes!=sizeof dev)return 0;
+    UInt32 transport=0;
+    key.mSelector=kAudioDevicePropertyTransportType;
+    bytes=sizeof transport;
+    if(AudioObjectGetPropertyData(dev,&key,0,NULL,&bytes,&transport) || bytes!=sizeof transport)transport=0;
+    const char *route="unknown";
+    switch(transport){
+        case kAudioDeviceTransportTypeBluetooth: route="bluetooth";break;
+        case kAudioDeviceTransportTypeBluetoothLE: route="bluetooth_le";break;
+        case kAudioDeviceTransportTypeBuiltIn: route="internal";break;
+        case kAudioDeviceTransportTypeUSB: route="usb";break;
+        case kAudioDeviceTransportTypeHDMI: route="hdmi";break;
+        case kAudioDeviceTransportTypeDisplayPort: route="displayport";break;
+        default:break;
+    }
     key.mSelector=kAudioDevicePropertyNominalSampleRate;
     bytes=sizeof rate;
     if(AudioObjectGetPropertyData(dev,&key,0,NULL,&bytes,&rate) || bytes!=sizeof rate)return 0;
@@ -34,8 +48,8 @@ static int endpoint(int input){
     }
     free(list);
     if(!channels || !x5_audio_rate(rate))return 0;
-    printf("{\"audio\":\"%s\",\"channels\":%u,\"nominal_hz\":%u}\n",input?"input":"output",
-        (unsigned)channels,x5_audio_rate(rate));
+    printf("{\"audio\":\"%s\",\"channels\":%u,\"nominal_hz\":%u,\"route\":\"%s\"}\n",input?"input":"output",
+        (unsigned)channels,x5_audio_rate(rate),route);
     return 1;
 }
 static unsigned number(io_registry_entry_t e,CFStringRef key){
