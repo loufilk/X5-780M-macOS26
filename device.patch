@@ -342,10 +342,17 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
  static bool nvmtl_process_is_allowed(void)
  {
      const char *me = getprogname();
-@@ -523,6 +235,26 @@
+@@ -522,7 +234,33 @@
+     return ok;
  }
  
++@interface NVMTLDevice (X5Implementation)
++- (id<MTLRenderPipelineState>)newX5RenderPipelineStateWithMeshDescriptor:(MTLMeshRenderPipelineDescriptor *)md options:(MTLPipelineOption)o     reflection:(MTLAutoreleasedRenderPipelineReflection *)r error:(NSError **)err;
++- (void)newX5RenderPipelineStateWithMeshDescriptor:(MTLMeshRenderPipelineDescriptor *)md options:(MTLPipelineOption)o     completionHandler:(MTLNewRenderPipelineStateWithReflectionCompletionHandler)h;
++@end
  @implementation NVMTLDevice
++- (id<MTLRenderPipelineState>)newRenderPipelineStateWithMeshDescriptor:(MTLMeshRenderPipelineDescriptor *)md options:(MTLPipelineOption)o     reflection:(MTLAutoreleasedRenderPipelineReflection *)r error:(NSError **)err { return [self newX5RenderPipelineStateWithMeshDescriptor:md options:o reflection:r error:err]; }
++- (void)newRenderPipelineStateWithMeshDescriptor:(MTLMeshRenderPipelineDescriptor *)md options:(MTLPipelineOption)o     completionHandler:(MTLNewRenderPipelineStateWithReflectionCompletionHandler)h { [self newX5RenderPipelineStateWithMeshDescriptor:md options:o completionHandler:h]; }
 +@dynamic depth24Stencil8PixelFormatSupported; // NVMTLDevice_contract.m
 +- (uint64_t)registryID { return _x5RegistryID; }
 +- (uint64_t)maxTransferRate { return 0; }
@@ -369,7 +376,7 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
  + (void)load {
      char me[1200], ts[40] = "?"; time_t now = time(NULL); struct tm tm;
      if (localtime_r(&now, &tm)) strftime(ts, sizeof ts, "%Y-%m-%dT%H:%M:%S%z", &tm);
-@@ -569,6 +301,8 @@
+@@ -569,6 +307,8 @@
      }
      if (!nvmtl_process_is_allowed()) { nvlog("  not allow-listed: no device for %s", getprogname()); return nil; }
      nvlog("MTLIOAccelDevice's initWithAcceleratorPort: -> %p", (__bridge void *)self);
@@ -378,7 +385,7 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
      gNVMTLMainDevice = self;
      nvmtl_install_hw_resource_pools(self);
      [self nvmtlProbeGPUPass];
-@@ -577,13 +311,6 @@
+@@ -577,13 +317,6 @@
          return nil;
      }
      nvmtl_gl_caps_enable();
@@ -392,7 +399,7 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
      SEL il = sel_registerName("initLimits");
      if ([self respondsToSelector:il]) {
          ((void (*)(id, SEL))objc_msgSend)(self, il);
-@@ -1624,7 +1351,7 @@
+@@ -1624,7 +1357,7 @@
                  nvlog("pipeline: %s writes alpha into A8 target(s) mask %#x (%lu B variant)", ff->_fname.UTF8String, a8mask, (unsigned long)fa.length);
          }
      }
@@ -401,7 +408,7 @@ Base-SHA256: 0abc21549281c41ea536926359109e11f4ee5b607c64cd5f519fe5812bec36ca
      NSData *flk = nvmtl_varying_link(vf, ffx); const void *fsb = flk ? flk.bytes : ffx->_spirv.bytes; size_t fsl = flk ? flk.length : ffx->_spirv.length;
      uint32_t tpt = 0, tcps = 0; int prc;
      if (nvmtl_spirv_tess_info(vf->_spirv.bytes, vf->_spirv.length, &tpt, &tcps)) {
-@@ -2036,7 +1763,7 @@
+@@ -2036,7 +1769,7 @@
          default: return NO;
      }
  }

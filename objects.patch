@@ -1,7 +1,17 @@
 Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
 --- a/NVMTLObjects.m
 +++ b/NVMTLObjects.m
-@@ -772,6 +772,7 @@
+@@ -1,3 +1,9 @@
++#include "../../X5Metal.h"
++static void x5_unsupported_encoding(NVMTLCommandBuffer *cb, SEL op) {
++    NSString *why = [NSString stringWithFormat:@"Unsupported GPU encoding %@",NSStringFromSelector(op)];
++    [cb nvmtlRecordEncodingError:[NSError errorWithDomain:MTLCommandBufferErrorDomain
++        code:MTLCommandBufferErrorInvalidResource userInfo:@{NSLocalizedDescriptionKey:why}]];
++}
+ /*
+  * NullMoth NVIDIA driver for macOS
+  * Copyright (c) 2026 NullMoth Systems.
+@@ -772,6 +778,7 @@
      return t;
  }
  @implementation NVMTLBuffer
@@ -9,7 +19,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (IOSurfaceRef)iosurface { return NULL; }
  - (id<MTLTexture>)newTiledTextureWithDescriptor:(MTLTextureDescriptor *)d offset:(NSUInteger)offset bytesPerRow:(NSUInteger)bpr {
      id<MTLTexture> t = [self newTextureWithDescriptor:d offset:offset bytesPerRow:bpr];
-@@ -1132,6 +1133,7 @@
+@@ -1132,6 +1139,7 @@
  }
  unsigned long long nvmtl_tex_objs_released(void) { return nvmtl_tex_objs_gone; }
  @implementation NVMTLTexture
@@ -17,7 +27,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  + (instancetype)alloc { nvmtl_tex_objs_made++; return [super alloc]; }
  - (void)setResponsibleProcess:(int)pid { static int said; if (!said++) nvlog("setResponsibleProcess: pid %d on a texture - per-process attribution is not kept; nothing to set (said once)", pid); }
  - (unsigned long long)protectionOptions { return 0; }
-@@ -1931,8 +1933,8 @@
+@@ -1931,8 +1939,8 @@
      NSNumber *k = [tr isKindOfClass:[NSDictionary class]] && [tr[@"control_point_count"] isKindOfClass:[NSNumber class]] ? tr[@"control_point_count"] : nil;
      return k.integerValue > 0 ? k.integerValue : (NSInteger)n;
  }
@@ -28,7 +38,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
      id<MTLArgumentEncoder> e = [self newArgumentEncoderWithBufferIndex:index];
      nvlog("newArgumentEncoderWithBufferIndex:%lu reflection: -> %p (%s)", (unsigned long)index, (__bridge void *)e, _fname.UTF8String);
      return e;
-@@ -2015,7 +2017,7 @@
+@@ -2015,7 +2023,7 @@
  @end
  @implementation NVMTLArgument
  - (NSString *)name { return _name ?: @""; }
@@ -37,7 +47,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (MTLBindingAccess)access { return _access; }
  - (NSUInteger)index { return _index; }
  - (BOOL)isActive { return _active; }
-@@ -2035,9 +2037,15 @@
+@@ -2035,9 +2043,15 @@
  - (NSString *)description { return [NSString stringWithFormat:@"<arg %@ type %lu index %lu size %lu members %lu>", _name, (unsigned long)_type, (unsigned long)_index, (unsigned long)_bufSize, (unsigned long)_bufStruct->_members.count]; }
  @end
  @interface NVMTLBufferArgument : NVMTLArgument <MTLBufferBinding> @end
@@ -55,7 +65,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  @interface NVMTLStageInArgument : NVMTLBufferArgument @end
  @implementation NVMTLStageInArgument
  - (BOOL)isArgument { return NO; }
-@@ -2095,7 +2103,7 @@
+@@ -2095,7 +2109,7 @@
  static BOOL nvmtl_binding_active(NSDictionary *b) { id acc = b[@"access"]; return !([acc isKindOfClass:[NSString class]] && [acc isEqualToString:@"Unused"]); }
  static NVMTLArgument *nvmtl_build_buffer_argument(NVMTLFunction *fn, NSUInteger index, NSDictionary *binding, NSDictionary *refl, NSDictionary *names) {
      NVMTLArgument *a = [NVMTLBufferArgument new];
@@ -64,7 +74,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
      NSString *key = [NSString stringWithFormat:@"buffer:%lu", (unsigned long)index];
      a->_name = names[@"args"][key] ?: [NSString stringWithFormat:@"buffer%lu", (unsigned long)index];
      a->_access = nvmtl_access_for(binding[@"access"]);
-@@ -2187,14 +2195,14 @@
+@@ -2187,14 +2201,14 @@
                  [seenBuf addObject:@(idx)];
                  [out addObject:nvmtl_build_buffer_argument(fn, idx, b, refl, names)];
              } else if ([kind isEqualToString:@"Texture"] || [kind isEqualToString:@"TextureArray"] || [kind isEqualToString:@"StorageImage"]) {
@@ -81,7 +91,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
                  a->_name = names[@"args"][[NSString stringWithFormat:@"sampler:%lu", (unsigned long)idx]] ?: [NSString stringWithFormat:@"sampler%lu", (unsigned long)idx];
                  [out addObject:a];
              }
-@@ -2203,7 +2211,7 @@
+@@ -2203,7 +2217,7 @@
              if (x->_type != y->_type) return x->_type < y->_type ? NSOrderedAscending : NSOrderedDescending;
              return x->_index < y->_index ? NSOrderedAscending : x->_index > y->_index ? NSOrderedDescending : NSOrderedSame; }];
          NSMutableString *s = [NSMutableString new];
@@ -90,7 +100,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
                                         (unsigned long)a->_index, a->_name, a->_bufStruct ? [NSString stringWithFormat:@"[%lu members, %lu B]", (unsigned long)a->_bufStruct->_members.count, (unsigned long)a->_bufSize] : @""];
          nvlog("REFL %s (%s): %lu argument(s)%s", fn->_fname.UTF8String ?: "?", fn->_stage.UTF8String ?: "?", (unsigned long)out.count, s.UTF8String);
          fn->_arguments = out;
-@@ -2212,7 +2220,7 @@
+@@ -2212,7 +2226,7 @@
  }
  NVMTLArgument *nvmtl_argument_for_buffer(NVMTLFunction *fn, NSUInteger index)
  {
@@ -99,7 +109,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
      return nil;
  }
  static NSArray *nvmtl_stage_in_arguments(MTLRenderPipelineDescriptor *d)
-@@ -2229,7 +2237,7 @@
+@@ -2229,7 +2243,7 @@
      NSMutableArray *out = [NSMutableArray array]; __block NSUInteger n = 0;
      [bufs enumerateIndexesUsingBlock:^(NSUInteger bi, BOOL *stop) {
          NVMTLStageInArgument *a = [NVMTLStageInArgument new];
@@ -108,10 +118,19 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
          a->_access = MTLBindingAccessReadOnly; a->_bufSize = vd.layouts[bi].stride; a->_bufDataType = MTLDataTypeStruct;
          a->_name = [NSString stringWithFormat:@"vertexBuffer.%lu", (unsigned long)n++];
          [out addObject:a];
-@@ -2649,6 +2657,14 @@
+@@ -2648,7 +2662,23 @@
+ }
  
  #pragma mark - pipeline state
++@interface NVMTLRenderPipelineState (X5Implementation)
++- (id<MTLFunctionHandle>)x5_functionHandleWithFunction:(id<MTLFunction>)f stage:(MTLRenderStages)st;
++- (id<MTLVisibleFunctionTable>)newX5VisibleFunctionTableWithDescriptor:(MTLVisibleFunctionTableDescriptor *)d stage:(MTLRenderStages)st;
++- (id<MTLIntersectionFunctionTable>)newX5IntersectionFunctionTableWithDescriptor:(MTLIntersectionFunctionTableDescriptor *)d stage:(MTLRenderStages)st;
++@end
  @implementation NVMTLRenderPipelineState
++- (id<MTLFunctionHandle>)functionHandleWithFunction:(id<MTLFunction>)f stage:(MTLRenderStages)st { return [self x5_functionHandleWithFunction:f stage:st]; }
++- (id<MTLVisibleFunctionTable>)newVisibleFunctionTableWithDescriptor:(MTLVisibleFunctionTableDescriptor *)d stage:(MTLRenderStages)st { return [self newX5VisibleFunctionTableWithDescriptor:d stage:st]; }
++- (id<MTLIntersectionFunctionTable>)newIntersectionFunctionTableWithDescriptor:(MTLIntersectionFunctionTableDescriptor *)d stage:(MTLRenderStages)st { return [self newX5IntersectionFunctionTableWithDescriptor:d stage:st]; }
 +// Backed by the mesh extension in NVMTLLibraryLoad.m.
 +@dynamic maxTotalThreadsPerObjectThreadgroup,maxTotalThreadsPerMeshThreadgroup,objectThreadExecutionWidth,meshThreadExecutionWidth,maxTotalThreadgroupsPerMeshGrid;
 +- (MTLRenderPipelineReflection *)reflection { return _descriptor ? nvmtl_render_reflection(_descriptor) : nil; }
@@ -123,7 +142,93 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (void)dealloc { nvmtl_vk_pipeline_destroy(&_p); }
  - (id<MTLDevice>)device { return (id<MTLDevice>)gNVMTLMainDevice; }
  - (NSUInteger)maxTotalThreadsPerThreadgroup { return 1024; }
-@@ -4011,6 +4027,7 @@
+@@ -2728,7 +2758,85 @@
+ @interface NVMTLRenderCommandEncoder () { unsigned _groupDepth, _dumpDepth; NSString *_dumpName; BOOL _dumpPso; }
+ - (void)nvmtlDumpBoundFragmentBuffers;
+ @end
++@interface NVMTLRenderCommandEncoder (X5Implementation)
++- (void)x5_setVertexVisibleFunctionTable:(id<MTLVisibleFunctionTable>)t atBufferIndex:(NSUInteger)i;
++- (void)x5_setVertexVisibleFunctionTables:(const X5VisibleFunctionTableSlot [])ts withBufferRange:(NSRange)r;
++- (void)x5_setFragmentVisibleFunctionTable:(id<MTLVisibleFunctionTable>)t atBufferIndex:(NSUInteger)i;
++- (void)x5_setFragmentVisibleFunctionTables:(const X5VisibleFunctionTableSlot [])ts withBufferRange:(NSRange)r;
++- (void)x5_setVertexIntersectionFunctionTable:(id<MTLIntersectionFunctionTable>)t atBufferIndex:(NSUInteger)i;
++- (void)x5_setVertexIntersectionFunctionTables:(const X5IntersectionFunctionTableSlot [])ts withBufferRange:(NSRange)r;
++- (void)x5_setFragmentIntersectionFunctionTable:(id<MTLIntersectionFunctionTable>)t atBufferIndex:(NSUInteger)i;
++- (void)x5_setFragmentIntersectionFunctionTables:(const X5IntersectionFunctionTableSlot [])ts withBufferRange:(NSRange)r;
++- (void)x5_setObjectBuffer:(id<MTLBuffer>)b offset:(NSUInteger)off atIndex:(NSUInteger)i;
++- (void)x5_setObjectBufferOffset:(NSUInteger)off atIndex:(NSUInteger)i;
++- (void)x5_setObjectBuffers:(const id<MTLBuffer> __unsafe_unretained [])b offsets:(const NSUInteger *)o withRange:(NSRange)r;
++- (void)x5_setObjectBytes:(const void *)b length:(NSUInteger)l atIndex:(NSUInteger)i;
++- (void)x5_setObjectTexture:(id<MTLTexture>)t atIndex:(NSUInteger)i;
++- (void)x5_setObjectTextures:(const id<MTLTexture> __unsafe_unretained [])t withRange:(NSRange)r;
++- (void)x5_setObjectSamplerState:(id<MTLSamplerState>)s atIndex:(NSUInteger)i;
++- (void)x5_setObjectSamplerState:(id<MTLSamplerState>)s lodMinClamp:(float)lo lodMaxClamp:(float)hi atIndex:(NSUInteger)i;
++- (void)x5_setObjectSamplerStates:(const id<MTLSamplerState> __unsafe_unretained [])s withRange:(NSRange)r;
++- (void)x5_setObjectSamplerStates:(const id<MTLSamplerState> __unsafe_unretained [])s lodMinClamps:(const float *)lo lodMaxClamps:(const float *)hi withRange:(NSRange)r;
++- (void)x5_setObjectThreadgroupMemoryLength:(NSUInteger)l atIndex:(NSUInteger)i;
++- (void)x5_setMeshBuffer:(id<MTLBuffer>)b offset:(NSUInteger)off atIndex:(NSUInteger)i;
++- (void)x5_setMeshBufferOffset:(NSUInteger)off atIndex:(NSUInteger)i;
++- (void)x5_setMeshBuffers:(const id<MTLBuffer> __unsafe_unretained [])b offsets:(const NSUInteger *)o withRange:(NSRange)r;
++- (void)x5_setMeshBytes:(const void *)b length:(NSUInteger)l atIndex:(NSUInteger)i;
++- (void)x5_setMeshTexture:(id<MTLTexture>)t atIndex:(NSUInteger)i;
++- (void)x5_setMeshTextures:(const id<MTLTexture> __unsafe_unretained [])t withRange:(NSRange)r;
++- (void)x5_setMeshSamplerState:(id<MTLSamplerState>)s atIndex:(NSUInteger)i;
++- (void)x5_setMeshSamplerState:(id<MTLSamplerState>)s lodMinClamp:(float)lo lodMaxClamp:(float)hi atIndex:(NSUInteger)i;
++- (void)x5_setMeshSamplerStates:(const id<MTLSamplerState> __unsafe_unretained [])s withRange:(NSRange)r;
++- (void)x5_setMeshSamplerStates:(const id<MTLSamplerState> __unsafe_unretained [])s lodMinClamps:(const float *)lo lodMaxClamps:(const float *)hi withRange:(NSRange)r;
++- (void)x5_drawMeshThreadgroups:(MTLSize)g threadsPerObjectThreadgroup:(MTLSize)ot threadsPerMeshThreadgroup:(MTLSize)mt;
++- (void)x5_drawMeshThreads:(MTLSize)n threadsPerObjectThreadgroup:(MTLSize)ot threadsPerMeshThreadgroup:(MTLSize)mt;
++- (void)x5_drawMeshThreadgroupsWithIndirectBuffer:(id<MTLBuffer>)b indirectBufferOffset:(NSUInteger)off     threadsPerObjectThreadgroup:(MTLSize)ot threadsPerMeshThreadgroup:(MTLSize)mt;
++@end
+ @implementation NVMTLRenderCommandEncoder
++- (void)setVertexVisibleFunctionTable:(id<MTLVisibleFunctionTable>)t atBufferIndex:(NSUInteger)i { [self x5_setVertexVisibleFunctionTable:t atBufferIndex:i]; }
++- (void)setVertexVisibleFunctionTables:(const X5VisibleFunctionTableSlot [])ts withBufferRange:(NSRange)r { [self x5_setVertexVisibleFunctionTables:ts withBufferRange:r]; }
++- (void)setFragmentVisibleFunctionTable:(id<MTLVisibleFunctionTable>)t atBufferIndex:(NSUInteger)i { [self x5_setFragmentVisibleFunctionTable:t atBufferIndex:i]; }
++- (void)setFragmentVisibleFunctionTables:(const X5VisibleFunctionTableSlot [])ts withBufferRange:(NSRange)r { [self x5_setFragmentVisibleFunctionTables:ts withBufferRange:r]; }
++- (void)setVertexIntersectionFunctionTable:(id<MTLIntersectionFunctionTable>)t atBufferIndex:(NSUInteger)i { [self x5_setVertexIntersectionFunctionTable:t atBufferIndex:i]; }
++- (void)setVertexIntersectionFunctionTables:(const X5IntersectionFunctionTableSlot [])ts withBufferRange:(NSRange)r { [self x5_setVertexIntersectionFunctionTables:ts withBufferRange:r]; }
++- (void)setFragmentIntersectionFunctionTable:(id<MTLIntersectionFunctionTable>)t atBufferIndex:(NSUInteger)i { [self x5_setFragmentIntersectionFunctionTable:t atBufferIndex:i]; }
++- (void)setFragmentIntersectionFunctionTables:(const X5IntersectionFunctionTableSlot [])ts withBufferRange:(NSRange)r { [self x5_setFragmentIntersectionFunctionTables:ts withBufferRange:r]; }
++- (void)setObjectBuffer:(id<MTLBuffer>)b offset:(NSUInteger)off atIndex:(NSUInteger)i { [self x5_setObjectBuffer:b offset:off atIndex:i]; }
++- (void)setObjectBufferOffset:(NSUInteger)off atIndex:(NSUInteger)i { [self x5_setObjectBufferOffset:off atIndex:i]; }
++- (void)setObjectBuffers:(const id<MTLBuffer> __unsafe_unretained [])b offsets:(const NSUInteger *)o withRange:(NSRange)r { [self x5_setObjectBuffers:b offsets:o withRange:r]; }
++- (void)setObjectBytes:(const void *)b length:(NSUInteger)l atIndex:(NSUInteger)i { [self x5_setObjectBytes:b length:l atIndex:i]; }
++- (void)setObjectTexture:(id<MTLTexture>)t atIndex:(NSUInteger)i { [self x5_setObjectTexture:t atIndex:i]; }
++- (void)setObjectTextures:(const id<MTLTexture> __unsafe_unretained [])t withRange:(NSRange)r { [self x5_setObjectTextures:t withRange:r]; }
++- (void)setObjectSamplerState:(id<MTLSamplerState>)s atIndex:(NSUInteger)i { [self x5_setObjectSamplerState:s atIndex:i]; }
++- (void)setObjectSamplerState:(id<MTLSamplerState>)s lodMinClamp:(float)lo lodMaxClamp:(float)hi atIndex:(NSUInteger)i { [self x5_setObjectSamplerState:s lodMinClamp:lo lodMaxClamp:hi atIndex:i]; }
++- (void)setObjectSamplerStates:(const id<MTLSamplerState> __unsafe_unretained [])s withRange:(NSRange)r { [self x5_setObjectSamplerStates:s withRange:r]; }
++- (void)setObjectSamplerStates:(const id<MTLSamplerState> __unsafe_unretained [])s lodMinClamps:(const float *)lo lodMaxClamps:(const float *)hi withRange:(NSRange)r { [self x5_setObjectSamplerStates:s lodMinClamps:lo lodMaxClamps:hi withRange:r]; }
++- (void)setObjectThreadgroupMemoryLength:(NSUInteger)l atIndex:(NSUInteger)i { [self x5_setObjectThreadgroupMemoryLength:l atIndex:i]; }
++- (void)setMeshBuffer:(id<MTLBuffer>)b offset:(NSUInteger)off atIndex:(NSUInteger)i { [self x5_setMeshBuffer:b offset:off atIndex:i]; }
++- (void)setMeshBufferOffset:(NSUInteger)off atIndex:(NSUInteger)i { [self x5_setMeshBufferOffset:off atIndex:i]; }
++- (void)setMeshBuffers:(const id<MTLBuffer> __unsafe_unretained [])b offsets:(const NSUInteger *)o withRange:(NSRange)r { [self x5_setMeshBuffers:b offsets:o withRange:r]; }
++- (void)setMeshBytes:(const void *)b length:(NSUInteger)l atIndex:(NSUInteger)i { [self x5_setMeshBytes:b length:l atIndex:i]; }
++- (void)setMeshTexture:(id<MTLTexture>)t atIndex:(NSUInteger)i { [self x5_setMeshTexture:t atIndex:i]; }
++- (void)setMeshTextures:(const id<MTLTexture> __unsafe_unretained [])t withRange:(NSRange)r { [self x5_setMeshTextures:t withRange:r]; }
++- (void)setMeshSamplerState:(id<MTLSamplerState>)s atIndex:(NSUInteger)i { [self x5_setMeshSamplerState:s atIndex:i]; }
++- (void)setMeshSamplerState:(id<MTLSamplerState>)s lodMinClamp:(float)lo lodMaxClamp:(float)hi atIndex:(NSUInteger)i { [self x5_setMeshSamplerState:s lodMinClamp:lo lodMaxClamp:hi atIndex:i]; }
++- (void)setMeshSamplerStates:(const id<MTLSamplerState> __unsafe_unretained [])s withRange:(NSRange)r { [self x5_setMeshSamplerStates:s withRange:r]; }
++- (void)setMeshSamplerStates:(const id<MTLSamplerState> __unsafe_unretained [])s lodMinClamps:(const float *)lo lodMaxClamps:(const float *)hi withRange:(NSRange)r { [self x5_setMeshSamplerStates:s lodMinClamps:lo lodMaxClamps:hi withRange:r]; }
++- (void)drawMeshThreadgroups:(MTLSize)g threadsPerObjectThreadgroup:(MTLSize)ot threadsPerMeshThreadgroup:(MTLSize)mt { [self x5_drawMeshThreadgroups:g threadsPerObjectThreadgroup:ot threadsPerMeshThreadgroup:mt]; }
++- (void)drawMeshThreads:(MTLSize)n threadsPerObjectThreadgroup:(MTLSize)ot threadsPerMeshThreadgroup:(MTLSize)mt { [self x5_drawMeshThreads:n threadsPerObjectThreadgroup:ot threadsPerMeshThreadgroup:mt]; }
++- (void)drawMeshThreadgroupsWithIndirectBuffer:(id<MTLBuffer>)b indirectBufferOffset:(NSUInteger)off     threadsPerObjectThreadgroup:(MTLSize)ot threadsPerMeshThreadgroup:(MTLSize)mt { [self x5_drawMeshThreadgroupsWithIndirectBuffer:b indirectBufferOffset:off threadsPerObjectThreadgroup:ot threadsPerMeshThreadgroup:mt]; }
++- (void)setTileBuffer:(id<MTLBuffer>)b offset:(NSUInteger)o atIndex:(NSUInteger)i { x5_unsupported_encoding(_cb,_cmd); }
++- (void)setTileBufferOffset:(NSUInteger)o atIndex:(NSUInteger)i { x5_unsupported_encoding(_cb,_cmd); }
++- (void)setTileBytes:(const void *)p length:(NSUInteger)n atIndex:(NSUInteger)i { x5_unsupported_encoding(_cb,_cmd); }
++- (void)setTileTexture:(id<MTLTexture>)t atIndex:(NSUInteger)i { x5_unsupported_encoding(_cb,_cmd); }
++- (void)setTileSamplerState:(id<MTLSamplerState>)s atIndex:(NSUInteger)i { x5_unsupported_encoding(_cb,_cmd); }
++- (void)setTileSamplerState:(id<MTLSamplerState>)s lodMinClamp:(float)a lodMaxClamp:(float)b atIndex:(NSUInteger)i { x5_unsupported_encoding(_cb,_cmd); }
++- (void)setTileAccelerationStructure:(id<MTLAccelerationStructure>)a atBufferIndex:(NSUInteger)i { x5_unsupported_encoding(_cb,_cmd); }
++- (void)setTileVisibleFunctionTable:(id<MTLVisibleFunctionTable>)t atBufferIndex:(NSUInteger)i { x5_unsupported_encoding(_cb,_cmd); }
++- (void)setTileIntersectionFunctionTable:(id<MTLIntersectionFunctionTable>)t atBufferIndex:(NSUInteger)i { x5_unsupported_encoding(_cb,_cmd); }
++- (void)dispatchThreadsPerTile:(MTLSize)s { x5_unsupported_encoding(_cb,_cmd); }
++- (void)setThreadgroupMemoryLength:(NSUInteger)l offset:(NSUInteger)o atIndex:(NSUInteger)i { x5_unsupported_encoding(_cb,_cmd); }
++- (void)setDepthTestMinBound:(float)lo maxBound:(float)hi { x5_unsupported_encoding(_cb,_cmd); }
+ - (NSUInteger)tileWidth { return 0; }
+ - (NSUInteger)tileHeight { return 0; }
+ - (unsigned long long)globalTraceObjectID { return nvmtl_global_trace_id(self); }
+@@ -4011,6 +4119,7 @@
  @end
  
  @implementation NVMTLDepthStencilState
@@ -131,17 +236,45 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (NSString *)label { return _label; }
  - (id<MTLDevice>)device { return (id<MTLDevice>)gNVMTLMainDevice; }
  - (void)setLabel:(NSString *)l {}
-@@ -4053,6 +4070,9 @@
+@@ -4052,7 +4161,18 @@
+ @end
  
  #pragma mark - compute / blit
++@interface NVMTLComputePipelineState (X5Implementation)
++- (id<MTLIntersectionFunctionTable>)newX5IntersectionFunctionTableWithDescriptor:(MTLIntersectionFunctionTableDescriptor *)d;
++- (id<MTLFunctionHandle>)x5_functionHandleWithFunction:(id<MTLFunction>)f;
++- (id<MTLVisibleFunctionTable>)newX5VisibleFunctionTableWithDescriptor:(MTLVisibleFunctionTableDescriptor *)d;
++@end
  @implementation NVMTLComputePipelineState
++- (id<MTLIntersectionFunctionTable>)newIntersectionFunctionTableWithDescriptor:(MTLIntersectionFunctionTableDescriptor *)d { return [self newX5IntersectionFunctionTableWithDescriptor:d]; }
++- (id<MTLFunctionHandle>)functionHandleWithFunction:(id<MTLFunction>)f { return [self x5_functionHandleWithFunction:f]; }
++- (id<MTLVisibleFunctionTable>)newVisibleFunctionTableWithDescriptor:(MTLVisibleFunctionTableDescriptor *)d { return [self newX5VisibleFunctionTableWithDescriptor:d]; }
 +- (MTLComputePipelineReflection *)reflection { return _function ? nvmtl_compute_reflection(_function) : nil; }
 +- (MTLSize)requiredThreadsPerThreadgroup { return MTLSizeMake(0,0,0); }
 +- (NSUInteger)allocatedSize { return 0; }
  - (void)dealloc { nvmtl_vk_pipeline_destroy(&_p); }
  - (BOOL)supportIndirectCommandBuffers { return _icb; }
  - (MTLResourceID)gpuResourceID {
-@@ -5597,7 +5617,7 @@
+@@ -4390,7 +4510,18 @@
+     return 1;
+ }
+ 
++@interface NVMTLComputeCommandEncoder (X5Implementation)
++- (void)x5_setIntersectionFunctionTable:(id<MTLIntersectionFunctionTable>)t atBufferIndex:(NSUInteger)i;
++- (void)x5_setIntersectionFunctionTables:(const X5IntersectionFunctionTableSlot [])ts withBufferRange:(NSRange)r;
++- (void)x5_setVisibleFunctionTable:(id<MTLVisibleFunctionTable>)t atBufferIndex:(NSUInteger)i;
++- (void)x5_setVisibleFunctionTables:(const X5VisibleFunctionTableSlot [])ts withBufferRange:(NSRange)r;
++@end
+ @implementation NVMTLComputeCommandEncoder
++- (void)setIntersectionFunctionTable:(id<MTLIntersectionFunctionTable>)t atBufferIndex:(NSUInteger)i { [self x5_setIntersectionFunctionTable:t atBufferIndex:i]; }
++- (void)setIntersectionFunctionTables:(const X5IntersectionFunctionTableSlot [])ts withBufferRange:(NSRange)r { [self x5_setIntersectionFunctionTables:ts withBufferRange:r]; }
++- (void)setVisibleFunctionTable:(id<MTLVisibleFunctionTable>)t atBufferIndex:(NSUInteger)i { [self x5_setVisibleFunctionTable:t atBufferIndex:i]; }
++- (void)setVisibleFunctionTables:(const X5VisibleFunctionTableSlot [])ts withBufferRange:(NSRange)r { [self x5_setVisibleFunctionTables:ts withBufferRange:r]; }
++- (void)setImageblockWidth:(NSUInteger)w height:(NSUInteger)h { x5_unsupported_encoding(_cb,_cmd); }
+ - (unsigned long long)globalTraceObjectID { return nvmtl_global_trace_id(self); }
+ static void nvmtl_stride_dropped(NSUInteger st) { static BOOL said; if (!said && st) { said = YES;
+     nvlog("compute: attributeStride %lu dropped (dynamic strides not implemented) - buffer bound", (unsigned long)st); } }
+@@ -5597,7 +5728,7 @@
                      case NVP_DRAW3:
                          [real drawPrimitives:(MTLPrimitiveType)c->i0 vertexStart:(NSUInteger)c->u0
                                   vertexCount:(NSUInteger)c->u1]; n++; break;

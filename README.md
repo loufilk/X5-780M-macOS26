@@ -50,3 +50,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R12](docs/R12.md) Windows ASan 的进程边界保护
 * [R13](docs/R13.md) Metal function table validation and typed nullable slots
 * [R14](docs/R14.md) Bind device and pipeline queries to existing implementations
+* [R15](docs/R15.md) Give the primary Metal class ownership of public entry points
