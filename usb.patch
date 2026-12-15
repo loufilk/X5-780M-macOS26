@@ -12,9 +12,12 @@ Base-SHA256: 4e7f201f6668e8e874af3300b4970234338248c95c7b7b8cc6958e48bed7270b
  #include <IOKit/IOService.h>
  #include <IOKit/IOLib.h>
  #include <IOKit/IOWorkLoop.h>
-@@ -26,9 +28,10 @@
+@@ -24,11 +26,12 @@
+ #define MAXC 8
+ struct Ctl {
      IOService *ctrl; IOPCIDevice *pci; IOWorkLoop *wl; IOMemoryMap *map; volatile uint8_t *base;
-     uint32_t op, rt, nintr; uint8_t msiOff;
+-    uint32_t op, rt, nintr; uint8_t msiOff;
++    uint32_t op, rt, nintr; uint8_t msiOff; uint16_t device;
      IOFilterInterruptEventSource *appleES, *myES;
 +    x5::MsiRoute route;
      bool intx, dead, stop; uint32_t irqs, spurious, winIrqs; uint64_t winStart;
@@ -120,7 +123,7 @@ Base-SHA256: 4e7f201f6668e8e874af3300b4970234338248c95c7b7b8cc6958e48bed7270b
      findApple(c);
      if (c->appleES) c->appleES->signalInterrupt();
      return kIOReturnSuccess;
-@@ -117,25 +145,43 @@
+@@ -117,25 +145,51 @@
  
  IOReturn WujieXhciIntx::gatedSwitch(OSObject *, void *a0, void *a1, void *, void *) {
      Ctl *c = (Ctl *)a0; bool on = a1 != nullptr;
@@ -130,6 +133,14 @@ Base-SHA256: 4e7f201f6668e8e874af3300b4970234338248c95c7b7b8cc6958e48bed7270b
 +    if (c->dead || c->pci->isInactive() || c->ctrl->isInactive()) {
 +        if (active(c) && !c->pci->isInactive()) toMsi(c);
 +        mark(c,false); c->myES->disable(); c->dead=true;
++        return kIOReturnOffline;
++    }
++    if(on && (c->pci->configRead16(kIOPCIConfigDeviceID)!=c->device ||
++              !x5::controller(c->pci->configRead16(kIOPCIConfigVendorID),c->device,
++                        c->pci->configRead16(kIOPCIConfigSubSystemVendorID),
++                        c->pci->configRead16(kIOPCIConfigSubSystemID)))) {
++        // The retained controller no longer matches the slot. Do not write its config.
++        mark(c,false);c->myES->disable();c->dead=true;
 +        return kIOReturnOffline;
 +    }
 +    if (on && c->appleES && c->appleES->getWorkLoop() != c->wl) {
@@ -172,7 +183,7 @@ Base-SHA256: 4e7f201f6668e8e874af3300b4970234338248c95c7b7b8cc6958e48bed7270b
      OSDictionary *m = serviceMatching("AppleUSBXHCIPCI");
      OSIterator *it = m ? getMatchingServices(m) : nullptr;
      if (m) m->release();
-@@ -143,19 +189,28 @@
+@@ -143,19 +197,30 @@
      while (OSObject *o = it->getNextObject()) {
          IOService *ctrl = OSDynamicCast(IOService, o);
          IOPCIDevice *pci = ctrl ? OSDynamicCast(IOPCIDevice, ctrl->getProvider()) : nullptr;
@@ -189,6 +200,8 @@ Base-SHA256: 4e7f201f6668e8e874af3300b4970234338248c95c7b7b8cc6958e48bed7270b
 -        if (!pci->findPCICapability(kIOPCIMSICapability, &off) || !off) continue;
 +        if (!pci->findPCICapability(kIOPCIMSICapability, &off) || !x5::validMsi(off)) continue;
          if (!(pci->configRead16(off + 2) & 1)) { IOLog("WujieXhciIntx: %s not in MSI mode, skipped\n", pci->getName()); continue; }
++        c->device=pci->configRead16(kIOPCIConfigDeviceID);
++        if(!x5::usbBit(c->device))continue;
          c->wl = ctrl->getWorkLoop();
          c->map = pci->mapDeviceMemoryWithRegister(kIOPCIConfigBaseAddress0);
          if (!c->wl || !c->map) { if (c->map) c->map->release(); continue; }
@@ -205,7 +218,7 @@ Base-SHA256: 4e7f201f6668e8e874af3300b4970234338248c95c7b7b8cc6958e48bed7270b
          c->myES = IOFilterInterruptEventSource::filterInterruptEventSource(this, &WujieXhciIntx::action, &WujieXhciIntx::filter, pci, 0);
          if (!c->myES || c->wl->addEventSource(c->myES) != kIOReturnSuccess) {
              IOLog("WujieXhciIntx: %s: no INTx source\n", pci->getName());
-@@ -164,82 +219,103 @@
+@@ -164,82 +229,104 @@
          c->myES->disable();
          ctrl->retain(); pci->retain(); c->wl->retain();
          IOLog("WujieXhciIntx: %s op=0x%x rt=0x%x intrs=%u msi@0x%x\n", pci->getName(), c->op, c->rt, c->nintr, off);
@@ -249,12 +262,13 @@ Base-SHA256: 4e7f201f6668e8e874af3300b4970234338248c95c7b7b8cc6958e48bed7270b
 -        gStart = mach_absolute_time(); gDelayMs = 3000;
 -        gSelf->timer->setTimeoutMS(300);
 +    int count=0;
++    x5::Controllers live{};
 +    for (int i=0;i<gN;i++) {
 +        Ctl *c=&gC[i];
-+        if(c->wl->runAction(gatedSwitch,this,c,on?(void*)1:nullptr)==kIOReturnSuccess && active(c)) count++;
++        if(c->wl->runAction(gatedSwitch,this,c,on?(void*)1:nullptr)==kIOReturnSuccess && active(c)){live.add(c->device);++count;}
 +    }
 +    gCount=count;
-+    __atomic_store_n(&gMode,(count==4)?1:0,__ATOMIC_RELEASE);
++    __atomic_store_n(&gMode,(on && count==4 && live.complete())?1:0,__ATOMIC_RELEASE);
 +}
 +SYSCTL_INT(_debug,OID_AUTO,wujiexhci,CTLFLAG_RD,&gMode,0,"all four controllers using INTx");
 +SYSCTL_INT(_debug,OID_AUTO,wujiexhci_count,CTLFLAG_RD,&gCount,0,"last switch count");

@@ -123,7 +123,19 @@ static void power(){
         d.record(4,3);assert(!d.consume());
     }
 }
+#include "X5Policy.hpp"
+static void usb(){
+    const uint16_t ids[]={0x15b9,0x15ba,0x15c0,0x15c1,0xffff};
+    for(auto a:ids)for(auto b:ids)for(auto c:ids)for(auto d:ids){
+        Controllers v{};
+        for(auto id:{a,b,c,d})v.add(id);
+        const bool match=a!=65535 && b!=65535 && c!=65535 && d!=65535 &&
+            a!=b && a!=c && a!=d && b!=c && b!=d && c!=d;
+        assert(v.complete()==match);v.add(a);assert(!v.complete());
+    }
+}
 int main(){
+    usb();
     power();
     monitors();
     media();

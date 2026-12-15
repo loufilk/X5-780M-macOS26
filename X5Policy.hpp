@@ -6,6 +6,25 @@ inline bool controller(uint16_t vendor, uint16_t dev, uint16_t subVendor, uint16
     return vendor==0x1022 && subVendor==0x1d05 && subDevice==0x5008 &&
         (dev==0x15b9 || dev==0x15ba || dev==0x15c0 || dev==0x15c1);
 }
+inline unsigned usbBit(uint16_t id){
+    switch(id){
+        case 0x15b9:return 1;
+        case 0x15ba:return 2;
+        case 0x15c0:return 4;
+        case 0x15c1:return 8;
+        default:return 0;
+    }
+}
+struct Controllers {
+    unsigned mask=0;
+    bool duplicate=false;
+    void add(uint16_t id){
+        const auto bit=usbBit(id);
+        duplicate|=!bit || (mask&bit)!=0;
+        mask|=bit;
+    }
+    bool complete()const{return mask==15 && !duplicate;}
+};
 // HCSParams1.MaxIntrs and RTSOFF are untrusted after a power cycle.
 inline bool ports(uint64_t length, uint32_t caps, uint32_t hcs, uint32_t rt, Ports &p) {
     uint32_t op=caps&255, count=(hcs>>8)&2047;

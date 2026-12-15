@@ -19,4 +19,6 @@ def main():
             run(exe)
         test('test_x5')
         test('test_next')
+        import sys
+        run(sys.executable,'-B',root/'test_io.py')
 if __name__=='__main__':main()
