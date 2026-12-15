@@ -1,0 +1,161 @@
+Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
+--- a/NVMTLLibraryLoad.m
++++ b/NVMTLLibraryLoad.m
+@@ -1,3 +1,4 @@
++#include "../../X5Metal.h"
+ /*
+  * NullMoth NVIDIA driver for macOS
+  * Copyright (c) 2026 NullMoth Systems.
+@@ -2199,7 +2200,8 @@
+     if (f && ![(id)f isKindOfClass:[NVMTLFunctionHandle class]]) { nvlog("visible function table: foreign handle %s - slot %lu set NULL", NSStringFromClass([(id)f class]).UTF8String, (unsigned long)i); f = nil; }
+     ((uint64_t *)_buf.contents)[i] = f ? ((NVMTLFunctionHandle *)f)->_id : 0;
+ }
+-- (void)setFunctions:(const id<MTLFunctionHandle> __nullable [])fs withRange:(NSRange)r {
++- (void)setFunctions:(const X5FunctionHandleSlot [])fs withRange:(NSRange)r {
++    if(!fs || !x5_slots(r.location,r.length,_n))return;
+     for (NSUInteger k = 0; k < r.length; k++) [self setFunction:fs[k] atIndex:r.location + k];
+ }
+ - (MTLResourceID)gpuResourceID { MTLResourceID r; r._impl = _buf.gpuAddress; return r; }
+@@ -2230,7 +2232,8 @@
+     if (f && ![(id)f isKindOfClass:[NVMTLFunctionHandle class]]) { nvlog("intersection function table: foreign handle %s - slot %lu set NULL", NSStringFromClass([(id)f class]).UTF8String, (unsigned long)i); f = nil; }
+     [self nvmtlWords][NVMTL_IFT_BUFFERS + i] = f ? ((NVMTLFunctionHandle *)f)->_id : 0;
+ }
+-- (void)setFunctions:(const id<MTLFunctionHandle> __nullable [])fs withRange:(NSRange)r {
++- (void)setFunctions:(const X5FunctionHandleSlot [])fs withRange:(NSRange)r {
++    if(!fs || !x5_slots(r.location,r.length,_n))return;
+     for (NSUInteger k = 0; k < r.length; k++) [self setFunction:fs[k] atIndex:r.location + k];
+ }
+ - (void)setOpaqueTriangleIntersectionFunctionWithSignature:(MTLIntersectionFunctionSignature)s atIndex:(NSUInteger)i {
+@@ -2238,6 +2241,7 @@
+     [self nvmtlWords][NVMTL_IFT_BUFFERS + i] = NVMTL_IFT_OPAQUE;
+ }
+ - (void)setOpaqueTriangleIntersectionFunctionWithSignature:(MTLIntersectionFunctionSignature)s withRange:(NSRange)r {
++    if(!x5_slots(r.location,r.length,_n))return;
+     for (NSUInteger k = 0; k < r.length; k++) [self setOpaqueTriangleIntersectionFunctionWithSignature:s atIndex:r.location + k];
+ }
+ - (void)setOpaqueCurveIntersectionFunctionWithSignature:(MTLIntersectionFunctionSignature)s atIndex:(NSUInteger)i {
+@@ -2248,16 +2252,21 @@
+ }
+ - (void)setBuffer:(id<MTLBuffer>)b offset:(NSUInteger)off atIndex:(NSUInteger)i {
+     if (i >= NVMTL_IFT_BUFFERS) { nvlog("intersection function table: setBuffer atIndex:%lu beyond Metal's 31 - IGNORED", (unsigned long)i); return; }
+-    [self nvmtlWords][i] = b ? b.gpuAddress + off : 0;
+-}
+-- (void)setBuffers:(const id<MTLBuffer> __nullable [])bs offsets:(const NSUInteger [])offs withRange:(NSRange)r {
++    uint64_t address=0;
++    if(b && !x5_buffer_address(b.gpuAddress,b.length,off,&address))return;
++    uint64_t *words=[self nvmtlWords];
++    if(words)words[i]=address;
++}
++- (void)setBuffers:(const X5BufferSlot [])bs offsets:(const NSUInteger [])offs withRange:(NSRange)r {
++    if(!bs || !offs || !x5_slots(r.location,r.length,NVMTL_IFT_BUFFERS))return;
+     for (NSUInteger k = 0; k < r.length; k++) [self setBuffer:bs[k] offset:offs[k] atIndex:r.location + k];
+ }
+ - (void)setVisibleFunctionTable:(id<MTLVisibleFunctionTable>)t atBufferIndex:(NSUInteger)i {
+     if (t && ![(id)t isKindOfClass:[NVMTLVisibleFunctionTable class]]) { nvlog("intersection function table: foreign visible table %s - REFUSED", NSStringFromClass([(id)t class]).UTF8String); return; }
+     [self setBuffer:t ? ((NVMTLVisibleFunctionTable *)t)->_buf : nil offset:0 atIndex:i];
+ }
+-- (void)setVisibleFunctionTables:(const id<MTLVisibleFunctionTable> __nullable [])ts withBufferRange:(NSRange)r {
++- (void)setVisibleFunctionTables:(const X5VisibleFunctionTableSlot [])ts withBufferRange:(NSRange)r {
++    if(!ts || !x5_slots(r.location,r.length,NVMTL_IFT_BUFFERS))return;
+     for (NSUInteger k = 0; k < r.length; k++) [self setVisibleFunctionTable:ts[k] atBufferIndex:r.location + k];
+ }
+ - (MTLResourceID)gpuResourceID { MTLResourceID r; r._impl = _buf.gpuAddress; return r; }
+@@ -2278,9 +2287,12 @@
+ - (id)forwardingTargetForSelector:(SEL)s { return _buf; }
+ @end
+ static id<MTLIntersectionFunctionTable> nvmtl_ift_new(MTLIntersectionFunctionTableDescriptor *d, const char *what) {
+-    const NSUInteger n = d.functionCount ? d.functionCount : 1, bytes = (NVMTL_IFT_BUFFERS + n) * sizeof(uint64_t);
++    const NSUInteger n = d.functionCount ? d.functionCount : 1;
++    if(!x5_table_fits(NVMTL_IFT_BUFFERS,n))return nil;
++    const NSUInteger bytes = (NVMTL_IFT_BUFFERS + n) * sizeof(uint64_t);
+     id<MTLBuffer> b = [(id<MTLDevice>)gNVMTLMainDevice newBufferWithLength:bytes options:MTLResourceStorageModeShared];
+     if (!b) { nvlog("%s: intersection function table of %lu slot(s) - buffer allocation FAILED -> nil", what, (unsigned long)n); return nil; }
++    if(!b.contents || b.length < bytes)return nil;
+     memset(b.contents, 0, bytes);
+     NVMTLIntersectionFunctionTable *t = [NVMTLIntersectionFunctionTable new]; t->_buf = b; t->_n = n;
+     nvlog("%s: intersection function table, %lu slot(s) -> %p", what, (unsigned long)n, t);
+@@ -2296,7 +2308,8 @@
+     if (t && ![(id)t isKindOfClass:[NVMTLIntersectionFunctionTable class]]) { nvlog("setIntersectionFunctionTable: foreign %s - REFUSED", NSStringFromClass([(id)t class]).UTF8String); return; }
+     [self setBuffer:t ? ((NVMTLIntersectionFunctionTable *)t)->_buf : nil offset:0 atIndex:i];
+ }
+-- (void)setIntersectionFunctionTables:(const id<MTLIntersectionFunctionTable> __nullable [])ts withBufferRange:(NSRange)r {
++- (void)setIntersectionFunctionTables:(const X5IntersectionFunctionTableSlot [])ts withBufferRange:(NSRange)r {
++    if(!ts || !x5_slots(r.location,r.length,NVMTL_IFT_BUFFERS))return;
+     for (NSUInteger k = 0; k < r.length; k++) [self setIntersectionFunctionTable:ts[k] atBufferIndex:r.location + k];
+ }
+ @end
+@@ -2314,8 +2327,10 @@
+ }
+ - (id<MTLVisibleFunctionTable>)newVisibleFunctionTableWithDescriptor:(MTLVisibleFunctionTableDescriptor *)d {
+     NSUInteger n = d.functionCount ? d.functionCount : 1;
++    if(!x5_table_fits(0,n))return nil;
+     id<MTLBuffer> b = [(id<MTLDevice>)gNVMTLMainDevice newBufferWithLength:n * sizeof(uint64_t) options:MTLResourceStorageModeShared];
+     if (!b) { nvlog("newVisibleFunctionTableWithDescriptor: %lu slots - buffer allocation FAILED -> nil", (unsigned long)n); return nil; }
++    if(!b.contents || b.length < n * sizeof(uint64_t))return nil;
+     memset(b.contents, 0, n * sizeof(uint64_t));
+     NVMTLVisibleFunctionTable *t = [NVMTLVisibleFunctionTable new]; t->_buf = b; t->_n = n;
+     nvlog("newVisibleFunctionTableWithDescriptor: %lu slot(s) -> %p", (unsigned long)n, t);
+@@ -2327,7 +2342,8 @@
+     if (t && ![(id)t isKindOfClass:[NVMTLVisibleFunctionTable class]]) { nvlog("setVisibleFunctionTable: foreign %s - REFUSED", NSStringFromClass([(id)t class]).UTF8String); return; }
+     [self setBuffer:t ? ((NVMTLVisibleFunctionTable *)t)->_buf : nil offset:0 atIndex:i];
+ }
+-- (void)setVisibleFunctionTables:(const id<MTLVisibleFunctionTable> __nullable [])ts withBufferRange:(NSRange)r {
++- (void)setVisibleFunctionTables:(const X5VisibleFunctionTableSlot [])ts withBufferRange:(NSRange)r {
++    if(!ts || !x5_slots(r.location,r.length,NVMTL_IFT_BUFFERS))return;
+     for (NSUInteger k = 0; k < r.length; k++) [self setVisibleFunctionTable:ts[k] atBufferIndex:r.location + k];
+ }
+ @end
+@@ -2382,8 +2398,10 @@
+ }
+ static id<MTLVisibleFunctionTable> nvmtl_vft_new(MTLVisibleFunctionTableDescriptor *d, const char *what) {
+     NSUInteger n = d.functionCount ? d.functionCount : 1;
++    if(!x5_table_fits(0,n))return nil;
+     id<MTLBuffer> b = [(id<MTLDevice>)gNVMTLMainDevice newBufferWithLength:n * sizeof(uint64_t) options:MTLResourceStorageModeShared];
+     if (!b) { nvlog("%s newVisibleFunctionTableWithDescriptor: %lu slots - buffer allocation FAILED -> nil", what, (unsigned long)n); return nil; }
++    if(!b.contents || b.length < n * sizeof(uint64_t))return nil;
+     memset(b.contents, 0, n * sizeof(uint64_t));
+     NVMTLVisibleFunctionTable *t = [NVMTLVisibleFunctionTable new]; t->_buf = b; t->_n = n;
+     nvlog("%s newVisibleFunctionTableWithDescriptor: %lu slot(s) -> %p", what, (unsigned long)n, t);
+@@ -2413,14 +2431,16 @@
+     if (t && ![(id)t isKindOfClass:[NVMTLVisibleFunctionTable class]]) { nvlog("setFragmentVisibleFunctionTable: foreign %s - REFUSED", NSStringFromClass([(id)t class]).UTF8String); return; }
+     [self setFragmentBuffer:t ? ((NVMTLVisibleFunctionTable *)t)->_buf : nil offset:0 atIndex:i];
+ }
+-- (void)setFragmentVisibleFunctionTables:(const id<MTLVisibleFunctionTable> __nullable [])ts withBufferRange:(NSRange)r {
++- (void)setFragmentVisibleFunctionTables:(const X5VisibleFunctionTableSlot [])ts withBufferRange:(NSRange)r {
++    if(!ts || !x5_slots(r.location,r.length,NVMTL_IFT_BUFFERS))return;
+     for (NSUInteger k = 0; k < r.length; k++) [self setFragmentVisibleFunctionTable:ts[k] atBufferIndex:r.location + k];
+ }
+ - (void)setVertexVisibleFunctionTable:(id<MTLVisibleFunctionTable>)t atBufferIndex:(NSUInteger)i {
+     if (t && ![(id)t isKindOfClass:[NVMTLVisibleFunctionTable class]]) { nvlog("setVertexVisibleFunctionTable: foreign %s - REFUSED", NSStringFromClass([(id)t class]).UTF8String); return; }
+     [self setVertexBuffer:t ? ((NVMTLVisibleFunctionTable *)t)->_buf : nil offset:0 atIndex:i];
+ }
+-- (void)setVertexVisibleFunctionTables:(const id<MTLVisibleFunctionTable> __nullable [])ts withBufferRange:(NSRange)r {
++- (void)setVertexVisibleFunctionTables:(const X5VisibleFunctionTableSlot [])ts withBufferRange:(NSRange)r {
++    if(!ts || !x5_slots(r.location,r.length,NVMTL_IFT_BUFFERS))return;
+     for (NSUInteger k = 0; k < r.length; k++) [self setVertexVisibleFunctionTable:ts[k] atBufferIndex:r.location + k];
+ }
+ @end
+@@ -2439,10 +2459,12 @@
+     if (t && ![(id)t isKindOfClass:[NVMTLIntersectionFunctionTable class]]) { nvlog("setFragmentIntersectionFunctionTable: foreign %s - REFUSED", NSStringFromClass([(id)t class]).UTF8String); return; }
+     [self setFragmentBuffer:t ? ((NVMTLIntersectionFunctionTable *)t)->_buf : nil offset:0 atIndex:i];
+ }
+-- (void)setVertexIntersectionFunctionTables:(const id<MTLIntersectionFunctionTable> __nullable [])ts withBufferRange:(NSRange)r {
++- (void)setVertexIntersectionFunctionTables:(const X5IntersectionFunctionTableSlot [])ts withBufferRange:(NSRange)r {
++    if(!ts || !x5_slots(r.location,r.length,NVMTL_IFT_BUFFERS))return;
+     for (NSUInteger k = 0; k < r.length; k++) [self setVertexIntersectionFunctionTable:ts[k] atBufferIndex:r.location + k];
+ }
+-- (void)setFragmentIntersectionFunctionTables:(const id<MTLIntersectionFunctionTable> __nullable [])ts withBufferRange:(NSRange)r {
++- (void)setFragmentIntersectionFunctionTables:(const X5IntersectionFunctionTableSlot [])ts withBufferRange:(NSRange)r {
++    if(!ts || !x5_slots(r.location,r.length,NVMTL_IFT_BUFFERS))return;
+     for (NSUInteger k = 0; k < r.length; k++) [self setFragmentIntersectionFunctionTable:ts[k] atBufferIndex:r.location + k];
+ }
+ @end
+@@ -2555,7 +2577,7 @@
+ } @end
+ @implementation NVMTLMeshInfo @end
+ static char kNVMTLMeshInfo;
+-static NSUInteger nvmtl_mesh_stage_max(NVMTLMeshInfo *_Nonnull mi, NVMTLComputePipelineState *_Nullable k, NSUInteger rec, const char *_Nonnull stage) {
++static NSUInteger nvmtl_mesh_stage_max(X5MeshInput mi, X5OptionalPipeline k, NSUInteger rec, X5StageLabel stage) {
+     if (rec) return rec;
+     if (k) return [k maxTotalThreadsPerThreadgroup];
+     uint32_t inv = 0; nvmtl_vk_limits(NULL, NULL, NULL, &inv, NULL);

@@ -135,7 +135,14 @@ static void usb(){
         assert(v.complete()==match);v.add(a);assert(!v.complete());
     }
 }
+#include "X5Metal.h"
 int main(){
+    assert(x5_table_fits(31,1) && !x5_table_fits(31,SIZE_MAX/8) && !x5_table_fits(SIZE_MAX,1));
+    uint64_t address=0;
+    assert(x5_slots(0,31,31) && x5_slots(31,0,31) && !x5_slots(SIZE_MAX,1,31));
+    assert(!x5_slots(1,SIZE_MAX,31) && !x5_slots(31,1,31));
+    assert(x5_buffer_address(0x100,256,255,&address) && address==0x1ff);
+    assert(!x5_buffer_address(UINT64_MAX,2,1,&address) && !x5_buffer_address(1,128,128,&address));
     if(!x5_test_boundary())return 9;
     usb();
     power();

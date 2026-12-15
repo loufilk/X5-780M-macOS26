@@ -34,7 +34,7 @@ def patch_data(tag,name,original):
 
 def validate(base,video,local):
     paths=json.loads((HERE/'patches.json').read_text())
-    check(len(paths)==16,'unexpected patch count')
+    check(len(paths)>=16 and set(paths)=={f.stem for f in HERE.glob('*.patch')},'unexpected patch count')
     results={}
     for tag,rel in paths.items():
         check(re.fullmatch('[a-z]+',tag) and re.fullmatch('[A-Za-z0-9_./-]+',rel) and '..' not in rel and not rel.startswith('/'),'patch path')
@@ -46,7 +46,7 @@ def validate(base,video,local):
         try:patch_data(tag,inp.name,data+b'?')
         except ValueError as err:check('source drift' in str(err),'unexpected error')
         else:raise ValueError('changed source accepted')
-    check(len(results)==16,'duplicate output')
+    check(len(results)==len(paths),'duplicate output')
     return results
 
 def main():
@@ -56,6 +56,7 @@ def main():
     ap.add_argument('--output',type=Path,help='new directory, omitted to check only')
     args=ap.parse_args()
     results=validate(args.base,args.video,HERE/'baseline')
+    n=len(results)
     if args.output:
         args.output.mkdir(exist_ok=False)
         for p in HERE.glob('X5*'):
@@ -65,5 +66,5 @@ def main():
             check(dst.resolve().is_relative_to(args.output.resolve()),'output path')
             dst.parent.mkdir(parents=True,exist_ok=True)
             with dst.open('xb') as f:f.write(data)
-    print('16/16 patches checked, 16/16 base mutations rejected')
+    print(f'{n}/{n} patches checked, {n}/{n} base mutations rejected')
 if __name__=='__main__':main()

@@ -1,4 +1,5 @@
 {
+  "library": "src/nmplugin/NVMTLLibraryLoad.m",
   "present": "src/phxaccel/accel/nvrm-accel.cpp",
   "panel": "tools/reims-office/panel26.c",
   "battery": "ACPI-src/SSDT-BAT-WUJIE.dsl",

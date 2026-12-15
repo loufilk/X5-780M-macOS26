@@ -5,7 +5,7 @@ import apply26,kc26
 class Release(unittest.TestCase):
     def test_patches(self):
         paths=json.loads((apply26.HERE/'patches.json').read_text())
-        self.assertEqual(len(paths),16)
+        self.assertGreaterEqual(len(paths),16)
         self.assertEqual(sorted(paths),sorted(p.stem for p in apply26.HERE.glob('*.patch')))
         for tag,rel in paths.items():
             header=(apply26.HERE/(tag+'.patch')).read_bytes().splitlines()

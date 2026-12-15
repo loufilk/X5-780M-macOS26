@@ -37,7 +37,7 @@ def verify(b,r):
     for name in ('mesboot','vcnboot','vcndecode','X5Panel'):
         need(sha(b/name)==r['tools'][name]['sha256'],name+' digest')
     for file,digest in r['objects'].items():need(sha(b/'obj'/file)==digest,'object drift')
-    need(len(r['objects'])==11 and len(set(r['patches']))==16 and not r['userland']['translator_missing'],'incomplete inputs')
+    need(len(r['objects'])==11 and len(set(r['patches']))==len(r['patches'])>=16 and not r['userland']['translator_missing'],'incomplete inputs')
     need(r['firmware']==dict(files=9,payloads=17,truncations_rejected=8,simulated_rollbacks=20,device_writes=0),'firmware')
     need(r['providers']['thin_x86_64']==7 and r['acpi']['bad_ec']=='zero / all ones rejected','devices')
     need('host checks passed' in r['policy'] and '912 callbacks' in r['r3'],'missing host tests')
