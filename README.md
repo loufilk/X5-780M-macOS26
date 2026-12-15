@@ -27,3 +27,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 ## Stages · 分阶段记录
 
 * [R3](docs/R3.md) Baseline · 离线开发基线
+* [R4](docs/R4.md) 固件加载计划与休眠隔离

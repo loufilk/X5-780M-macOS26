@@ -37,7 +37,7 @@ inline bool topology(const Gc &a,const Gc &b,phx_topology &out) {
 inline unsigned waitUs(uint64_t elapsedNs,uint64_t limitNs) {
     if(elapsedNs>=limitNs) return 0;
     const uint64_t left=limitNs-elapsedNs;
-    if(elapsedNs>=200000 && left>=200000) return 1000;
+    if(elapsedNs>=200000 && left>=1000000) return 1000;
     return left<25000?unsigned((left+999)/1000):25;
 }
 // Updates are serialized by the lifecycle writer or gpuLock. Clients
@@ -49,6 +49,7 @@ class Queues {
 public:
     uint64_t epoch() const { return generation; }
     uint32_t bits() const { return __atomic_load_n(&mask,__ATOMIC_ACQUIRE); }
+    bool current(uint64_t ticket) const {return !parked && ticket && ticket==generation;}
     bool ready() const { return bits()==3; }
     bool canAdopt(unsigned q) const { return q<2 && generation && !parked && !(bits()&(1u<<q)); }
     bool accept(unsigned q) {

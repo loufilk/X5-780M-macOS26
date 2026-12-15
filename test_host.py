@@ -18,4 +18,5 @@ def main():
             run(os.environ.get('CXX','clang++'),*flags,root/(name+'.cpp'),*units,'-o',exe)
             run(exe)
         test('test_x5')
+        test('test_next')
 if __name__=='__main__':main()
