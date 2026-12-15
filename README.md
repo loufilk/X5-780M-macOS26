@@ -80,3 +80,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R38](docs/R38.md) Serialize client buffer mapping with GPU power transitions
 * [R39](docs/R39.md) Stop firmware replay immediately on a changed power generation
 * [R40](docs/R40.md) Track thermal, AC and low-battery transitions without power writes
+* [R41](docs/R41.md) Revalidate HDMI scanout placement on hotplug polls

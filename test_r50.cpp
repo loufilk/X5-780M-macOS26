@@ -21,6 +21,7 @@
 #include "X5Resume.hpp"
 #include "X5Recovery.hpp"
 #include "X5Power.h"
+#include "X5Head.hpp"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -172,6 +173,14 @@ int main(){
         assert(!x5_trend(&trend,x5_power(-1,100,-1,-1,-1,-1,-1,0)));
         assert(x5_trend(&trend,x5_power(14,100,1,1,5,5,2,0))==16);
         assert(x5_trend(&trend,x5_power(15,100,1,1,5,5,1,0))==10);
+    }
+    {
+        const X5Layout layout{1ull<<32,2ull<<32,256ull<<20,256ull<<20};
+        const uint64_t bar=0x800000000ull;
+        assert(x5::hdmiRegisters(4*0x1a8ee) && !x5::hdmiRegisters(4*0x1a8ed));
+        assert(x5::hdmiScanout(layout,bar,bar+X5_EXT_BEGIN,layout.mc+X5_EXT_BEGIN,1920*1080*4));
+        assert(!x5::hdmiScanout(layout,bar,bar+X5_EXT_BEGIN,layout.mc+X5_EXT_BEGIN,17*X5_MIB));
+        assert(!x5::hdmiScanout(layout,UINT64_MAX,1,layout.mc+X5_EXT_BEGIN,4096));
     }
     return 0;
 }

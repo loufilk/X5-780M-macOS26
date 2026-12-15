@@ -8,6 +8,14 @@ struct Head {
     uint32_t config,tiling,blank,pitch,compression,encoder,source;
     uint64_t primary,inUse;
 };
+inline bool hdmiRegisters(uint64_t bytes){return bytes>=4ull*(0x1a8ed+1);}
+inline bool hdmiScanout(const X5Layout &layout,uint64_t bar,uint64_t base,uint64_t primary,uint64_t bytes){
+    X5Plan plan{};uint64_t cpu=0;
+    if(!x5_plan(layout,&plan) || primary<layout.mc || (primary&4095))return false;
+    X5Region scan{primary-layout.mc,bytes};
+    return x5_inside(plan.second,scan.offset,scan.bytes) &&
+        x5_cpu_mapping(bar,layout.window,scan,&cpu) && cpu==base;
+}
 inline bool snapshot(volatile const uint32_t *mm,uint64_t bytes,Head &h) {
     if(!mm || bytes<(0x34c0ull+0x21b2+1)*4) return false;
     const volatile uint32_t *r=mm+0x34c0;
@@ -16,7 +24,8 @@ inline bool snapshot(volatile const uint32_t *mm,uint64_t bytes,Head &h) {
     h={r[0x1baa],r[0x1baf],r[0x1bab],r[0x1bb6],r[0x1bc1],r[0x1bcc]&0xffffff,
        r[0x6c1],r[0x6c3],r[0x6cf],r[0x6e3],r[0x6f6],r[0x21b2],r[0x218b],
        (uint64_t(hi)<<32)|r[0x6e6],(uint64_t(activeHi)<<32)|r[0x701]};
-    return hi==r[0x6e7] && activeHi==r[0x702];
+    return hi==r[0x6e7] && activeHi==r[0x702] && uint32_t(h.primary)==r[0x6e6] &&
+           uint32_t(h.inUse)==r[0x701] && h.totalH==r[0x1baa] && h.totalV==r[0x1baf];
 }
 inline bool blankWidth(uint32_t packed,uint32_t total,uint32_t expected) {
     uint32_t begin=packed&0x7fff,end=(packed>>16)&0x7fff;

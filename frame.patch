@@ -631,7 +631,8 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
 +    if(!fb || fb->fStopping) return;
 +    bool present=false;
 +    IOLockLock(fb->fDdcLock);
-+    if(!fb->fBlDark && !fb->fStopping && fb->fMmio && fb->fMmio->getVirtualAddress()){
++    if(!fb->fBlDark && !fb->fStopping && fb->fPCI && !fb->fPCI->isInactive() && fb->fMmio &&
++       x5::hdmiRegisters(fb->fMmio->getLength()) && fb->fMmio->getVirtualAddress()){
 +        const auto *base=reinterpret_cast<const volatile uint32_t *>(fb->fMmio->getVirtualAddress());
 +        present=fb->fPort.present(base+0x34c0);
 +        if(present && gPhxHDMIHead){
@@ -640,9 +641,8 @@ Base-SHA256: 7c05ad5a2a97e63bafb32d396e652cc2e2462dfe7653716570f460071455e4e6
 +            auto *bar=fb->fPCI->getDeviceMemoryWithRegister(kIOPCIConfigBaseAddress0);
 +            present=bar && x5_layout_regs(base[0x1a8ec],base[0x1a8ed],base[0x1a8d7],bar->getLength(),&l)
 +                && x5::snapshot(base,fb->fMmio->getLength(),head) && x5::active(head,gPhxHDMIHead->mcAddress,gPhxHDMIHead->timing)
-+                && head.primary>=l.mc && head.primary-l.mc>=X5_EXT_BEGIN
-+                && x5_span(X5_EXT_BEGIN,X5_EXT_BYTES,head.primary-l.mc,gPhxHDMIHead->timing.length())
-+                && bar->getPhysicalAddress()+(head.primary-l.mc)==gPhxHDMIHead->fBase;
++                && x5::hdmiScanout(l,bar->getPhysicalAddress(),gPhxHDMIHead->fBase,head.primary,
++                    gPhxHDMIHead->timing.length());
 +        }
 +    }
 +    IOLockUnlock(fb->fDdcLock);
