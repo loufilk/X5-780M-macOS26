@@ -6,6 +6,8 @@ def need(ok,why):
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def verify(b,r):
     need(r['userland']['metal_warnings']=={},'Metal warnings')
+    sel=r['userland']['selectors']
+    need(sel['duplicates']==0 and sel['bridges']>=45 and sel['methods']>=sel['bridges']*2,'Metal selector coverage')
     c=r['compatibility']
     need(c['build']=='25G83' and c['version']=='26.6.2','unexpected kernel')
     modules={'PhxBringup','PhxAccel','WujieSleepPolicy','WujieXhciIntx'}
@@ -49,13 +51,13 @@ def verify(b,r):
          "ERROR: AddressSanitizer" not in asan,"combined ASan")
     isolated=json.loads((b/'isolated.json').read_text())
     need([t['stream'] for t in isolated]==[1,2,3] and all(t['passed'] and not t['exit'] for t in isolated),'isolated regressions')
-    return {'combined_asan_passes':1,'isolated_asan_passes':3,'build':c['build'],'imports':counts,'resolved':sum(counts.values()),'dependencies':dependencies,
+    return {'selectors':sel,'combined_asan_passes':1,'isolated_asan_passes':3,'build':c['build'],'imports':counts,'resolved':sum(counts.values()),'dependencies':dependencies,
         'objects':len(r['objects']),'tamper_checks':12,'metal_warnings':sum(r['userland']['metal_warnings'].values()),
         'simulated_callbacks':912,'actual_macOS_execution':False}
 def main(b):
     r=json.loads((b/'result.json').read_text())
     summary=verify(b,r)
-    for section,name,key,value in (('kexts','PhxAccel','sha256',''),('userland','movie','sha256',''),
+    for section,name,key,value in (('userland','selectors','duplicates',1),('kexts','PhxAccel','sha256',''),('userland','movie','sha256',''),
                                     ('tools','vcnboot','sha256',''),('kexts','PhxBringup','imports',0)):
         m=r[section][name]
         was=m[key];m[key]=value
@@ -63,6 +65,6 @@ def main(b):
         except ValueError:pass
         else:raise ValueError('negative control failed')
         m[key]=was
-    summary['negative_manifest_checks']=4
+    summary['negative_manifest_checks']=5
     return summary
 if __name__=='__main__':print(json.dumps(main(Path(sys.argv[1])),indent=2))

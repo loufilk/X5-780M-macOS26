@@ -1,12 +1,22 @@
 Base-SHA256: 152683557601a4ee44fb148c5f1b48cebd98417223a949816808fc63db91da03
 --- a/NVMTLDevice_contract.m
 +++ b/NVMTLDevice_contract.m
-@@ -16,7 +16,7 @@
+@@ -14,9 +14,8 @@
+ - (NSUInteger)halfFPConfig { return 0; }
+ - (BOOL)isDepth24Stencil8PixelFormatSupported { return YES; }
  - (BOOL)metalAssertionsEnabled { return NO; }
- - (NSUInteger)minimumTextureBufferAlignmentForPixelFormat:(NSUInteger)a0 { return 256; }
+-- (NSUInteger)minimumTextureBufferAlignmentForPixelFormat:(NSUInteger)a0 { return 256; }
  static void nvbt(const char *tag, int *count, int max);
 -- (id)newBufferWithBytesNoCopy:(void *)a0 length:(NSUInteger)a1 options:(NSUInteger)a2 deallocator:(id)a3
 +- (id)newX5BufferWithBytesNoCopy:(void *)a0 length:(NSUInteger)a1 options:(NSUInteger)a2 deallocator:(id)a3
  {
      const MTLStorageMode sm = (MTLStorageMode)((a2 >> MTLResourceStorageModeShift) & 0xF);
      if (!a1) { nvlog("newBufferWithBytesNoCopy: zero length -> nil (the deallocator is not called)"); return nil; }
+@@ -80,7 +79,5 @@
+ - (NSUInteger)resourcePatchingTypeForResourceType:(NSUInteger)a0 { return 0; }
+ - (void)setMetalAssertionsEnabled:(BOOL)a0 { nvlog("setMetalAssertionsEnabled: (ignored)"); }
+ - (NSUInteger)singleFPConfig { return 0; }
+-- (MTLSize)sparseTileSizeWithTextureType:(NSUInteger)a0 pixelFormat:(NSUInteger)a1 sampleCount:(NSUInteger)a2 { return MTLSizeMake(32, 32, 1); }
+-- (MTLSize)sparseTileSizeWithTextureType:(NSUInteger)a0 pixelFormat:(NSUInteger)a1 sampleCount:(NSUInteger)a2 sparsePageSize:(NSInteger)a3 { return MTLSizeMake(32, 32, 1); }
+ - (MTLSize)tileSizeWithTextureType:(NSUInteger)a0 pixelFormat:(NSUInteger)a1 sampleCount:(NSUInteger)a2 { return MTLSizeMake(32, 32, 1); }
+ @end

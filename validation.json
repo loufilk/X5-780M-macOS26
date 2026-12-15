@@ -1,11 +1,17 @@
 {
-  "stage": "R10",
+  "stage": "R20",
   "board": "X5HP4NAG",
   "platform": "Windows host, x86_64 macOS 26 cross-link",
   "scope": "Offline research only. No kext loading, Apple trust or macOS runtime validation.",
   "sdk": "26.1",
   "kernel": "26.6.2 recovery only",
   "checks": {
+    "selectors": {
+      "methods": 1332,
+      "duplicates": 0,
+      "bridges": 45
+    },
+    "combined_asan_passes": 1,
     "isolated_asan_passes": 3,
     "build": "25G83",
     "imports": {
@@ -18,10 +24,10 @@
     "dependencies": 26,
     "objects": 11,
     "tamper_checks": 12,
-    "metal_warnings": 327,
+    "metal_warnings": 0,
     "simulated_callbacks": 912,
     "actual_macOS_execution": false,
-    "negative_manifest_checks": 4
+    "negative_manifest_checks": 5
   },
   "firmware": {
     "files": 9,
@@ -60,30 +66,17 @@
     "battery": "byte pairs verified"
   },
   "policy": "X5 native host checks passed: 496144 (synthetic, no hardware)",
-  "patches": 16,
-  "patch_mutations_rejected": 16,
-  "metal_diagnostics": {
-    "-Wdeprecated-declarations": 17,
-    "-Wobjc-protocol-property-synthesis": 50,
-    "-Wobjc-protocol-method-implementation": 62,
-    "-Wnullability-completeness": 179,
-    "-Wnullability-completeness-on-arrays": 19
-  },
+  "patches": 22,
+  "patch_mutations_rejected": 22,
+  "metal_diagnostics": {},
+  "metal_inputs": 89,
   "simulator": {
     "synthetic_frames_per_double_replay": 912,
     "expected_cancellations": 3,
-    "first_full_run": "Windows ASan internal AddrIsInMem check failed. Cause unresolved.",
-    "same_executable_reduced_quarantine": {
-      "passes": 8,
-      "runs": 8,
-      "quarantine_mib": 32,
-      "thread_local_kib": 128
-    },
-    "independent_ubsan_bounds_libcxx_debug": {
-      "passes": 6,
-      "runs": 6
-    },
-    "second_full_run": "A separately linked combined ASan replay also faulted in HighShadow with the reduced quarantine. Cause unresolved.",
-    "final_integrated_run": "Combined UBSan/bounds/libc++ debug passed. Three ASan + UBSan processes passed with default quarantine, leak detection disabled."
+    "toolchain": "Windows x64 LLVM 23.1.7, default ASan quarantine, leak detection disabled",
+    "r12_allocation_control_passes": 20,
+    "r12_combined_video_passes": 12,
+    "r20_integration": "Combined UBSan/bounds, combined ASan/UBSan, three isolated ASan/UBSan streams",
+    "limitation": "Process-local address reservation. Upstream cause unconfirmed."
   }
 }

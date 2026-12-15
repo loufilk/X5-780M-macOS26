@@ -4,7 +4,7 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 本项目针对无界 X5HP4NAG（1002:1900 BA、1D05:5008）。当前公开的是原生驱动研究代码，Windows 宿主测试和交叉链接都无法证明 macOS 能启动。请勿把其他机型的成功案例当作这台机器的验证结果。不要运行上游硬件初始化脚本。
 
-## [R10 · 源码预发布与验证范围](docs/R10.md)
+## [R20 · 源码预发布与验证范围](docs/R20.md)
 
 | 公开内容 | 目前已验证 | 真机缺口 |
 |---|---|---|
@@ -14,7 +14,9 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 [验证结果](validation.json) · [补丁路径](patches.json) · [贡献反馈](https://github.com/loufilk/X5-780M-macOS26/issues) · [版本标签](https://github.com/loufilk/X5-780M-macOS26/tags)
 
-**Known test issue** · Windows 合并回放两次出现 ASan 异常，根因未定。已保留合并边界检查和分进程 ASan 测试。详见 [R10 检查记录](docs/R10.md)。
+**R20 验证摘要** · Windows ASan 合并与分流回放通过。SDK 26.1 的 Metal 主单元启用 -Werror，1332 个 Objective-C 方法实现无重名冲突。[ASan 适用条件](docs/R12.md) · [功能限制](docs/R16.md) · [社区适配笔记](docs/COMMUNITY.md) · [复现说明](docs/R20.md)
+
+**Offline only** · 22 pinned patches. To rebuild the Metal object from the unmodified base, see [R20](docs/R20.md). The Windows sanitizer workaround is specific to the tested address layout. Unsupported Metal features remain unavailable.
 
 ## Run the portable tests
 
@@ -55,3 +57,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R17](docs/R17.md) Filter framebuffer-fetch bindings when constructing pipeline masks
 * [R18](docs/R18.md) Share IOSurface identity and snapshot writes before submission
 * [R19](docs/R19.md) Phoenix compute ordering and delayed framebuffer metadata
+* [R20](docs/R20.md) R20 离线集成验证与社区复现
