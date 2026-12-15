@@ -86,3 +86,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R44](docs/R44.md) Measure advertised conferencing formats without capturing a frame
 * [R45](docs/R45.md) Tie Metal clear and readback to the exact X5 PCI parent
 * [R46](docs/R46.md) Measure framebuffer scheduling deltas without resetting counters
+* [R47](docs/R47.md) Check compute results and requested wave sizes on Windows Vulkan

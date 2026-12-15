@@ -1,0 +1,159 @@
+// Offscreen reference on a stock driver. No surfaces, presentation or kernel access.
+#include <vulkan/vulkan.h>
+#include <array>
+#include <vector>
+#include <cstdio>
+#include <fstream>
+#include <stdexcept>
+#include "X5Spirv.h"
+#include "X5Wave.h"
+#define OK(expr) do{ VkResult rc=(expr); if(rc!=VK_SUCCESS){std::fprintf(stderr,"VkResult %d\n",int(rc));throw std::runtime_error(#expr);} }while(0)
+static void require(bool ok,const char *why){if(!ok)throw std::runtime_error(why);}
+struct Trial {
+    static constexpr unsigned words=8192,bytes=words*8;
+    VkInstance inst{};VkPhysicalDevice dev{};VkDevice d{};VkQueue queue{};
+    VkCommandPool pool{};VkCommandBuffer cb{};VkFence fence{};
+    VkBuffer buffer{};VkDeviceMemory mem{};void *ptr{};
+    VkDescriptorSetLayout desc{};VkDescriptorPool descriptors{};VkDescriptorSet set{};
+    VkPipelineLayout layout{};VkShaderModule shader{};VkPipeline pipe{};
+    VkPhysicalDeviceSubgroupSizeControlProperties sub{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES};
+    VkPhysicalDeviceProperties props{};
+    bool control=false;
+    ~Trial(){
+        if(d){
+            vkDeviceWaitIdle(d);
+            vkDestroyFence(d,fence,nullptr);
+            vkDestroyCommandPool(d,pool,nullptr);
+            vkDestroyPipeline(d,pipe,nullptr);
+            vkDestroyShaderModule(d,shader,nullptr);
+            vkDestroyPipelineLayout(d,layout,nullptr);
+            vkDestroyDescriptorPool(d,descriptors,nullptr);
+            vkDestroyDescriptorSetLayout(d,desc,nullptr);
+            if(ptr)vkUnmapMemory(d,mem);
+            vkDestroyBuffer(d,buffer,nullptr);
+            vkFreeMemory(d,mem,nullptr);
+            vkDestroyDevice(d,nullptr);
+        }
+        if(inst)vkDestroyInstance(inst,nullptr);
+    }
+    uint32_t type(VkMemoryRequirements req,VkMemoryPropertyFlags flags){
+        VkPhysicalDeviceMemoryProperties m{};
+        vkGetPhysicalDeviceMemoryProperties(dev,&m);
+        for(unsigned i=0;i<m.memoryTypeCount;i++)
+            if((req.memoryTypeBits&(1u<<i)) && (m.memoryTypes[i].propertyFlags&flags)==flags)return i;
+        throw std::runtime_error("memory type");
+    }
+    void init(){
+        VkApplicationInfo ai{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+        ai.pApplicationName="X5 reference";ai.apiVersion=VK_API_VERSION_1_3;
+        VkInstanceCreateInfo ii{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};ii.pApplicationInfo=&ai;
+        OK(vkCreateInstance(&ii,nullptr,&inst));
+        uint32_t n=0;OK(vkEnumeratePhysicalDevices(inst,&n,nullptr));require(n>0,"missing GPU");
+        std::vector<VkPhysicalDevice> g(n);OK(vkEnumeratePhysicalDevices(inst,&n,g.data()));
+        for(auto x:g){
+            VkPhysicalDeviceProperties p{};vkGetPhysicalDeviceProperties(x,&p);
+            if(p.vendorID==0x1002 && p.deviceID==0x1900 && p.apiVersion>=VK_API_VERSION_1_3){
+                require(!dev,"multiple matching GPUs");dev=x;props=p;
+            }
+        }
+        require(dev,"requires 1002:1900 and Vulkan 1.3");
+        VkPhysicalDeviceSubgroupProperties groups{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES,&sub};
+        VkPhysicalDeviceProperties2 pp{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,&groups};
+        vkGetPhysicalDeviceProperties2(dev,&pp);
+        require((groups.supportedStages&VK_SHADER_STAGE_COMPUTE_BIT) &&
+            (groups.supportedOperations&VK_SUBGROUP_FEATURE_BASIC_BIT),"compute subgroup");
+        VkPhysicalDeviceSubgroupSizeControlFeatures f{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES};
+        VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,&f};
+        vkGetPhysicalDeviceFeatures2(dev,&features);
+        control=f.subgroupSizeControl && f.computeFullSubgroups && (sub.requiredSubgroupSizeStages&VK_SHADER_STAGE_COMPUTE_BIT);
+        vkGetPhysicalDeviceQueueFamilyProperties(dev,&n,nullptr);
+        std::vector<VkQueueFamilyProperties> families(n);vkGetPhysicalDeviceQueueFamilyProperties(dev,&n,families.data());
+        const unsigned need=VK_QUEUE_GRAPHICS_BIT|VK_QUEUE_COMPUTE_BIT;
+        uint32_t q=0;while(q<n && (families[q].queueFlags&need)!=need)++q;
+        require(q<n,"queue family");
+        float priority=0.5f;
+        VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
+        qi.queueFamilyIndex=q;qi.queueCount=1;qi.pQueuePriorities=&priority;
+        VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};di.queueCreateInfoCount=1;
+        di.pQueueCreateInfos=&qi;di.pNext=control?&f:nullptr;
+        OK(vkCreateDevice(dev,&di,nullptr,&d));vkGetDeviceQueue(d,q,0,&queue);
+        VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        pi.queueFamilyIndex=q;pi.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+        OK(vkCreateCommandPool(d,&pi,nullptr,&pool));
+        VkCommandBufferAllocateInfo ci{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        ci.commandPool=pool;ci.commandBufferCount=1;ci.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        OK(vkAllocateCommandBuffers(d,&ci,&cb));
+        VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        OK(vkCreateFence(d,&fi,nullptr,&fence));
+        VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        bi.size=bytes;bi.usage=VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        OK(vkCreateBuffer(d,&bi,nullptr,&buffer));
+        VkMemoryRequirements req;vkGetBufferMemoryRequirements(d,buffer,&req);
+        VkMemoryAllocateInfo mi{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        mi.allocationSize=req.size;mi.memoryTypeIndex=type(req,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        OK(vkAllocateMemory(d,&mi,nullptr,&mem));OK(vkBindBufferMemory(d,buffer,mem,0));
+        OK(vkMapMemory(d,mem,0,bytes,0,&ptr));
+    }
+    void prepare(){
+        VkDescriptorSetLayoutBinding binding{0,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
+        VkDescriptorSetLayoutCreateInfo li{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        li.bindingCount=1;li.pBindings=&binding;OK(vkCreateDescriptorSetLayout(d,&li,nullptr,&desc));
+        VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1};
+        VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        dpi.poolSizeCount=1;dpi.pPoolSizes=&size;dpi.maxSets=1;OK(vkCreateDescriptorPool(d,&dpi,nullptr,&descriptors));
+        VkDescriptorSetAllocateInfo si{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        si.descriptorPool=descriptors;si.descriptorSetCount=1;si.pSetLayouts=&desc;OK(vkAllocateDescriptorSets(d,&si,&set));
+        VkDescriptorBufferInfo info{buffer,0,bytes};
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.dstSet=set;write.descriptorCount=1;write.descriptorType=binding.descriptorType;write.pBufferInfo=&info;
+        vkUpdateDescriptorSets(d,1,&write,0,nullptr);
+        VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        pl.setLayoutCount=1;pl.pSetLayouts=&desc;OK(vkCreatePipelineLayout(d,&pl,nullptr,&layout));
+        std::ifstream file("probe.spv",std::ios::binary|std::ios::ate);
+        std::streamoff len=file.tellg();require(len>0 && len<=65536 && len%4==0,"shader length");
+        std::vector<uint32_t> spv(len/4);file.seekg(0);file.read(reinterpret_cast<char*>(spv.data()),len);
+        require(file.good() && x5_spirv_cacheable(spv.data(),len),"SPIR-V input");
+        VkShaderModuleCreateInfo sm{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};sm.pCode=spv.data();sm.codeSize=len;
+        OK(vkCreateShaderModule(d,&sm,nullptr,&shader));
+    }
+    void begin(){
+        memset(ptr,0xa5,bytes);
+        OK(vkResetFences(d,1,&fence));OK(vkResetCommandBuffer(cb,0));
+        VkCommandBufferBeginInfo start{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        OK(vkBeginCommandBuffer(cb,&start));
+    }
+    void finish(VkPipelineStageFlags src,VkAccessFlags access){
+        VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};mb.srcAccessMask=access;mb.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
+        vkCmdPipelineBarrier(cb,src,VK_PIPELINE_STAGE_HOST_BIT,0,1,&mb,0,nullptr,0,nullptr);
+        OK(vkEndCommandBuffer(cb));VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        submit.commandBufferCount=1;submit.pCommandBuffers=&cb;
+        OK(vkQueueSubmit(queue,1,&submit,fence));OK(vkWaitForFences(d,1,&fence,VK_TRUE,3000000000ull));
+    }
+    unsigned compute(unsigned wave){
+        const uint32_t local[]={128,1,1};
+        if(wave && (!control || wave<sub.minSubgroupSize || wave>sub.maxSubgroupSize ||
+            !x5_wave_fit({wave,sub.maxComputeWorkgroupSubgroups,props.limits.maxComputeWorkGroupInvocations,1},local,0)))return 0;
+        VkPipelineShaderStageRequiredSubgroupSizeCreateInfo size{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO,nullptr,wave};
+        VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+        ci.layout=layout;ci.stage.sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        ci.stage.stage=VK_SHADER_STAGE_COMPUTE_BIT;ci.stage.module=shader;ci.stage.pName="main";
+        if(wave){ci.stage.pNext=&size;ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;}
+        OK(vkCreateComputePipelines(d,VK_NULL_HANDLE,1,&ci,nullptr,&pipe));
+        begin();vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipe);
+        vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_COMPUTE,layout,0,1,&set,0,nullptr);
+        vkCmdDispatch(cb,words/128,1,1);finish(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
+        auto *data=static_cast<const uint32_t*>(ptr);unsigned reported=data[1];
+        require((reported==32 || reported==64) && (!wave || reported==wave),"subgroup size");
+        for(unsigned i=0;i<words;i++)require(data[i*2]==((i*1664525u+1013904223u)^(i>>3)) &&
+            data[i*2+1]==reported,"compute mismatch");
+        vkDestroyPipeline(d,pipe,nullptr);pipe=VK_NULL_HANDLE;
+        return reported;
+    }
+};
+int main(){
+    try{
+        Trial t;t.init();t.prepare();
+        unsigned a=t.compute(0),b=t.compute(32),c=t.compute(64);
+        std::printf("{\"words\":%u,\"auto\":%u,\"wave32\":%u,\"wave64\":%u}\n",t.words,a,b,c);
+    }catch(const std::exception &e){std::fprintf(stderr,"%s\n",e.what());return 1;}
+}
