@@ -19,6 +19,7 @@ def main():
             run(exe)
         test('test_x5')
         test('test_next')
+        test('test_r50')
         import sys
         run(sys.executable,'-B',root/'test_io.py')
         run(sys.executable,'-B',root/'test_r10.py')

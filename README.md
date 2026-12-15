@@ -4,6 +4,8 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 本项目针对无界 X5HP4NAG（1002:1900 BA、1D05:5008）。当前公开的是原生驱动研究代码，Windows 宿主测试和交叉链接都无法证明 macOS 能启动。请勿把其他机型的成功案例当作这台机器的验证结果。不要运行上游硬件初始化脚本。
 
+R21+ interim tags carry offline tests. The published validation report remains at its stated stage until the next integrated build.
+
 ## [R20 · 源码预发布与验证范围](docs/R20.md)
 
 | 公开内容 | 目前已验证 | 真机缺口 |
@@ -58,3 +60,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R18](docs/R18.md) Share IOSurface identity and snapshot writes before submission
 * [R19](docs/R19.md) Phoenix compute ordering and delayed framebuffer metadata
 * [R20](docs/R20.md) R20 离线集成验证与社区复现
+* [R21](docs/R21.md) Account for wired buffers across GPU clients
