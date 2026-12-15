@@ -4,6 +4,40 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#import <CoreAudio/CoreAudio.h>
+#include "X5Audio.h"
+#include <stdlib.h>
+static int endpoint(int input){
+    AudioObjectPropertyAddress key={input?kAudioHardwarePropertyDefaultInputDevice:
+        kAudioHardwarePropertyDefaultOutputDevice,kAudioObjectPropertyScopeGlobal,kAudioObjectPropertyElementMain};
+    AudioDeviceID dev=kAudioObjectUnknown;
+    UInt32 bytes=sizeof dev,channels=0;Float64 rate=0;
+    if(AudioObjectGetPropertyData(kAudioObjectSystemObject,&key,0,NULL,&bytes,&dev) ||
+        dev==kAudioObjectUnknown || bytes!=sizeof dev)return 0;
+    key.mSelector=kAudioDevicePropertyNominalSampleRate;
+    bytes=sizeof rate;
+    if(AudioObjectGetPropertyData(dev,&key,0,NULL,&bytes,&rate) || bytes!=sizeof rate)return 0;
+    key.mSelector=kAudioDevicePropertyStreamConfiguration;
+    key.mScope=input?kAudioDevicePropertyScopeInput:kAudioDevicePropertyScopeOutput;
+    const size_t prefix=offsetof(AudioBufferList,mBuffers);
+    if(AudioObjectGetPropertyDataSize(dev,&key,0,NULL,&bytes) || bytes<prefix || bytes>65536)return 0;
+    const UInt32 capacity=bytes;
+    AudioBufferList *list=calloc(1,bytes);
+    if(!list)return 0;
+    if(!AudioObjectGetPropertyData(dev,&key,0,NULL,&bytes,list) && bytes<=capacity && bytes>=prefix &&
+       x5_channels(list->mNumberBuffers,bytes,prefix,sizeof(AudioBuffer))){
+        for(UInt32 i=0;i<list->mNumberBuffers;i++){
+            UInt32 n=list->mBuffers[i].mNumberChannels;
+            if(n>UINT32_MAX-channels){channels=0;break;}
+            channels+=n;
+        }
+    }
+    free(list);
+    if(!channels || !x5_audio_rate(rate))return 0;
+    printf("{\"audio\":\"%s\",\"channels\":%u,\"nominal_hz\":%u}\n",input?"input":"output",
+        (unsigned)channels,x5_audio_rate(rate));
+    return 1;
+}
 static unsigned number(io_registry_entry_t e,CFStringRef key){
     id value=CFBridgingRelease(IORegistryEntryCreateCFProperty(e,key,kCFAllocatorDefault,0));
     if([value isKindOfClass:NSNumber.class])return [value unsignedIntValue];
@@ -66,6 +100,7 @@ static unsigned scan(void){
     return state;
 }
 int main(int argc,const char **argv){
+    if(argc==2 && !strcmp(argv[1],"--audio")){int in=endpoint(1),out=endpoint(0);return in && out?0:4;}
     if(argc>2 || (argc==2 && strcmp(argv[1],"--watch")))return 2;
     const char *keys[]={"wifi_pci","wifi_wrapper","wifi_driver","wifi_interface","bt_usb","bt_fw_service",
         "bt_transport","camera_usb","hda_layout21","hda_codec","tpad_acpi","tpad_hid","tpad_multitouch"};
