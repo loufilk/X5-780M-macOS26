@@ -50,5 +50,5 @@ struct Image {
     }
 };
 using Receive=int(*)(void*,const Image&);
-int submit(bool hevc,const std::vector<uint8_t>& stream,Receive sink,void* opaque,bool simulation);
+int submit(bool hevc,const std::vector<uint8_t>& stream,Receive sink,void* opaque,bool simulation,unsigned repeats=1);
 }

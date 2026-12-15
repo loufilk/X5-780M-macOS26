@@ -1,7 +1,7 @@
 Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
 --- a/vcndecode.cpp
 +++ b/vcndecode.cpp
-@@ -23,12 +23,14 @@
+@@ -23,12 +23,15 @@
  //    --low-latency             Disable display reorder buffering
  //    --timeout-ms <ms>         Per-IB fence wait timeout in ms (default: 2000)
  //    --arena-off <hex>         Decode VRAM arena byte offset (default: 0x0C500000)
@@ -16,10 +16,11 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
  #include <errno.h>
 +#include "X5Regions.h"
 +#include "X5Frame.hpp"
++#include "X5Recycle.hpp"
  #include <inttypes.h>
  #include <stdarg.h>
  #include <stdint.h>
-@@ -64,11 +66,11 @@
+@@ -64,11 +67,11 @@
  // Matches tools/phxctl/vcnboot.cpp's VCN window layout inside BAR0 [0x0C400000, 0x0C4A2000).
  // Decode arena defaults to +0x0C500000..+0x0E500000 (32 MiB), cleanly above vcnboot's windows and
  // below the 256 MiB BAR0 ceiling (+0x10000000) where the RADV/Metal UMA pool starts.
@@ -33,7 +34,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
  constexpr uint64_t kDefaultArenaBytes = 32ull << 20;
  constexpr uint64_t kSimFbMcBase = 0x8000000000ull;
  constexpr uint64_t kSimBar0Bytes = 0x10000000ull;
-@@ -79,7 +81,7 @@
+@@ -79,7 +82,7 @@
  constexpr uint32_t kSelReadRegs = 2u;
  constexpr uint32_t kSelDbgVramRead = 102u;
  constexpr uint32_t kSelDbgWriteReg = 108u;
@@ -42,7 +43,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
  constexpr uint32_t kGcReadbackBarrierReg = 0x0DE3u;
  #endif
  
-@@ -90,6 +92,8 @@
+@@ -90,6 +93,8 @@
  };
  
  struct Options {
@@ -51,7 +52,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
      RunMode mode = RunMode::DryRun;
      Codec codec = Codec::H264;
      bool useSelfTest = true;
-@@ -859,6 +863,22 @@
+@@ -859,6 +864,22 @@
              return -EIO;
          }
  
@@ -74,7 +75,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
          const int rc = refreshStatus();
          if (rc != 0) {
              if (rc == -EPERM) {
-@@ -875,6 +895,7 @@
+@@ -875,6 +896,7 @@
          return 0;
      }
  
@@ -82,7 +83,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
      void close() {
          if (conn_ != IO_OBJECT_NULL) {
              IOServiceClose(conn_);
-@@ -945,15 +966,11 @@
+@@ -945,15 +967,11 @@
              return -EPERM;
          if (conn_ == IO_OBJECT_NULL || (vramByteOff & 3u) != 0 || !in || dwordCount == 0 || dwordCount > 256u)
              return -EINVAL;
@@ -103,7 +104,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
      }
  
      int flushHdp() override {
-@@ -1036,6 +1053,7 @@
+@@ -1036,6 +1054,7 @@
      }
  
      io_connect_t conn_ = IO_OBJECT_NULL;
@@ -111,7 +112,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
      bool allowWrites_ = false;
      LiveInfo info_{};
  };
-@@ -1063,7 +1081,7 @@
+@@ -1063,7 +1082,7 @@
      const uint64_t chromaOffset = frame.surface.chromaVa - frame.surface.lumaVa;
      const uint64_t lumaBytes = frame.surface.totalSize;
      const uint64_t chromaBytes = frame.surface.chromaTotalSize;
@@ -120,7 +121,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
          return -EINVAL;
  
      Transport::Buffer buf{};
-@@ -1082,7 +1100,7 @@
+@@ -1082,7 +1101,7 @@
      const uint32_t cropY = frame.crop.top;
      const uint32_t cropW = frame.crop.width;
      const uint32_t cropH = frame.crop.height;
@@ -129,7 +130,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
          return -EINVAL;
  
      const size_t lumaRowBytes = static_cast<size_t>(cropW) * bytesPerSample;
-@@ -1208,6 +1226,19 @@
+@@ -1208,6 +1227,19 @@
              callbackRc = exportRc;
              return;
          }
@@ -149,7 +150,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
          if (!opt.quietFrames) {
              printf("frame[%u]: poc=%d decode_order=%u %ux%u fmt=%s y_fnv32=0x%08x uv_fnv32=0x%08x\n",
                     sum.index, sum.poc, sum.decodeOrder, sum.width, sum.height,
-@@ -1259,6 +1290,7 @@
+@@ -1259,6 +1291,7 @@
          return closeDecRc != 0 ? closeDecRc : (closeTrRc != 0 ? closeTrRc : closeDevRc);
      }
  
@@ -157,7 +158,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
      printf("summary: codec=%s nals=%zu pictures=%u frames=%u retired_seq=%u wptr_dw=%" PRIu64 " rptr_dw=%" PRIu64 "\n",
             opt.codec == Codec::H264 ? "h264" : "hevc", nalCount, picturesDecodedOut, framesOutCount,
             transport.retiredSeq(), transport.wptrDw(), transport.rptrDw());
-@@ -1284,9 +1316,9 @@
+@@ -1284,9 +1317,9 @@
              "  --low-latency          Disable display reorder queue\n"
              "  --timeout-ms <ms>      Fence wait timeout per IB (default: 2000)\n"
              "  --arena-off <hex>      Decode VRAM arena offset (default: 0x0C500000)\n"
@@ -170,7 +171,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
              "  --no-readback          Skip VRAM frame readback (for decode throughput benchmark)\n"
              "  --quiet                Suppress per-frame output lines\n"
              "  --max-frames <n>       Limit dumped/counted frames (0 = unlimited)\n",
-@@ -1322,9 +1354,9 @@
+@@ -1322,9 +1355,9 @@
          } else if (strcmp(arg, "--low-latency") == 0) {
              opt.lowLatency = true;
          } else if (strcmp(arg, "--no-signature") == 0) {
@@ -182,7 +183,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
          } else if (strcmp(arg, "--no-readback") == 0) {
              opt.noReadback = true;
          } else if (strcmp(arg, "--quiet") == 0) {
-@@ -1354,7 +1386,7 @@
+@@ -1354,7 +1387,7 @@
              opt.arenaOffset = val;
          } else if (strcmp(arg, "--arena-mb") == 0 && idx + 1 < argc) {
              uint64_t mb = 0;
@@ -191,7 +192,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
                  return false;
              opt.arenaBytes = mb << 20;
          } else if (strcmp(arg, "--max-frames") == 0 && idx + 1 < argc) {
-@@ -1369,8 +1401,10 @@
+@@ -1369,8 +1402,10 @@
              return false;
          }
      }
@@ -204,7 +205,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
                  opt.arenaOffset, opt.arenaOffset + opt.arenaBytes);
          return false;
      }
-@@ -1403,33 +1437,7 @@
+@@ -1403,33 +1438,7 @@
  
  } // namespace
  
@@ -239,7 +240,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
  #if !defined(__APPLE__)
      fprintf(stderr, "vcndecode: --probe-live and --live require macOS IOKit\n");
      return 3;
-@@ -1442,9 +1450,9 @@
+@@ -1442,9 +1451,9 @@
          fprintf(stderr, "vcndecode: live open failed: %s\n", openErr.c_str());
          return 3;
      }
@@ -252,7 +253,7 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
          fprintf(stderr, "vcndecode: arena exceeds live BAR0 aperture (0x%" PRIx64 ")\n", info.fbAperture);
          return 4;
      }
-@@ -1500,23 +1508,66 @@
+@@ -1500,23 +1509,90 @@
          if (!liveBackend.checkVramRangeZero(opt.arenaOffset, opt.arenaBytes, badOff, badVal)) {
              fprintf(stderr,
                      "vcndecode: live arena is not zero at +0x%" PRIx64 " (0x%08x); refusing to overwrite "
@@ -276,11 +277,24 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
 -    const int rc = runDecodeSession(liveBackend, info.fbMcBase, info.rbRptr, info.rbWptr, opt, bitstream, frames, pics);
 -    return rc == 0 ? 0 : 1;
 +    uint32_t frames=0,pics=0;
-+    return runDecodeSession(liveBackend,info.fbMcBase,info.rbRptr,info.rbWptr,opt,bitstream,frames,pics);
++    const int rc=runDecodeSession(liveBackend,info.fbMcBase,info.rbRptr,info.rbWptr,opt,bitstream,frames,pics);
++    if(rc || !frames || frames!=pics || opt.skipZeroCheck)return rc?rc:-EIO;
++    // Successful close has already waited for the newest fence. Recheck the
++    // same ring on the exclusive connection before each MiB. Never scrub on timeout.
++    auto idle=[&](){
++        if(liveBackend.refreshStatus())return false;
++        const auto &a=liveBackend.info();
++        return a.rbRptr==a.rbWptr && a.rbRptr<kVcnRingDwords && a.rbSize==info.rbSize &&
++            a.rbBaseLo==info.rbBaseLo && a.rbBaseHi==info.rbBaseHi && a.uvdPowerStatus!=UINT32_MAX &&
++            a.uvdPowerStatus!=0xdeadbeef && a.vcnRbEnable==info.vcnRbEnable &&
++            a.vcnRbEnable!=UINT32_MAX && a.vcnRbEnable!=0xdeadbeef;
++    };
++    return x5::recycle(liveBackend,{opt.arenaOffset,opt.arenaBytes},idle)?0:-EIO;
  #endif
  }
 +
-+int x5::submit(bool hevc,const std::vector<uint8_t>& stream,Receive sink,void *opaque,bool simulation){
++int x5::submit(bool hevc,const std::vector<uint8_t>& stream,Receive sink,void *opaque,bool simulation,unsigned repeats){
++    if(!repeats || repeats>8 || (!simulation && repeats!=1))return -EINVAL;
 +    if(stream.empty() || stream.size()>maxStream || !sink) return -EINVAL;
 +    Options opt{};
 +    opt.mode=simulation?RunMode::DryRun:RunMode::Live;
@@ -289,10 +303,21 @@ Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
 +    opt.useSelfTest=false;
 +    if(!simulation) return liveSession(opt,stream);
 +    SimulatedVcnVramBackend sim(kSimFbMcBase,opt.arenaOffset,opt.arenaBytes);
-+    uint32_t frames=0,pics=0;
-+    const int rc=runDecodeSession(sim,kSimFbMcBase,0,0,opt,stream,frames,pics);
-+    if(rc) return rc;
-+    return pics==frames && sim.signaturesVerified()==pics+1?0:-EINVAL;
++    uint32_t start=0;
++    for(unsigned pass=0;pass<repeats;++pass){
++        const auto before=sim.signaturesVerified();
++        uint32_t frames=0,pics=0;
++        const int rc=runDecodeSession(sim,kSimFbMcBase,start,start,opt,stream,frames,pics);
++        if(rc) return rc;
++        if(!frames || pics!=frames || sim.signaturesVerified()-before!=pics+1)return -EINVAL;
++        auto idle=[&]{
++            uint32_t end=0;
++            return !sim.readReg32(phx_vcn40::reg1(phx_vcn40::kUvdRbRptr),start) &&
++                !sim.readReg32(phx_vcn40::reg1(phx_vcn40::kUvdRbWptr),end) && start==end && end<kVcnRingDwords;
++        };
++        if(!x5::recycle(sim,{opt.arenaOffset,opt.arenaBytes},idle))return -EIO;
++    }
++    return 0;
 +}
 +
 +#ifndef X5_BRIDGE

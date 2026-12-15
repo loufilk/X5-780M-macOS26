@@ -32,7 +32,7 @@ inline bool topology(const Gc &a,const Gc &b,phx_topology &out) {
     out=t; return true;
 }
 
-// Poll only for the first 200 us. Delays use the measured interval,
+// Poll for the first 200 us and the last sub-ms remainder. Delays use the measured interval,
 // including preemption. Values are in microseconds, 0 means stop.
 inline unsigned waitUs(uint64_t elapsedNs,uint64_t limitNs) {
     if(elapsedNs>=limitNs) return 0;

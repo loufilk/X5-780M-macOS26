@@ -13,6 +13,15 @@ typedef struct { uint32_t path,frames; int32_t vcnStatus; int vtHardware; } X5Vi
 __attribute__((visibility("default")))
 int X5DecodeGOP(CMSampleBufferRef const *samples,size_t count,unsigned policy,
                 X5Output output,void *ctx,X5VideoReport *report);
+// Constant-rate borrowed NV12 / HEVC Main10 P010 frames. Retain the
+// compressed sample in the callback to use it after the callback returns.
+// Hardware-required mode never silently selects software. No device selected by ID.
+enum { X5_H264=0, X5_HEVC=1 };
+typedef int (*X5Compressed)(void *context,CMSampleBufferRef sample);
+typedef struct { unsigned packets; int vtHardware; } X5EncodeReport;
+__attribute__((visibility("default")))
+int X5EncodeFrames(CVPixelBufferRef const *images,size_t count,unsigned codec,unsigned fps,
+                   unsigned requireHardware,X5Compressed output,void *context,X5EncodeReport *report);
 #ifdef __cplusplus
 }
 #endif

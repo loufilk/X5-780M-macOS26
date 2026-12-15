@@ -30,10 +30,14 @@ static void queues(){
     REQUIRE(waitUs(0,50000000)==25 && waitUs(200000,50000000)==1000);
     uint64_t ns=0,spinning=0;
     for(unsigned usec;(usec=waitUs(ns,2000000000));){
-        if(usec<1000)spinning+=usec;
+        REQUIRE(ns+usec*1000<=2000000000);
+        if(usec<1000){
+            REQUIRE(ns<200000 || 2000000000-ns<1000000);
+            spinning+=usec;
+        }
         ns+=1000*usec;
     }
-    REQUIRE(ns>=2000000000 && ns<2001000000 && spinning<=400);
+    REQUIRE(ns==2000000000 && spinning==1000);
     Queues q{};
     for(unsigned i=0;i<10000;i++){
         REQUIRE(!q.ready() && !q.canAdopt(2) && q.accept(i&1));
@@ -178,10 +182,10 @@ int main(int argc,char **argv){
         std::fseek(f,0,SEEK_END); long n=std::ftell(f);REQUIRE(n>0);std::rewind(f);
         std::vector<uint8_t> bytes(n);REQUIRE(std::fread(bytes.data(),1,n,f)==size_t(n));std::fclose(f);
         Receiver r{i==3?10u:8u};
-        REQUIRE(!x5::submit(i!=1,bytes,Receiver::send,&r,true));
-        REQUIRE(r.count==(i==1?360:48));
+        REQUIRE(!x5::submit(i!=1,bytes,Receiver::send,&r,true,2));
+        REQUIRE(r.count==(i==1?720:96));
         r.stop=true;REQUIRE(x5::submit(i!=1,bytes,Receiver::send,&r,true)==-17);
         std::printf("stream %d: %u simulated frame callbacks (%u-bit), cancellation OK\n",i,r.count,r.bpc);
     }
-    std::puts("X5 R3 OK: 4096 fuse cases, 10000 power cycles, DDC success / NACK / timeout, 456 callbacks");
+    std::puts("X5 R3 OK: 4096 fuse cases, 10000 power cycles, DDC success / NACK / timeout, 912 callbacks with same-pool replay");
 }
