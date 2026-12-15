@@ -1,4 +1,5 @@
 #include "X5Video.h"
+#include "X5Planes.h"
 #include "X5Frame.hpp"
 #include <VideoToolbox/VideoToolbox.h>
 #include <algorithm>
@@ -11,6 +12,7 @@ struct Delivery {
     X5VideoReport &report;
     std::vector<CMTime> order;
     std::mutex lock;
+    CMFormatDescriptionRef source=nullptr;
     int error=0;
     int emit(CVPixelBufferRef buf,CMTime pts) {
         if(error) return error;
@@ -27,13 +29,24 @@ int frame(void *ctx,const x5::Image &src) {
     CVPixelBufferRef pb=nullptr;
     auto status=CVPixelBufferCreate(nullptr,src.w,src.h,fmt,nullptr,&pb);
     if(status) return status;
+    if(s.source){
+        const auto attach=[&](CFStringRef srcKey,CFStringRef dstKey){
+            CFTypeRef v=CMFormatDescriptionGetExtension(s.source,srcKey);
+            if(v && CFGetTypeID(v)==CFStringGetTypeID())
+                CVBufferSetAttachment(pb,dstKey,v,kCVAttachmentMode_ShouldPropagate);
+        };
+        attach(kCMFormatDescriptionExtension_ColorPrimaries,kCVImageBufferColorPrimariesKey);
+        attach(kCMFormatDescriptionExtension_TransferFunction,kCVImageBufferTransferFunctionKey);
+        attach(kCMFormatDescriptionExtension_YCbCrMatrix,kCVImageBufferYCbCrMatrixKey);
+    }
     status=CVPixelBufferLockBaseAddress(pb,0);
     if(!status){
         bool valid=CVPixelBufferGetPlaneCount(pb)==2;
         for(unsigned i=0;i<2 && valid;i++){
             const auto &p=i?src.uv:src.y;
             size_t rows=CVPixelBufferGetHeightOfPlane(pb,i),pitch=CVPixelBufferGetBytesPerRowOfPlane(pb,i);
-            valid=pitch && rows>=p.rows && rows<=SIZE_MAX/pitch && p.copy(
+            valid=x5_yuv_plane(src.w,src.h,src.bpc,i,CVPixelBufferGetWidthOfPlane(pb,i),rows,pitch)
+                && rows>=p.rows && p.copy(
                 CVPixelBufferGetBaseAddressOfPlane(pb,i),pitch,rows*pitch);
         }
         status=CVPixelBufferUnlockBaseAddress(pb,0);
@@ -117,6 +130,7 @@ int X5DecodeGOP(CMSampleBufferRef const *samples,size_t n,unsigned policy,
             if(CFDictionaryGetValue(attrs,kCMSampleAttachmentKey_NotSync)==kCFBooleanTrue) return -EINVAL;
         }
         Delivery s{out,ctx,*report};
+        s.source=fmt;
         for(size_t i=0;i<n;i++){
             if(!samples[i] || !CMSampleBufferDataIsReady(samples[i]) || CMSampleBufferGetNumSamples(samples[i])!=1 ||
                !CMSampleBufferGetFormatDescription(samples[i]) ||

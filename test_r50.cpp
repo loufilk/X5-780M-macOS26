@@ -13,6 +13,7 @@
 #include "X5SurfaceImport.h"
 #include "X5Spirv.h"
 #include "X5Clock.hpp"
+#include "X5Planes.h"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -94,6 +95,13 @@ int main(){
             }
         }
         assert(!x5::missed(0,100,1) && !x5::missed(1,2,0));
+    }
+    {
+        assert(x5_yuv_plane(1920,1080,8,1,960,540,1920));
+        assert(x5_yuv_plane(3840,2160,10,0,3840,2160,7680));
+        assert(!x5_yuv_plane(3840,2160,10,1,1920,1080,7679));
+        assert(!x5_yuv_plane(3840,2160,8,1,1920,1080,SIZE_MAX));
+        assert(!x5_yuv_plane(1920,1081,8,0,1920,1081,1920));
     }
     return 0;
 }
