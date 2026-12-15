@@ -1,0 +1,96 @@
+Base-SHA256: 3d7c515d6067a60536e5ae814466482f26e97e8ee9efd043d162ad8105e6da92
+--- a/NVMTLEventSync.m
++++ b/NVMTLEventSync.m
+@@ -43,10 +43,6 @@
+ // Queue keys and command-buffer references are weak. An abandoned recording is
+ // never registered; completion removes committed entries without retaining VRAM.
+ static NSMapTable *nvmtl_surface_writers;
+-static inline id<NSCopying> nvmtl_surface_plane_key(uint32_t sid, NSUInteger plane) {
+-    if (plane < 256) return @(((uint64_t)sid << 8) | plane);
+-    return [NSString stringWithFormat:@"%u:%lu", sid, (unsigned long)plane];
+-}
+ static inline id<NSCopying> nvmtl_surface_writer_key(NVMTLTexture *t) {
+     return nvmtl_surface_plane_key((uint32_t)IOSurfaceGetID(t->_surf), t->_plane);
+ }
+@@ -301,6 +297,53 @@
+     if (on < 0) { const char *e = getenv("NVMTL_SKIP_EMPTY"); on = !(e && e[0] == '0');
+         nvlog("commit: empty submission parts %s (NVMTL_SKIP_EMPTY=%s)", on ? "are NOT submitted" : "are submitted as before b78", e ? e : "unset"); }
+     return on;
++}
++
++static char nvmtl_execution_queue_key;
++static BOOL nvmtl_cb_writes_surfaces(NVMTLCommandBuffer *cb);
++static BOOL nvmtl_surface_commit_wait_on(void) {
++    static BOOL on; static dispatch_once_t once;
++    dispatch_once(&once, ^{
++        const char *e = getenv("NVMTL_SURFACE_COMMIT_WAIT"), *me = getprogname();
++        on = e && !strcmp(e, "1") && !getenv("NVMTL_NO_SURFACE_COMMIT_WAIT")
++            && !(me && !strcmp(me, "WindowServer"));
++    });
++    return on;
++}
++static unsigned nvmtl_surface_commit_wait_ms(void) {
++    static unsigned ms;
++    static dispatch_once_t once;
++    dispatch_once(&once, ^{ ms=x5_publication_ms(getenv("NVMTL_SURFACE_COMMIT_WAIT_MS")); });
++    return ms;
++}
++static void nvmtl_surface_commit_prepare(NVMTLCommandBuffer *cb) {
++    // Called after sealing, before dispatch, under the submission lock. The
++    // worker replaces/removes _parts; never enumerate them after submission.
++    // The execution worker may drain _parts as soon as the lock is released.
++    cb->_x5SurfaceWrite=nvmtl_cb_writes_surfaces(cb);
++    if (!cb->_x5SurfaceWrite || !nvmtl_surface_commit_wait_on()) return;
++    cb->_surfaceCommitGroup = dispatch_group_create();
++    dispatch_group_enter(cb->_surfaceCommitGroup);
++}
++static BOOL nvmtl_surface_commit_wait(NVMTLCommandBuffer *cb) {
++    if (!cb->_surfaceCommitGroup || dispatch_get_specific(&nvmtl_execution_queue_key)) return NO;
++    const unsigned ms = nvmtl_surface_commit_wait_ms();
++    const uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
++    const long pending = dispatch_group_wait(cb->_surfaceCommitGroup,
++        dispatch_time(DISPATCH_TIME_NOW, (int64_t)ms * NSEC_PER_MSEC));
++    const uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
++    if (pending) {
++        static _Atomic unsigned long timeouts;
++        const unsigned long n = atomic_fetch_add(&timeouts, 1) + 1;
++        if (n <= 4 || !(n & (n - 1)))
++            nvlog("surface commit wait: deadline expired after %llu us (budget %u ms, #%lu); publication unconfirmed, retaining pending work",
++                (unsigned long long)(elapsed / 1000), ms, n);
++    }
++    nvtrace("surface commit wait: %s after %llu us (budget %u ms)", pending ? "deadline expired" : "ready",
++        (unsigned long long)(elapsed / 1000), ms);
++    // Timeout is not GPU completion: leave status, resources and reservations
++    // to the existing execution path. No successful publication is inferred.
++    return !pending;
+ }
+ 
+ @implementation NVMTLCommandBuffer (EventSubmission)
+@@ -482,6 +525,7 @@
+     [self nvmtlDispatchHandlers:handlers scheduled:NO];
+     _completionReady = YES;
+     [_completionCondition broadcast]; [_completionCondition unlock];
++    if (_surfaceCommitGroup) dispatch_group_leave(_surfaceCommitGroup);
+ }
+ static unsigned nvmtl_gsub_cap(void) {
+     static int cap = -1;
+@@ -713,6 +757,7 @@
+         if (!__atomic_load_n(&_rep, __ATOMIC_ACQUIRE)) __atomic_store_n(&_rep, nvmtl_ep_enter(), __ATOMIC_RELEASE);
+         [_completionCondition lock]; _cbstatus = MTLCommandBufferStatusCommitted; [_completionCondition unlock];
+         [self nvmtlSealPartWithSignal:nil value:0 restart:NO];
++        nvmtl_surface_commit_prepare(self);
+     }
+     // the commit's kernel marks can wait for the accelerator lock, so they go in outside the class lock (see
+     // nvmtl_ws_mark_pending). This command buffer is committed and holds its queue reservation, but nothing submits it
+@@ -762,7 +807,10 @@
+ static void nvmtl_pump_buffers(void) {
+     static dispatch_once_t once; static dispatch_queue_t worker;
+     const BOOL async = nvmtl_async_commit_on();
+-    if (async) dispatch_once(&once, ^{ worker = dispatch_queue_create("nvmtl.execution", DISPATCH_QUEUE_SERIAL); });
++    if (async) dispatch_once(&once, ^{
++        worker = dispatch_queue_create("nvmtl.execution", DISPATCH_QUEUE_SERIAL);
++        dispatch_queue_set_specific(worker, &nvmtl_execution_queue_key, &nvmtl_execution_queue_key, NULL);
++    });
+     if (!async) { nvmtl_vk_clock_refresh(); nvmtl_pump_buffers_sync(); return; }
+     @synchronized ([NVMTLCommandBuffer class]) {
+         if (!nvmtl_pending_buffers.count) return;

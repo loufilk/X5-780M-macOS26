@@ -155,7 +155,14 @@ static void descriptors(){
         assert(mask(1,sizeof m)==int(v<192 || (v>=480 && v<608) || v==640));
     }
 }
+#include <initializer_list>
+#include "X5Surface.h"
 int main(){
+    uint64_t key=0;
+    assert(x5_surface_number(UINT32_MAX,255,&key) && key==0xffffffffffull);
+    assert(!x5_surface_number(0,256,&key) && !x5_surface_number(1,UINT64_MAX,&key));
+    assert(x5_publication_ms(nullptr)==8 && x5_publication_ms("1")==1 && x5_publication_ms("16")==16);
+    for(auto str:{"0","-1","17","16 ","2000","x",""})assert(x5_publication_ms(str)==8);
     descriptors();
     assert(x5_table_fits(31,1) && !x5_table_fits(31,SIZE_MAX/8) && !x5_table_fits(SIZE_MAX,1));
     uint64_t address=0;

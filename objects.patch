@@ -1,7 +1,8 @@
 Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
 --- a/NVMTLObjects.m
 +++ b/NVMTLObjects.m
-@@ -1,3 +1,9 @@
+@@ -1,3 +1,10 @@
++#include "../../X5Surface.h"
 +#include "../../X5Metal.h"
 +static void x5_unsupported_encoding(NVMTLCommandBuffer *cb, SEL op) {
 +    NSString *why = [NSString stringWithFormat:@"Unsupported GPU encoding %@",NSStringFromSelector(op)];
@@ -11,7 +12,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  /*
   * NullMoth NVIDIA driver for macOS
   * Copyright (c) 2026 NullMoth Systems.
-@@ -772,6 +778,11 @@
+@@ -772,6 +779,11 @@
      return t;
  }
  @implementation NVMTLBuffer
@@ -23,7 +24,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (IOSurfaceRef)iosurface { return NULL; }
  - (id<MTLTexture>)newTiledTextureWithDescriptor:(MTLTextureDescriptor *)d offset:(NSUInteger)offset bytesPerRow:(NSUInteger)bpr {
      id<MTLTexture> t = [self newTextureWithDescriptor:d offset:offset bytesPerRow:bpr];
-@@ -1132,6 +1143,12 @@
+@@ -1132,6 +1144,12 @@
  }
  unsigned long long nvmtl_tex_objs_released(void) { return nvmtl_tex_objs_gone; }
  @implementation NVMTLTexture
@@ -36,7 +37,16 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  + (instancetype)alloc { nvmtl_tex_objs_made++; return [super alloc]; }
  - (void)setResponsibleProcess:(int)pid { static int said; if (!said++) nvlog("setResponsibleProcess: pid %d on a texture - per-process attribution is not kept; nothing to set (said once)", pid); }
  - (unsigned long long)protectionOptions { return 0; }
-@@ -1931,8 +1948,8 @@
+@@ -1235,7 +1253,7 @@
+         id monitor = objc_getAssociatedObject(t, &key);
+         if (!monitor) {
+             if (!monitors) monitors = [NSMapTable strongToWeakObjectsMapTable];
+-            NSArray *surface = @[@(IOSurfaceGetID(t->_surf)), @(t->_plane)];
++            id<NSCopying> surface = nvmtl_surface_plane_key(IOSurfaceGetID(t->_surf),t->_plane);
+             monitor = [monitors objectForKey:surface];
+             if (!monitor) { monitor = [NSObject new]; [monitors setObject:monitor forKey:surface]; }
+             objc_setAssociatedObject(t, &key, monitor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+@@ -1931,8 +1949,8 @@
      NSNumber *k = [tr isKindOfClass:[NSDictionary class]] && [tr[@"control_point_count"] isKindOfClass:[NSNumber class]] ? tr[@"control_point_count"] : nil;
      return k.integerValue > 0 ? k.integerValue : (NSInteger)n;
  }
@@ -47,7 +57,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
      id<MTLArgumentEncoder> e = [self newArgumentEncoderWithBufferIndex:index];
      nvlog("newArgumentEncoderWithBufferIndex:%lu reflection: -> %p (%s)", (unsigned long)index, (__bridge void *)e, _fname.UTF8String);
      return e;
-@@ -2015,7 +2032,7 @@
+@@ -2015,7 +2033,7 @@
  @end
  @implementation NVMTLArgument
  - (NSString *)name { return _name ?: @""; }
@@ -56,7 +66,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (MTLBindingAccess)access { return _access; }
  - (NSUInteger)index { return _index; }
  - (BOOL)isActive { return _active; }
-@@ -2035,9 +2052,15 @@
+@@ -2035,9 +2053,15 @@
  - (NSString *)description { return [NSString stringWithFormat:@"<arg %@ type %lu index %lu size %lu members %lu>", _name, (unsigned long)_type, (unsigned long)_index, (unsigned long)_bufSize, (unsigned long)_bufStruct->_members.count]; }
  @end
  @interface NVMTLBufferArgument : NVMTLArgument <MTLBufferBinding> @end
@@ -74,7 +84,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  @interface NVMTLStageInArgument : NVMTLBufferArgument @end
  @implementation NVMTLStageInArgument
  - (BOOL)isArgument { return NO; }
-@@ -2094,8 +2117,8 @@
+@@ -2094,8 +2118,8 @@
  }
  static BOOL nvmtl_binding_active(NSDictionary *b) { id acc = b[@"access"]; return !([acc isKindOfClass:[NSString class]] && [acc isEqualToString:@"Unused"]); }
  static NVMTLArgument *nvmtl_build_buffer_argument(NVMTLFunction *fn, NSUInteger index, NSDictionary *binding, NSDictionary *refl, NSDictionary *names) {
@@ -85,7 +95,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
      NSString *key = [NSString stringWithFormat:@"buffer:%lu", (unsigned long)index];
      a->_name = names[@"args"][key] ?: [NSString stringWithFormat:@"buffer%lu", (unsigned long)index];
      a->_access = nvmtl_access_for(binding[@"access"]);
-@@ -2187,14 +2210,14 @@
+@@ -2187,14 +2211,14 @@
                  [seenBuf addObject:@(idx)];
                  [out addObject:nvmtl_build_buffer_argument(fn, idx, b, refl, names)];
              } else if ([kind isEqualToString:@"Texture"] || [kind isEqualToString:@"TextureArray"] || [kind isEqualToString:@"StorageImage"]) {
@@ -102,7 +112,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
                  a->_name = names[@"args"][[NSString stringWithFormat:@"sampler:%lu", (unsigned long)idx]] ?: [NSString stringWithFormat:@"sampler%lu", (unsigned long)idx];
                  [out addObject:a];
              }
-@@ -2203,7 +2226,7 @@
+@@ -2203,7 +2227,7 @@
              if (x->_type != y->_type) return x->_type < y->_type ? NSOrderedAscending : NSOrderedDescending;
              return x->_index < y->_index ? NSOrderedAscending : x->_index > y->_index ? NSOrderedDescending : NSOrderedSame; }];
          NSMutableString *s = [NSMutableString new];
@@ -111,7 +121,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
                                         (unsigned long)a->_index, a->_name, a->_bufStruct ? [NSString stringWithFormat:@"[%lu members, %lu B]", (unsigned long)a->_bufStruct->_members.count, (unsigned long)a->_bufSize] : @""];
          nvlog("REFL %s (%s): %lu argument(s)%s", fn->_fname.UTF8String ?: "?", fn->_stage.UTF8String ?: "?", (unsigned long)out.count, s.UTF8String);
          fn->_arguments = out;
-@@ -2212,7 +2235,7 @@
+@@ -2212,7 +2236,7 @@
  }
  NVMTLArgument *nvmtl_argument_for_buffer(NVMTLFunction *fn, NSUInteger index)
  {
@@ -120,7 +130,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
      return nil;
  }
  static NSArray *nvmtl_stage_in_arguments(MTLRenderPipelineDescriptor *d)
-@@ -2229,7 +2252,7 @@
+@@ -2229,7 +2253,7 @@
      NSMutableArray *out = [NSMutableArray array]; __block NSUInteger n = 0;
      [bufs enumerateIndexesUsingBlock:^(NSUInteger bi, BOOL *stop) {
          NVMTLStageInArgument *a = [NVMTLStageInArgument new];
@@ -129,7 +139,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
          a->_access = MTLBindingAccessReadOnly; a->_bufSize = vd.layouts[bi].stride; a->_bufDataType = MTLDataTypeStruct;
          a->_name = [NSString stringWithFormat:@"vertexBuffer.%lu", (unsigned long)n++];
          [out addObject:a];
-@@ -2261,6 +2284,30 @@
+@@ -2261,6 +2285,30 @@
      return [index copy];
  }
  @implementation NVMTLArgumentEncoder
@@ -160,7 +170,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (id<MTLDevice>)device { return (id<MTLDevice>)gNVMTLMainDevice; }
  - (NSString *)label { return _label; }
  - (void)setLabel:(NSString *)l { _label = [l copy]; }
-@@ -2380,6 +2427,15 @@
+@@ -2380,6 +2428,15 @@
  
  extern NSData *nvmtl_compile_library_entry(NSData *, NSString *, NSString *, NSString *, NSString **);
  @implementation NVMTLLibrary
@@ -176,7 +186,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (MTLLibraryType)type { return MTLLibraryTypeExecutable; }
  - (NSString *)installName { return nil; }
  - (NSData *)nvmtlEntrySpirv:(NSString *)name error:(NSError **)error {
-@@ -2648,7 +2704,43 @@
+@@ -2648,7 +2705,43 @@
  }
  
  #pragma mark - pipeline state
@@ -220,7 +230,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (void)dealloc { nvmtl_vk_pipeline_destroy(&_p); }
  - (id<MTLDevice>)device { return (id<MTLDevice>)gNVMTLMainDevice; }
  - (NSUInteger)maxTotalThreadsPerThreadgroup { return 1024; }
-@@ -2728,7 +2820,115 @@
+@@ -2728,7 +2821,115 @@
  @interface NVMTLRenderCommandEncoder () { unsigned _groupDepth, _dumpDepth; NSString *_dumpName; BOOL _dumpPso; }
  - (void)nvmtlDumpBoundFragmentBuffers;
  @end
@@ -336,7 +346,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (NSUInteger)tileWidth { return 0; }
  - (NSUInteger)tileHeight { return 0; }
  - (unsigned long long)globalTraceObjectID { return nvmtl_global_trace_id(self); }
-@@ -3412,6 +3612,7 @@
+@@ -3412,6 +3613,7 @@
      NSUInteger n = 0;
      for (NSUInteger i = r.location; i < r.location + r.length && i < b->_cmds.count; i++) {
          NVMTLIndirectCommand *c = b->_cmds[i];
@@ -344,7 +354,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
          if (!c->_armed || c->_isCompute) continue;
          if (c->_ps) [self setRenderPipelineState:c->_ps];
          if (c->_hasCull) [self setCullMode:c->_cull];
-@@ -4011,6 +4212,7 @@
+@@ -4011,6 +4213,7 @@
  @end
  
  @implementation NVMTLDepthStencilState
@@ -352,7 +362,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (NSString *)label { return _label; }
  - (id<MTLDevice>)device { return (id<MTLDevice>)gNVMTLMainDevice; }
  - (void)setLabel:(NSString *)l {}
-@@ -4052,7 +4254,35 @@
+@@ -4052,7 +4255,35 @@
  @end
  
  #pragma mark - compute / blit
@@ -388,7 +398,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (void)dealloc { nvmtl_vk_pipeline_destroy(&_p); }
  - (BOOL)supportIndirectCommandBuffers { return _icb; }
  - (MTLResourceID)gpuResourceID {
-@@ -4073,6 +4303,33 @@
+@@ -4073,6 +4304,33 @@
  @end
  
  @implementation NVMTLIndirectCommand
@@ -422,7 +432,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (void)setRenderPipelineState:(id<MTLRenderPipelineState>)ps { _ps = ps; }
  - (void)setVertexBuffer:(id<MTLBuffer>)b offset:(NSUInteger)o atIndex:(NSUInteger)i {
      if (!_vbufs) _vbufs = [NSMutableArray new];
-@@ -4126,12 +4383,14 @@
+@@ -4126,12 +4384,14 @@
      if (!o || o == self) return;
      _ps = o->_ps; _vbufs = [o->_vbufs mutableCopy]; _fbufs = [o->_fbufs mutableCopy];
      _type = o->_type; _start = o->_start; _count = o->_count; _instances = o->_instances; _baseInstance = o->_baseInstance;
@@ -437,7 +447,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
      _ps = nil; [_vbufs removeAllObjects]; [_fbufs removeAllObjects]; _ibuf = nil; _armed = NO;
      _hasCull = _hasWinding = _hasFill = _hasClip = _hasBias = NO; _ds = nil;
      _cps = nil; [_kbufs removeAllObjects]; _isCompute = NO;
-@@ -4390,7 +4649,30 @@
+@@ -4390,7 +4650,30 @@
      return 1;
  }
  
@@ -468,7 +478,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (unsigned long long)globalTraceObjectID { return nvmtl_global_trace_id(self); }
  static void nvmtl_stride_dropped(NSUInteger st) { static BOOL said; if (!said && st) { said = YES;
      nvlog("compute: attributeStride %lu dropped (dynamic strides not implemented) - buffer bound", (unsigned long)st); } }
-@@ -4681,6 +4963,7 @@
+@@ -4681,6 +4964,7 @@
      NSUInteger n = 0;
      for (NSUInteger i = r.location; i < r.location + r.length && i < b->_cmds.count; i++) {
          NVMTLIndirectCommand *c = b->_cmds[i];
@@ -476,7 +486,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
          if (!c->_armed || !c->_isCompute) continue;
          if (c->_cps) [self setComputePipelineState:c->_cps];
          for (NSArray *e in c->_kbufs) [self setBuffer:e[0] offset:[e[1] unsignedLongValue] atIndex:[e[2] unsignedLongValue]];
-@@ -4773,6 +5056,12 @@
+@@ -4773,6 +5057,12 @@
      return type == MTLTextureTypeCube ? 6 : type == MTLTextureTypeCubeArray ? t.arrayLength * 6 : t.arrayLength;
  }
  @implementation NVMTLBlitCommandEncoder
@@ -489,7 +499,24 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (unsigned long long)globalTraceObjectID { return nvmtl_global_trace_id(self); }
  - (void)copyFromBuffer:(id<MTLBuffer>)src sourceOffset:(NSUInteger)so toBuffer:(id<MTLBuffer>)dst
       destinationOffset:(NSUInteger)dof size:(NSUInteger)size {
-@@ -5531,6 +5820,9 @@
+@@ -5171,7 +5461,7 @@
+     // offscreen passes (its set_surface flushes) draw into the plugin's own textures, which only later work on this
+     // in-order queue reads; waiting for each of them serialised CPU and GPU, 1.8 ms a frame while a Phone window was
+     // dragged (2026-10-21). NVMTL_WS_WAIT_INTERNAL=1 waits for those again.
+-    if (ws && !nvmtl_ws_kernel_waits() && (internalWait || nvmtl_cb_writes_surfaces(self))) [self waitUntilCompleted];
++    if (ws && !nvmtl_ws_kernel_waits() && (internalWait || _x5SurfaceWrite)) [self waitUntilCompleted];
+     else [self waitUntilScheduled];
+     return self.status != MTLCommandBufferStatusError;
+ }
+@@ -5182,6 +5472,7 @@
+     static int each = -1; if (each < 0) { const char *e = getenv("NVMTL_DEBUG_WAIT_EACH"); each = e && e[0] == '1'; }
+     if (each) { static _Atomic unsigned long n; const unsigned long k = ++n; nvtrace("CB commit #%lu %s", k, _label.UTF8String ?: "");
+         [self waitUntilCompleted]; nvtrace("CB done #%lu status %ld", k, (long)self.status); }
++    if (!each) (void)nvmtl_surface_commit_wait(self);
+ }
+ - (id<MTLComputeCommandEncoder>)computeCommandEncoder {
+     NVMTLComputeCommandEncoder *e = [NVMTLComputeCommandEncoder new]; e->_cb = self; _nEnc++; return e;
+@@ -5531,6 +5822,9 @@
  - (void)useHeaps:(const id<MTLHeap> __unsafe_unretained [])h count:(NSUInteger)n stages:(MTLRenderStages)st {}
  @end
  @implementation NVMTLParallelRenderCommandEncoder
@@ -499,7 +526,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (id<MTLRenderCommandEncoder>)renderCommandEncoder {
      NVMTLDeferredRenderCommandEncoder *s = [NVMTLDeferredRenderCommandEncoder alloc];
      s->_owner = self; s->_inv = [NSMutableArray new];
-@@ -5597,7 +5889,7 @@
+@@ -5597,7 +5891,7 @@
                      case NVP_DRAW3:
                          [real drawPrimitives:(MTLPrimitiveType)c->i0 vertexStart:(NSUInteger)c->u0
                                   vertexCount:(NSUInteger)c->u1]; n++; break;
@@ -508,7 +535,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
                      case NVP_USERES3: [real useResource:(__bridge id)c->o0 usage:(MTLResourceUsage)c->u0 stages:(MTLRenderStages)c->u1]; n++; break;
                      case NVP_VBYTES:  [real setVertexBytes:c->p0 length:(NSUInteger)c->u0 atIndex:(NSUInteger)c->u1]; n++; break;
                      case NVP_FBYTES:  [real setFragmentBytes:c->p0 length:(NSUInteger)c->u0 atIndex:(NSUInteger)c->u1]; n++; break;
-@@ -5701,6 +5993,9 @@
+@@ -5701,6 +5995,9 @@
  @end
  
  @implementation NVMTLAccelerationStructureCommandEncoder

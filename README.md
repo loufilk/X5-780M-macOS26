@@ -53,3 +53,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R15](docs/R15.md) Give the primary Metal class ownership of public entry points
 * [R16](docs/R16.md) Strict Metal compilation and explicit API boundaries
 * [R17](docs/R17.md) Filter framebuffer-fetch bindings when constructing pipeline masks
+* [R18](docs/R18.md) Share IOSurface identity and snapshot writes before submission

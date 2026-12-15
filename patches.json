@@ -1,4 +1,5 @@
 {
+  "events": "src/nmplugin/NVMTLEventSync.m",
   "contract": "src/nmplugin/NVMTLDevice_contract.m",
   "gl": "src/nmplugin/NVMTLGL.m",
   "headers": "src/nmplugin/NVMTLObjects.h",
