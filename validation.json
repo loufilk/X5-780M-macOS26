@@ -1,0 +1,89 @@
+{
+  "stage": "R10",
+  "board": "X5HP4NAG",
+  "platform": "Windows host, x86_64 macOS 26 cross-link",
+  "scope": "Offline research only. No kext loading, Apple trust or macOS runtime validation.",
+  "sdk": "26.1",
+  "kernel": "26.6.2 recovery only",
+  "checks": {
+    "isolated_asan_passes": 3,
+    "build": "25G83",
+    "imports": {
+      "PhxAccel": 1005,
+      "PhxBringup": 380,
+      "WujieSleepPolicy": 312,
+      "WujieXhciIntx": 310
+    },
+    "resolved": 2007,
+    "dependencies": 26,
+    "objects": 11,
+    "tamper_checks": 12,
+    "metal_warnings": 327,
+    "simulated_callbacks": 912,
+    "actual_macOS_execution": false,
+    "negative_manifest_checks": 4
+  },
+  "firmware": {
+    "files": 9,
+    "payloads": 17,
+    "truncations_rejected": 8,
+    "simulated_rollbacks": 20,
+    "device_writes": 0
+  },
+  "device_matches": {
+    "thin_x86_64": 7,
+    "wifi_chain": [
+      "IOPCIDevice",
+      "IOPCIEDeviceWrapper",
+      "AirportItlwm"
+    ],
+    "bluetooth_candidate": "13d3:3585",
+    "installation_performed": false,
+    "scope": "static matching, no device access"
+  },
+  "acpi": {
+    "bad_ec": "zero / all ones rejected",
+    "touch": "gated / non-Darwin preserved",
+    "lid": [
+      0,
+      1
+    ],
+    "brightness": [
+      "0x87",
+      "0x86"
+    ],
+    "USB": "camera / BT",
+    "AC": [
+      0,
+      1
+    ],
+    "battery": "byte pairs verified"
+  },
+  "policy": "X5 native host checks passed: 496144 (synthetic, no hardware)",
+  "patches": 16,
+  "patch_mutations_rejected": 16,
+  "metal_diagnostics": {
+    "-Wdeprecated-declarations": 17,
+    "-Wobjc-protocol-property-synthesis": 50,
+    "-Wobjc-protocol-method-implementation": 62,
+    "-Wnullability-completeness": 179,
+    "-Wnullability-completeness-on-arrays": 19
+  },
+  "simulator": {
+    "synthetic_frames_per_double_replay": 912,
+    "expected_cancellations": 3,
+    "first_full_run": "Windows ASan internal AddrIsInMem check failed. Cause unresolved.",
+    "same_executable_reduced_quarantine": {
+      "passes": 8,
+      "runs": 8,
+      "quarantine_mib": 32,
+      "thread_local_kib": 128
+    },
+    "independent_ubsan_bounds_libcxx_debug": {
+      "passes": 6,
+      "runs": 6
+    },
+    "second_full_run": "A separately linked combined ASan replay also faulted in HighShadow with the reduced quarantine. Cause unresolved.",
+    "final_integrated_run": "Combined UBSan/bounds/libc++ debug passed. Three ASan + UBSan processes passed with default quarantine, leak detection disabled."
+  }
+}

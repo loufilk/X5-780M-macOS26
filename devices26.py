@@ -29,5 +29,5 @@ def audit(root):
         ids.add(t['CFBundleIdentifier']);tables[name]=t
     providers(tables)
     return {'thin_x86_64':len(ids),'wifi_chain':['IOPCIDevice','IOPCIEDeviceWrapper','AirportItlwm'],
-        'bluetooth_candidate':'13d3:3585','installed':False,'scope':'static matching, no device access'}
+        'bluetooth_candidate':'13d3:3585','installation_performed':False,'scope':'static matching, no device access'}
 if __name__=='__main__':print(json.dumps(audit(Path(sys.argv[1])),indent=2))

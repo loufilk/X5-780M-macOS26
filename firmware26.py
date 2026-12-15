@@ -20,7 +20,7 @@ def verify(archive,inc,work):
     actual=subprocess.check_output([exe,work],cwd=work,text=True)
     loads=[list(map(int,line.split())) for line in actual.splitlines()]
     if loads!=meta['loads']:raise ValueError(('firmware slot mismatch',loads))
-    return {'files':len(meta['files']),'payloads':len(loads),'truncations_rejected':8,'device_writes':0}
+    return {'files':len(meta['files']),'payloads':len(loads),'truncations_rejected':8,'simulated_rollbacks':20,'device_writes':0}
 if __name__=='__main__':
     root=Path(__file__).resolve().parent
     (root/'build').mkdir(exist_ok=True)

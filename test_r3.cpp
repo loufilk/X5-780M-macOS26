@@ -176,8 +176,14 @@ int main(int argc,char **argv){
     REQUIRE(!x5::annex(data,data.data(),2,3));
     x5::Plane bad{data.data(),UINT32_MAX,UINT32_MAX,0,UINT32_MAX,4,2};
     REQUIRE(!bad.valid());
-    REQUIRE(argc==4);
+    REQUIRE(argc==4 || argc==5);
+    int only=0;
+    if(argc==5){
+        REQUIRE(argv[4][0]>='1' && argv[4][0]<='3' && argv[4][1]==0);
+        only=argv[4][0]-'0';
+    }
     for(int i=1;i<4;i++){
+        if(only && only!=i)continue;
         FILE *f=std::fopen(argv[i],"rb");REQUIRE(f);
         std::fseek(f,0,SEEK_END); long n=std::ftell(f);REQUIRE(n>0);std::rewind(f);
         std::vector<uint8_t> bytes(n);REQUIRE(std::fread(bytes.data(),1,n,f)==size_t(n));std::fclose(f);
@@ -187,5 +193,6 @@ int main(int argc,char **argv){
         r.stop=true;REQUIRE(x5::submit(i!=1,bytes,Receiver::send,&r,true)==-17);
         std::printf("stream %d: %u simulated frame callbacks (%u-bit), cancellation OK\n",i,r.count,r.bpc);
     }
+    if(only){std::printf("isolated stream %d OK\n",only);return 0;}
     std::puts("X5 R3 OK: 4096 fuse cases, 10000 power cycles, DDC success / NACK / timeout, 912 callbacks with same-pool replay");
 }

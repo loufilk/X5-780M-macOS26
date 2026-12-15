@@ -21,4 +21,5 @@ def main():
         test('test_next')
         import sys
         run(sys.executable,'-B',root/'test_io.py')
+        run(sys.executable,'-B',root/'test_r10.py')
 if __name__=='__main__':main()

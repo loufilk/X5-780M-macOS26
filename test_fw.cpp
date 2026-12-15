@@ -1,5 +1,5 @@
 // Decode firmware headers from a private, pre-hashed directory. Never use a device.
-#include "X5Firmware.hpp"
+#include "X5Recovery.hpp"
 #include <vector>
 #include <algorithm>
 #include <fstream>
@@ -13,6 +13,23 @@ static std::vector<uint8_t> bytes(const std::string &name){
     in.seekg(0);
     return in.read(reinterpret_cast<char*>(v.data()),v.size())?v:std::vector<uint8_t>{};
 }
+struct Replay {
+    const std::vector<uint8_t> *files;
+    std::vector<uint8_t> &mem;
+    int fault;
+    unsigned seen=0,aborts=0;
+    bool begin(uint64_t g){return g==2;}
+    bool stage(const FwLoad &v){
+        const auto &src=files[unsigned(v.file)];
+        if(v.offset>src.size() || v.size>src.size()-v.offset)return false;
+        std::copy_n(src.data()+v.offset,v.size,mem.data()+v.dst);
+        return true;
+    }
+    bool ack(unsigned i,uint64_t g){return g==2 && i==seen++ && fault!=int(i);}
+    bool probe(unsigned q){return seen==17 && fault!=17+int(q);}
+    bool commit(){return fault!=19;}
+    void abort(){++aborts;std::fill(mem.begin(),mem.end(),0);}
+};
 int main(int argc,char **argv){
     if(argc!=2)return 1;
     std::string dir=std::string(argv[1])+"/";
@@ -42,6 +59,17 @@ int main(int argc,char **argv){
         }
         std::copy_n(bins[file]+x.offset,x.size,staging.data()+x.dst);
         std::printf("%u %u %u %u %u\n",file,x.offset,x.size,x.fw_type,x.dst);
+    }
+    X5Layout layout{0x100000000ull,0x200000000ull,256*X5_MIB,256*X5_MIB};
+    for(int fault=0;fault<=20;fault++){
+        x5::Queues q;
+        q.sleep(true);
+        if(!q.wake(true))return 8;
+        Replay io{files,staging,fault};
+        if(x5::replay(layout,layout,q,1,plan,count,io) || io.seen)return 9;
+        const bool ok=x5::replay(layout,layout,q,2,plan,count,io);
+        if(ok!=(fault==20) || q.ready()!=ok || io.aborts!=unsigned(!ok))return 10;
+        if(!ok && (q.bits() || std::any_of(staging.begin(),staging.end(),[](uint8_t x){return x!=0;})))return 11;
     }
     for(unsigned i=0;i<kFwFileCount;i++){
         const auto old=sizes[i];sizes[i]=15;

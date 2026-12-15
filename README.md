@@ -4,6 +4,18 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 本项目针对无界 X5HP4NAG（1002:1900 BA、1D05:5008）。当前公开的是原生驱动研究代码，Windows 宿主测试和交叉链接都无法证明 macOS 能启动。请勿把其他机型的成功案例当作这台机器的验证结果。不要运行上游硬件初始化脚本。
 
+## [R10 · 源码预发布与验证范围](docs/R10.md)
+
+| 公开内容 | 目前已验证 | 真机缺口 |
+|---|---|---|
+| 780M / Metal | 固件计划、内存暂存和回滚、图形与计算管线缓存 | GPU 初始化、桌面加速、休眠恢复 |
+| 视频 / 显示 | 同池双轮视频回放、编码接口、动态时序及热插拔逻辑 | 硬解硬编、外屏冷启动与实测帧率 |
+| 电源 / 外设 | 电池异常、休眠决策、无线与 USB 匹配检查 | 实际续航、网络、音频、摄像与触控板体验 |
+
+[验证结果](validation.json) · [补丁路径](patches.json) · [贡献反馈](https://github.com/loufilk/X5-780M-macOS26/issues) · [版本标签](https://github.com/loufilk/X5-780M-macOS26/tags)
+
+**Known test issue** · Windows 合并回放两次出现 ASan 异常，根因未定。已保留合并边界检查和分进程 ASan 测试。详见 [R10 检查记录](docs/R10.md)。
+
 ## Run the portable tests
 
 Python 3.10+ and clang++ with C++17 are required. Run from this directory. Tests use temporary files under build/ and do not open devices.
@@ -15,7 +27,7 @@ python -B test_host.py
 ## Sources and scope
 
 * [nullarc](https://github.com/luuumi-dev/nullarc/tree/e1bbe9d0bd872786c25cec5cfe0c41432ed5e4c7) provides the AMD GPU and Metal baseline. Video patches use [53f79f2](https://github.com/luuumi-dev/nullarc/tree/53f79f20f0bc0d42f0dc695a0c7378ca2994d26e).
-* [WUJIE15XA](https://github.com/QiRanChenk/MECHREVO-WUJIE15XA-8745HS-Hackintosh) provides related ACPI and device sources. The board differs. Each patch carries the exact normalized base file SHA-256. See [patch targets](patches.json). Some device patches need local X5 baseline sources.
+* [WUJIE15XA](https://github.com/QiRanChenk/MECHREVO-WUJIE15XA-8745HS-Hackintosh) provides related ACPI and device sources. The board differs. Each patch carries the exact normalized base file SHA-256. See [patch targets](patches.json). The supplemental X5 text inputs are in baseline/.
 * Local build depends on licensed SDKs, a separate runtime and board fixtures. Portable tests are the reproducible subset. Please report the exact tag, toolchain, first failing check and anonymized device IDs. Keep serial numbers, EDID dumps, network addresses and credentials out of issues.
 
 ## Licensing
@@ -33,3 +45,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R7](docs/R7.md) 外接显示时序、高刷新率与链路规划
 * [R8](docs/R8.md) 电池异常值、休眠决策和热状态诊断
 * [R9](docs/R9.md) 无线、音频、触控板与 USB 设备检查
+* [R10](docs/R10.md) 集成验证与复现说明

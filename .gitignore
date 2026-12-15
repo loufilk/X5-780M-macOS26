@@ -7,3 +7,12 @@ __pycache__/
 *.o
 *.log
 .DS_Store
+*.kc
+*.dmg
+*.img
+*.raw
+*.vhdx
+*.kext/
+*.zip
+*.pem
+*.p12

@@ -98,7 +98,7 @@ template<class Pins> struct Wire {
 };
 template<class Bus> bool readSink(Bus &bus,Sink &sink){
     uint8_t tmp[512]{},again[128]{};
-    sink.count=sink.supported=0;
+    sink.count=sink.supported=sink.used=0;
     if(!bus.block(0,tmp) || tmp[126]>3) return false;
     unsigned n=1+tmp[126];
     for(unsigned i=1;i<n;i++) if(!bus.block(i,tmp+128*i))return false;
