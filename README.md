@@ -67,3 +67,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R25](docs/R25.md) Backport RADV table retirement before kernel handle reuse
 * [R26](docs/R26.md) Gate optional compute wave variants on Vulkan subgroup limits
 * [R27](docs/R27.md) Validate shared image extents and separate video plane usage
+* [R28](docs/R28.md) Publish Metal library indexes atomically under concurrent compilation
