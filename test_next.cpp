@@ -136,7 +136,27 @@ static void usb(){
     }
 }
 #include "X5Metal.h"
+#include "X5Descriptors.h"
+static void descriptors(){
+    constexpr uint32_t deco=(4u<<16)|71;
+    uint32_t m[]={0x07230203u,0x10000,0,5,0,
+        deco,1,33,0, deco,1,34,3, deco,2,34,2, deco,2,33,2,
+        deco,3,33,640, deco,4,33,127};
+    uint64_t bits[4];
+    auto mask=[&](int split,size_t size){return x5_descriptor_mask(m,size,bits,split,192,640,480,128);};
+    assert(mask(1,sizeof m) && bits[0]==0 && bits[1]==(1ull<<63) && bits[2]==0 && bits[3]==1);
+    assert(mask(0,sizeof m) && bits[0]==1);
+    for(size_t i=0;i<sizeof m;i++)if(i<20 || (i-20)%16)assert(!mask(1,i));
+    m[6]=5;assert(!mask(1,sizeof m) && !bits[0] && !bits[3]);m[6]=1;
+    m[5]=0;assert(!mask(1,sizeof m));m[5]=deco;
+    m[12]=4;assert(!mask(1,sizeof m));m[12]=3;
+    for(unsigned v=0;v<1024;v++){
+        m[28]=v;
+        assert(mask(1,sizeof m)==int(v<192 || (v>=480 && v<608) || v==640));
+    }
+}
 int main(){
+    descriptors();
     assert(x5_table_fits(31,1) && !x5_table_fits(31,SIZE_MAX/8) && !x5_table_fits(SIZE_MAX,1));
     uint64_t address=0;
     assert(x5_slots(0,31,31) && x5_slots(31,0,31) && !x5_slots(SIZE_MAX,1,31));
