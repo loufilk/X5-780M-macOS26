@@ -6,11 +6,14 @@
 #include <fstream>
 #include <stdexcept>
 #include "X5Spirv.h"
+#include "X5Readback.h"
 #include "X5Wave.h"
 #define OK(expr) do{ VkResult rc=(expr); if(rc!=VK_SUCCESS){std::fprintf(stderr,"VkResult %d\n",int(rc));throw std::runtime_error(#expr);} }while(0)
 static void require(bool ok,const char *why){if(!ok)throw std::runtime_error(why);}
 struct Trial {
-    static constexpr unsigned words=8192,bytes=words*8;
+    static constexpr unsigned words=8192,width=256,height=144,bytes=width*height*4;
+    static_assert(bytes>=words*8);
+    VkImage image{};VkImageView view{};VkDeviceMemory pixels{};
     VkInstance inst{};VkPhysicalDevice dev{};VkDevice d{};VkQueue queue{};
     VkCommandPool pool{};VkCommandBuffer cb{};VkFence fence{};
     VkBuffer buffer{};VkDeviceMemory mem{};void *ptr{};
@@ -25,6 +28,9 @@ struct Trial {
             vkDestroyFence(d,fence,nullptr);
             vkDestroyCommandPool(d,pool,nullptr);
             vkDestroyPipeline(d,pipe,nullptr);
+            vkDestroyImageView(d,view,nullptr);
+            vkDestroyImage(d,image,nullptr);
+            vkFreeMemory(d,pixels,nullptr);
             vkDestroyShaderModule(d,shader,nullptr);
             vkDestroyPipelineLayout(d,layout,nullptr);
             vkDestroyDescriptorPool(d,descriptors,nullptr);
@@ -63,8 +69,10 @@ struct Trial {
         require((groups.supportedStages&VK_SHADER_STAGE_COMPUTE_BIT) &&
             (groups.supportedOperations&VK_SUBGROUP_FEATURE_BASIC_BIT),"compute subgroup");
         VkPhysicalDeviceSubgroupSizeControlFeatures f{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES};
-        VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,&f};
+        VkPhysicalDeviceDynamicRenderingFeatures render{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES,&f};
+        VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,&render};
         vkGetPhysicalDeviceFeatures2(dev,&features);
+        require(render.dynamicRendering,"dynamic rendering");
         control=f.subgroupSizeControl && f.computeFullSubgroups && (sub.requiredSubgroupSizeStages&VK_SHADER_STAGE_COMPUTE_BIT);
         vkGetPhysicalDeviceQueueFamilyProperties(dev,&n,nullptr);
         std::vector<VkQueueFamilyProperties> families(n);vkGetPhysicalDeviceQueueFamilyProperties(dev,&n,families.data());
@@ -75,7 +83,7 @@ struct Trial {
         VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
         qi.queueFamilyIndex=q;qi.queueCount=1;qi.pQueuePriorities=&priority;
         VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};di.queueCreateInfoCount=1;
-        di.pQueueCreateInfos=&qi;di.pNext=control?&f:nullptr;
+        di.pQueueCreateInfos=&qi;render.pNext=control?&f:nullptr;di.pNext=&render;
         OK(vkCreateDevice(dev,&di,nullptr,&d));vkGetDeviceQueue(d,q,0,&queue);
         VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pi.queueFamilyIndex=q;pi.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -93,6 +101,56 @@ struct Trial {
         mi.allocationSize=req.size;mi.memoryTypeIndex=type(req,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         OK(vkAllocateMemory(d,&mi,nullptr,&mem));OK(vkBindBufferMemory(d,buffer,mem,0));
         OK(vkMapMemory(d,mem,0,bytes,0,&ptr));
+    }
+    static constexpr VkFormat fmt=VK_FORMAT_B8G8R8A8_UNORM;
+    void target(){
+        VkFormatProperties fp{};vkGetPhysicalDeviceFormatProperties(dev,fmt,&fp);
+        const unsigned required=VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT|VK_FORMAT_FEATURE_TRANSFER_SRC_BIT;
+        require((fp.optimalTilingFeatures&required)==required,"BGRA target");
+        VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        ii.imageType=VK_IMAGE_TYPE_2D;ii.extent={width,height,1};ii.format=fmt;
+        ii.mipLevels=1;ii.arrayLayers=1;ii.samples=VK_SAMPLE_COUNT_1_BIT;
+        ii.tiling=VK_IMAGE_TILING_OPTIMAL;ii.usage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        OK(vkCreateImage(d,&ii,nullptr,&image));
+        VkMemoryRequirements req{};vkGetImageMemoryRequirements(d,image,&req);
+        VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        ai.memoryTypeIndex=type(req,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);ai.allocationSize=req.size;
+        OK(vkAllocateMemory(d,&ai,nullptr,&pixels));OK(vkBindImageMemory(d,image,pixels,0));
+        VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        vi.image=image;vi.viewType=VK_IMAGE_VIEW_TYPE_2D;vi.format=fmt;
+        vi.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+        OK(vkCreateImageView(d,&vi,nullptr,&view));
+    }
+    void offscreen(){
+        target();
+        for(unsigned i=0;i<16;i++){
+            begin();
+            VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+            b.image=image;b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+            b.oldLayout=VK_IMAGE_LAYOUT_UNDEFINED;b.newLayout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            b.dstAccessMask=VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+            vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                0,0,nullptr,0,nullptr,1,&b);
+            VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            color.imageView=view;color.imageLayout=b.newLayout;color.loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR;
+            color.storeOp=VK_ATTACHMENT_STORE_OP_STORE;
+            const bool red=i&1;
+            color.clearValue.color.float32[red?0:2]=1; color.clearValue.color.float32[3]=1;
+            VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+            ri.renderArea.extent={width,height};ri.layerCount=1;ri.colorAttachmentCount=1;ri.pColorAttachments=&color;
+            vkCmdBeginRendering(cb,&ri);
+            vkCmdEndRendering(cb);
+            b.oldLayout=b.newLayout;b.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            b.srcAccessMask=b.dstAccessMask;b.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
+            vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
+                0,0,nullptr,0,nullptr,1,&b);
+            VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+            copy.imageExtent={width,height,1};
+            vkCmdCopyImageToBuffer(cb,image,b.newLayout,buffer,1,&copy);
+            finish(VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
+            require(x5_pixels(static_cast<const uint8_t*>(ptr),bytes,width,height,width*4,red),"pixel mismatch");
+        }
     }
     void prepare(){
         VkDescriptorSetLayoutBinding binding{0,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
@@ -154,6 +212,7 @@ int main(){
     try{
         Trial t;t.init();t.prepare();
         unsigned a=t.compute(0),b=t.compute(32),c=t.compute(64);
-        std::printf("{\"words\":%u,\"auto\":%u,\"wave32\":%u,\"wave64\":%u}\n",t.words,a,b,c);
+        t.offscreen();
+        std::printf("{\"clear_pixels\":%u,\"words\":%u,\"auto\":%u,\"wave32\":%u,\"wave64\":%u}\n",t.width*t.height*16,t.words,a,b,c);
     }catch(const std::exception &e){std::fprintf(stderr,"%s\n",e.what());return 1;}
 }

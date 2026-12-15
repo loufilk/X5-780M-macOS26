@@ -19,5 +19,6 @@ def main():
             '-Wno-missing-field-initializers',*(['-I'+env['X5_VULKAN_INCLUDE']] if env.get('X5_VULKAN_INCLUDE') else []),ROOT/'gpu26.cpp','-lvulkan-1','-o','gpu26.exe')
         data=json.loads(run(Path(d)/'gpu26.exe'))
         if data.get('auto') not in (32,64) or data.get('words')!=8192:raise ValueError('compute output')
+        if data.get('clear_pixels')!=589824:raise ValueError('clear output')
         print(json.dumps(data,sort_keys=True))
 if __name__=='__main__':main()
