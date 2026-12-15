@@ -157,7 +157,26 @@ static void descriptors(){
 }
 #include <initializer_list>
 #include "X5Surface.h"
+#include "X5Phoenix.hpp"
+static void phoenix(){
+    uint32_t words=0;
+    for(unsigned i=1;i<=1024;i++)for(bool gfx:{true,false}){
+        unsigned ideal=i*4+(gfx?8:16);
+        assert(submissionWords(i,gfx,ideal+16,words) && words==ideal);
+        assert(!submissionWords(i,gfx,ideal+15,words));
+        assert(ringRoom(100,100,ideal,ideal+16) && !ringRoom(101,100,ideal,ideal+16));
+    }
+    assert(!submissionWords(UINT32_MAX,false,UINT32_MAX,words));
+    assert(!submissionWords(0,true,1024,words) && !ringRoom(UINT64_MAX,UINT64_MAX,8,100));
+    assert(!ringRoom(9,10,1,64) && !ringRoom(0,0,64,16));
+    assert(mayVerify(0,3599) && !mayVerify(0,3600) && !mayVerify(3,0));
+    assert(scanoutReady(4096,0,16384000,16384000) && !scanoutReady(0,0,4096,4096));
+    assert(!scanoutReady(4096,1,4096,4096) && !scanoutReady(UINT64_MAX,0,4096,4096));
+    assert(!scanoutReady(4096,0,4096,4095) && !scanoutReady(4096,0,16777220,16777220));
+    assert(samplesAgree(4,4,1) && !samplesAgree(3,4,4) && !samplesAgree(4,4,0));
+}
 int main(){
+    phoenix();
     uint64_t key=0;
     assert(x5_surface_number(UINT32_MAX,255,&key) && key==0xffffffffffull);
     assert(!x5_surface_number(0,256,&key) && !x5_surface_number(1,UINT64_MAX,&key));

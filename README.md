@@ -54,3 +54,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R16](docs/R16.md) Strict Metal compilation and explicit API boundaries
 * [R17](docs/R17.md) Filter framebuffer-fetch bindings when constructing pipeline masks
 * [R18](docs/R18.md) Share IOSurface identity and snapshot writes before submission
+* [R19](docs/R19.md) Phoenix compute ordering and delayed framebuffer metadata
