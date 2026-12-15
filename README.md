@@ -28,3 +28,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 
 * [R3](docs/R3.md) Baseline · 离线开发基线
 * [R4](docs/R4.md) 固件加载计划与休眠隔离
+* [R5](docs/R5.md) Metal 设备接口与缓存

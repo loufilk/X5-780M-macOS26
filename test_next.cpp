@@ -1,4 +1,5 @@
 #include "X5Queues.hpp"
+#include "X5Cache.h"
 #include <cassert>
 #include <cstdio>
 using namespace x5;
@@ -21,5 +22,11 @@ static void resume(){
 }
 int main(){
     resume();
+    assert(!x5_shader_cost(SIZE_MAX,1) && !x5_shader_cost(1,SIZE_MAX));
+    assert(!x5_shader_cost(1,0) && !x5_shader_cost(0,1));
+    for(unsigned i=1;i<X5_SHADER_ITEM_LIMIT-20;i+=23){
+        assert(x5_shader_cost(i,X5_SHADER_ITEM_LIMIT-20-i)==X5_SHADER_ITEM_LIMIT);
+        assert(!x5_shader_cost(i,X5_SHADER_ITEM_LIMIT-19-i));
+    }
     std::puts("X5 portable regression passed");
 }

@@ -1,7 +1,18 @@
 Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
 --- a/nvmtl_vk.c
 +++ b/nvmtl_vk.c
-@@ -791,18 +791,27 @@
+@@ -130,6 +130,10 @@
+ 
+ static void *g_lib;
+ static int g_sample_loader_unwrapped;
++#include "../../X5Cache.h"
++// One device, initialized once. Flags=0 keeps synchronization inside Vulkan.
++// No serialized driver blobs are shared between GPUs, driver versions or users.
++static VkPipelineCache x5PipelineCache=VK_NULL_HANDLE;
+ static VkInstance g_inst; static VkPhysicalDevice g_pdev; static VkDevice g_dev; static VkQueue g_queue;
+ static int g_host_query_reset, g_occlusion_precise;
+ static int g_atomic64_buffer, g_atomic64_shared;
+@@ -791,18 +795,27 @@
      }
      snprintf(g_name, sizeof g_name, "%s", pp.deviceName);
      g_lim = pp.limits;
@@ -37,7 +48,22 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      if (g_qfam == UINT32_MAX) { nvlog("vk: no graphics+compute queue family"); return -1; }
      g_timestamp_bits = qf[g_qfam].timestampValidBits;
  
-@@ -3131,7 +3140,7 @@
+@@ -1016,6 +1029,14 @@
+                                1, &qci, 0, NULL, next, next ? exts : NULL, &enabled };
+     VKCK(pvkCreateDevice(g_pdev, &dci, NULL, &g_dev), "vkCreateDevice");
+     DEVICE_FNS(LOAD_D)
++    const char *x5Disable=getenv("X5_DISABLE_PIPELINE_CACHE");
++    if(!x5Disable || strcmp(x5Disable,"1")){
++        PFN_vkCreatePipelineCache make=(PFN_vkCreatePipelineCache)pvkGetDeviceProcAddr(g_dev,"vkCreatePipelineCache");
++        VkPipelineCacheCreateInfo desc={.sType=VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
++        VkPipelineCache fresh=VK_NULL_HANDLE;
++        if(make && make(g_dev,&desc,NULL,&fresh)==VK_SUCCESS) x5PipelineCache=fresh;
++        else nvlog("X5 pipeline cache unavailable, using ordinary pipeline creation");
++    }
+     if (g_pstat) { p_pstat_props = (PFN_vkGetPipelineExecutablePropertiesKHR)pvkGetDeviceProcAddr(g_dev, "vkGetPipelineExecutablePropertiesKHR");
+                    p_pstat_stats = (PFN_vkGetPipelineExecutableStatisticsKHR)pvkGetDeviceProcAddr(g_dev, "vkGetPipelineExecutableStatisticsKHR");
+                    if (!p_pstat_props || !p_pstat_stats) g_pstat = 0;
+@@ -3131,7 +3152,7 @@
      if (index >= NVMTL_NTEX) { nvlog("bind texture: index %u is outside [0,%d)", index, NVMTL_NTEX); return -1; }
      return nvmtl_bind_slot(c, set, NVMTL_NBUF + index, NVMTL_SLOT_TEX, img->view, 0);
  }
@@ -46,7 +72,80 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  {
      if (index >= NVMTL_NSAMP) { nvlog("bind sampler: index %u is outside [0,%d)", index, NVMTL_NSAMP); return -1; }
      return nvmtl_bind_slot(c, set, NVMTL_NBUF + NVMTL_NTEX + index, s ? NVMTL_SLOT_SAMP : NVMTL_SLOT_NONE, s ? s->s : NULL, 0);
-@@ -6308,8 +6317,9 @@
+@@ -3450,23 +3471,28 @@
+ static NSData *nvmtl_address_shader_g0(const void *data, size_t len, uint32_t flags, uint32_t *info);
+ static NSData *nvmtl_address_shader_g_uncached(const void *data, size_t len, uint32_t flags, uint32_t *info);
+ static NSData *nvmtl_address_shader_g(const void *data, size_t len, uint32_t flags, uint32_t *info) {
+-    static NSMutableDictionary *cache; static pthread_mutex_t lk = PTHREAD_MUTEX_INITIALIZER;
+-    NSMutableData *key = [NSMutableData dataWithBytes:&flags length:sizeof flags];
+-    [key appendBytes:data length:len];
+-    pthread_mutex_lock(&lk);
+-    NSArray *hit = cache[key];
+-    pthread_mutex_unlock(&lk);
+-    if (hit) {
+-        if (info) memcpy(info, [hit[1] bytes], 4 * sizeof *info);
+-        return hit[0] == (id)[NSNull null] ? nil : hit[0];
+-    }
+-    uint32_t got[4] = {0};
+-    NSData *d = nvmtl_address_shader_g_uncached(data, len, flags, got);
+-    if (info) memcpy(info, got, sizeof got);
+-    pthread_mutex_lock(&lk);
+-    if (!cache || cache.count >= 4096) cache = [NSMutableDictionary new];
+-    cache[key] = @[d ?: (id)[NSNull null], [NSData dataWithBytes:got length:sizeof got]];
+-    pthread_mutex_unlock(&lk);
++    if(!data || !len || len>X5_SHADER_ITEM_LIMIT)
++        return nvmtl_address_shader_g_uncached(data,len,flags,info);
++    static NSCache<NSData *,NSArray *> *cache;
++    static dispatch_once_t once;
++    dispatch_once(&once,^{
++        cache=[NSCache new];
++        cache.totalCostLimit=X5_SHADER_BYTE_LIMIT;
++        cache.countLimit=X5_SHADER_ENTRY_LIMIT;
++    });
++    NSMutableData *bytes=[NSMutableData dataWithBytes:&flags length:sizeof flags];
++    [bytes appendBytes:data length:len];
++    NSData *key=[bytes copy];
++    NSArray *hit=[cache objectForKey:key];
++    if(hit){
++        if(info) memcpy(info,[hit[1] bytes],4*sizeof *info);
++        return hit[0];
++    }
++    uint32_t got[4]={0};
++    NSData *d=nvmtl_address_shader_g_uncached(data,len,flags,got);
++    if(info) memcpy(info,got,sizeof got);
++    const size_t cost=x5_shader_cost(len,d.length);
++    if(cost) [cache setObject:@[[d copy],[NSData dataWithBytes:got length:sizeof got]] forKey:key cost:cost];
+     return d;
+ }
+ static NSData *nvmtl_address_shader_g_uncached(const void *data, size_t len, uint32_t flags, uint32_t *info) {
+@@ -4276,7 +4302,7 @@
+         VK_TRUE, VK_TRUE, VK_COMPARE_OP_LESS, VK_FALSE, VK_FALSE, { 0 }, { 0 }, 0.0f, 1.0f };
+     VkGraphicsPipelineCreateInfo gp = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, NULL, 0, nstages, stages,
+         &vi, &ia, td ? &tss : NULL, &vps, &rs, &ms, hasDepth ? &ds : NULL, &cb, &dsci, out->layout, out->rp, 0, VK_NULL_HANDLE, -1 };
+-    NVMTL_PIPELINE_STAGE(nvmtl_opaque_CreateGraphicsPipelines(g_dev, VK_NULL_HANDLE, 1, &gp, NULL, &out->pipe), "vkCreateGraphicsPipelines");
++    NVMTL_PIPELINE_STAGE(nvmtl_opaque_CreateGraphicsPipelines(g_dev, x5PipelineCache, 1, &gp, NULL, &out->pipe), "vkCreateGraphicsPipelines");
+     if (tcm) pvkDestroyShaderModule(g_dev, tcm, NULL);
+     if (tvm) pvkDestroyShaderModule(g_dev, tvm, NULL);
+     pvkDestroyShaderModule(g_dev, fmod, NULL);
+@@ -4390,7 +4416,7 @@
+     VkComputePipelineCreateInfo cpi = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, NULL, 0,
+         { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_COMPUTE_BIT, mod, "main", NULL },
+         out->layout, VK_NULL_HANDLE, -1 };
+-    VKCK(nvmtl_opaque_CreateComputePipelines(g_dev, VK_NULL_HANDLE, 1, &cpi, NULL, &out->pipe), "vkCreateComputePipelines");
++    VKCK(nvmtl_opaque_CreateComputePipelines(g_dev, x5PipelineCache, 1, &cpi, NULL, &out->pipe), "vkCreateComputePipelines");
+     out->mod = mod;
+     return 0;
+ }
+@@ -4462,7 +4488,7 @@
+         VkComputePipelineCreateInfo cpi = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, NULL, 0,
+             { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_COMPUTE_BIT, (VkShaderModule)p->mod, "main", &si },
+             (VkPipelineLayout)p->layout, VK_NULL_HANDLE, -1 };
+-        VkResult r = pvkCreateComputePipelines(g_dev, VK_NULL_HANDLE, 1, &cpi, NULL, &found);
++        VkResult r = pvkCreateComputePipelines(g_dev, x5PipelineCache, 1, &cpi, NULL, &found);
+         if (r != VK_SUCCESS) {
+             if (found) pvkDestroyPipeline(g_dev, found, NULL);
+             nvlog("vk: compute variant %ux%ux%u -> %d — this dispatch is SKIPPED", l[0], l[1], l[2], r); found = VK_NULL_HANDLE;
+@@ -6308,8 +6334,9 @@
  #endif
  static void nvmtl_copy_from_surface(void *dst, const void *src, size_t n)
  {
@@ -58,3 +157,12 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
          nvmtl_copy_surface_stream(dst, src, n); return;
      }
  #endif
+@@ -6997,7 +7024,7 @@
+         VkComputePipelineCreateInfo pi = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, NULL, 0,
+                                           stage, layout, VK_NULL_HANDLE, -1 };
+         VkPipeline pipeline = VK_NULL_HANDLE;
+-        if (pvkCreateComputePipelines(g_dev, VK_NULL_HANDLE, 1, &pi, NULL, &pipeline) == VK_SUCCESS) {
++        if (pvkCreateComputePipelines(g_dev, x5PipelineCache, 1, &pi, NULL, &pipeline) == VK_SUCCESS) {
+             g_visibility_sum_layout = layout; g_visibility_sum_pipeline = pipeline; rc = 0;
+         } else {
+             if (pipeline) pvkDestroyPipeline(g_dev, pipeline, NULL);
