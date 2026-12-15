@@ -112,6 +112,34 @@ static bool x5Physical(uint64_t rid){
     if(e)IOObjectRelease(e);
     return false;
 }
+#include "X5Vbl.h"
+#include <sys/sysctl.h>
+#include <time.h>
+static bool counter(const char *name,uint64_t *v){
+    size_t bytes=sizeof *v;
+    return !sysctlbyname(name,v,&bytes,NULL,0) && bytes==sizeof *v && *v<=INT64_MAX;
+}
+static bool sampleVbl(X5Vbl *s){
+    for(unsigned i=0;i<8;i++){
+        uint64_t end=0;
+        if(!counter("debug.phxfb_vbl_n",&s->ticks) ||
+           !counter("debug.phxfb_timer_skips",&s->timer) ||
+           !counter("debug.phxfb_service_skips",&s->service) ||
+           !counter("debug.phxfb_vbl_late_us_sum",&s->late_us) ||
+           !counter("debug.phxfb_vbl_n",&end))return false;
+        s->ns=clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+        if(s->ns && s->ticks==end)return true;
+    }
+    return false;
+}
+static int schedule(void){
+    X5Vbl a,b,d;
+    if(!sampleVbl(&a))return 12;
+    if(sleep(2) || !sampleVbl(&b) || !x5_vbl_delta(a,b,&d))return 13;
+    printf("{\"ns\":%llu,\"software_ticks\":%llu,\"timer_skips\":%llu,\"service_skips\":%llu,\"late_us\":%llu}\n",
+        d.ns,d.ticks,d.timer,d.service,d.late_us);
+    return d.ticks?0:14;
+}
 static int graphics(void){
     id<MTLDevice> gpu=nil;
     for(id<MTLDevice> dev in MTLCopyAllDevices()){
@@ -244,6 +272,7 @@ int main(int argc,const char **argv){
     if(argc==2 && !strcmp(argv[1],"--audio")){int in=endpoint(1),out=endpoint(0);return in && out?0:4;}
     if(argc==2 && !strcmp(argv[1],"--camera")){@autoreleasepool{return cameras();}}
     if(argc==2 && !strcmp(argv[1],"--graphics")){@autoreleasepool{return graphics();}}
+    if(argc==2 && !strcmp(argv[1],"--timing"))return schedule();
     if(argc>2 || (argc==2 && strcmp(argv[1],"--watch")))return 2;
     const char *keys[]={"wifi_pci","wifi_wrapper","wifi_driver","wifi_interface","bt_usb","bt_fw_service",
         "bt_transport","camera_usb","hda_layout21","hda_codec","tpad_acpi","tpad_hid","tpad_multitouch","wifi_running","wifi_ipv4","wifi_global_v6"};

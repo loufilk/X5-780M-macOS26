@@ -24,6 +24,7 @@
 #include "X5Head.hpp"
 #include "X5Policy.hpp"
 #include "X5Readback.h"
+#include "X5Vbl.h"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -210,6 +211,14 @@ int main(){
             assert(bool(x5_pixels(pixels,12,1,2,6,1))==(i%6>=4));
             pixels[i]^=1;
         }
+    }
+    {
+        X5Vbl a{1,116,4,8,99},b{2000000001,356,5,11,120},d{};
+        assert(x5_vbl_delta(a,b,&d) && d.ticks==240 && d.timer==1 && d.service==3 && d.late_us==21);
+        assert(!x5_vbl_delta(b,a,&d) && !x5_vbl_delta(a,b,nullptr));
+        b.ticks=116;assert(x5_vbl_delta(a,b,&d) && !d.ticks);
+        b.ns+=2000000000;assert(!x5_vbl_delta(a,b,&d));
+        b.ns-=2000000000;b.timer=0;assert(!x5_vbl_delta(a,b,&d));
     }
     return 0;
 }
