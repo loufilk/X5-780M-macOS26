@@ -1,0 +1,43 @@
+SPDX-License-Identifier: MIT
+Adapted from nullarc PR 52, AgnoyZ. Retain original Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -864,12 +864,13 @@
+    b->placed_bits = c.bits;
+ 
+    pthread_mutex_lock(&dev->core->bo_lock);
+-   const bool dup = dev->core->bos[c.handle] != NULL;
++   const bool dup = !c.handle || c.handle >= N48N_MAX_BOS || dev->core->bos[c.handle] != NULL;
+    if (!dup)
+       dev->core->bos[c.handle] = b;
+    pthread_mutex_unlock(&dev->core->bo_lock);
+    if (dup) {
+       fprintf(stderr, "radv-darwin: kext returned BO handle %u twice\n", c.handle);
++      (void)acd_kext_bo_free(dev->core->kext, c.handle);
+       free(b);
+       return -EIO;
+    }
+@@ -910,11 +911,12 @@
+       r = acd_kext_bo_unmap(dev->core->kext, bo->handle, bo->cpu);
+       bo->cpu = NULL;
+    }
+-   int r2 = acd_kext_bo_free(dev->core->kext, bo->handle);
+    pthread_mutex_lock(&dev->core->bo_lock);
+-   if (dev->core->bos[bo->handle] == bo)
++   if (bo->handle < N48N_MAX_BOS && dev->core->bos[bo->handle] == bo)
+       dev->core->bos[bo->handle] = NULL;
+    pthread_mutex_unlock(&dev->core->bo_lock);
++   /* The handle may be reused synchronously when the kernel releases it. */
++   int r2 = acd_kext_bo_free(dev->core->kext, bo->handle);
+    free(bo);
+    return r2 ? r2 : r;
+ }
+@@ -993,7 +995,7 @@
+    b->cpu_size = (size_t)size;
+ 
+    pthread_mutex_lock(&dev->core->bo_lock);
+-   const bool dup = dev->core->bos[c.handle] != NULL;
++   const bool dup = !c.handle || c.handle >= N48N_MAX_BOS || dev->core->bos[c.handle] != NULL;
+    if (!dup)
+       dev->core->bos[c.handle] = b;
+    pthread_mutex_unlock(&dev->core->bo_lock);
