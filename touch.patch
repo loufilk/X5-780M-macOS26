@@ -1,0 +1,17 @@
+Base-SHA256: d93b7e6a2ad632d5454bb44f9126acaa8837cb3d2890ff18214529a341483c41
+--- a/SSDT-X5-TPAD.dsl
++++ b/SSDT-X5-TPAD.dsl
+@@ -28,7 +28,12 @@
+         Method (_STA, 0, NotSerialized)
+         {
+             // TPID may not yet be readable from the EC during enumeration.
+-            If (_OSI ("Darwin")) { Return (0x0F) }
++            If (_OSI ("Darwin"))
++            {
++                // A disabled I2C controller must not expose a usable child.
++                If (\_SB.IC1E == One) { Return (0x0F) }
++                Return (Zero)
++            }
+             Return (XSTA ())
+         }
+     }

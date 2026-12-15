@@ -1,0 +1,28 @@
+Base-SHA256: bd2b137f54052e14250bde89f9ef845afb06acacbbae9c4f31a6488f50641170
+--- a/phxagdc.cpp
++++ b/phxagdc.cpp
+@@ -35,7 +35,8 @@
+ static_assert(sizeof(PhxAGDCGPUCapability) == 0xdc, "AGDCGPUCapability_t is 0xdc");
+ 
+ static IOService *gPci = nullptr, *gFB = nullptr;   // held while the service is up
+-extern IOService *gPhxHDMI;
++// AGDC accepts unretained framebuffer pointers. Keep its static reply limited
++// to the lifetime-pinned primary. The dynamic head is an IOFramebuffer service.
+ static SInt64 gCmds = 0, gRefused = 0, gFbReplies = 0, gK5 = 0;
+ static int gLastRefused = 0, gLogged = 0;
+ 
+@@ -91,10 +92,10 @@
+         bzero(c, sizeof *c);
+         c->portMask = (1ull << 1) | (1ull << 2);
+         c->countA = c->countB = c->countC = c->countD = 2;
+-        c->maxFramebuffers = gPhxHDMI ? 2 : 1; c->pciDevice = gPci;
+-        c->framebuffer[0] = gFB;
+-        c->framebuffer[1] = gPhxHDMI ? gPhxHDMI : gFB;
+-        if (OSAddAtomic64(1, &gFbReplies) < 4) AGLOG("0x980: %u framebuffers (PhxFB id %#llx, HDMI id %#llx), 2 ports", c->maxFramebuffers, gFB ? gFB->getRegistryEntryID() : 0ull, gPhxHDMI ? gPhxHDMI->getRegistryEntryID() : 0ull);
++        c->maxFramebuffers=1; c->pciDevice=gPci;
++        c->framebuffer[0]=gFB;
++        c->framebuffer[1]=nullptr;
++        if(OSAddAtomic64(1,&gFbReplies)<4) AGLOG("X5: primary framebuffer only in static reply");
+         return kIOReturnSuccess;
+     }
+     // IOPresentment asks for the panel's link (0x921) and plane capabilities (0x711) before it presents through the

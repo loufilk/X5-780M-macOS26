@@ -1,0 +1,18 @@
+{
+  "present": "src/phxaccel/accel/nvrm-accel.cpp",
+  "panel": "tools/reims-office/panel26.c",
+  "battery": "ACPI-src/SSDT-BAT-WUJIE.dsl",
+  "usb": "src/WujieXhciIntx/WujieXhciIntx.cpp",
+  "sleep": "src/WujieSleepPolicy/WujieSleepPolicy.cpp",
+  "touch": "ACPI-src/SSDT-X5-TPAD.dsl",
+  "gpu": "src/phxbringup/PhxBringup.cpp",
+  "device": "src/nmplugin/NVMTLDevice.m",
+  "metal": "src/nmplugin/nvmtl_vk.c",
+  "sampler": "src/nmplugin/nvmtl_vk.h",
+  "agdc": "src/phxaccel/accel/phxagdc.cpp",
+  "frame": "src/phxaccel/accel/phxfb.cpp",
+  "mes": "tools/phxctl/mesboot.c",
+  "boot": "tools/phxctl/bringup5.sh",
+  "vcndecode": "video/tools/phxctl/vcndecode.cpp",
+  "vcnboot": "video/tools/phxctl/vcnboot.cpp"
+}

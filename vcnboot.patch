@@ -1,0 +1,95 @@
+Base-SHA256: a251b332f36090c139ab0236cd52aa1df9f5ba1218535b83b1e8db468649caf4
+--- a/vcnboot.cpp
++++ b/vcnboot.cpp
+@@ -37,6 +37,7 @@
+ #include <sys/stat.h>
+ #include <unistd.h>
+ #include "phx_vcn40.h"
++#include "X5Regions.h"
+ #include "rdna3_vcn_firmware.h"
+ 
+ #define UC_TYPE 0x4E34384Eu
+@@ -59,7 +60,7 @@
+ // VRAM layout (PhxNativeABI.h and bringup5.sh): the ring, command and fence buffers below 20 MiB, the PSP's TMR at
+ // [0x8000000, 0xC000000) (64 MiB as bringup5.sh sets it up) and fw_buf at [0x4000000, 0x5000000). The VCN's own
+ // windows start 4 MiB above the TMR and are checked to read zero before anything is written to them.
+-#define VCN_WINDOWS_OFFSET 0x0C400000ull
++#define VCN_WINDOWS_OFFSET X5_VCN_STACK
+ #define VCN_RING_DW 1024
+ #define VCN_FW_SLOT 0x900000u   // fw_buf offset, above the GFX firmware (whose last payload ends at 0x8C0000)
+ #define VCN_DPG_SRAM_SLOT 0x980000u
+@@ -120,6 +121,11 @@
+         die("PhxBringup service not found");
+     const bool layout = serviceProperty(svc, "phx-fb-mc-base", &fbMcBase) && serviceProperty(svc, "phx-fb-size", &fbSize) &&
+                         serviceProperty(svc, "phx-fb-aper-len", &fbAperture) && fbMcBase && fbSize && fbAperture;
++    uint64_t abi=0;
++    bool enabled=false;
++    if (!serviceProperty(svc,"phx-x5-plan",&abi) || abi!=X5_PLAN_VERSION ||
++        !servicePropertyBool(svc,"phx-x5-video-active",&enabled) || !enabled)
++        die("X5: VCN support off or mismatched driver");
+     uint64_t hdp = 0;
+     if (serviceProperty(svc, "phx-hdp-flush-dword", &hdp))
+         hdpFlushDword = (uint32_t)hdp;
+@@ -141,6 +147,17 @@
+     kr = IOConnectCallScalarMethod(conn, SEL_HELLO, in, 2, out, &n);
+     if (kr)
+         die("Hello: 0x%08x", kr);
++    uint64_t version=X5_LAYOUT_V1;
++    n=4;
++    X5Plan plan{};
++    if (IOConnectCallScalarMethod(conn,X5_SEL_LAYOUT,&version,1,out,&n) || n!=4 ||
++        !x5_plan({out[0],out[1],out[2],out[3]},&plan) || !plan.micro.bytes ||
++        out[0]!=fbMcBase || out[2]!=fbSize || out[3]!=fbAperture)
++        die("X5 VCN windows unavailable");
++    version=X5_PLAN_VERSION;
++    if (IOConnectCallScalarMethod(conn,X5_SEL_VIDEO_BOOT,&version,1,nullptr,nullptr))
++        die("X5 VCN lease unavailable");
++
+ }
+ 
+ static uint32_t read_reg(uint32_t reg) {
+@@ -224,7 +241,7 @@
+ static phx_vcn40::BootInput bootInput(uint64_t base, uint64_t fwAddr, uint32_t fwBytes) {
+     phx_vcn40::BootInput in{};
+     in.vramBase = base;
+-    in.vramSize = 4ull << 30;                     // this GPU's UMA carve-out (phx-fb-size)
++    in.vramSize = fbSize ? fbSize : 512*X5_MIB; // fbSize is zero only in cmd_plan
+     in.fwTmrMc = fwAddr;
+     in.stackMc = base + kStackOff;
+     in.contextMc = base + kContextOff;
+@@ -393,7 +410,7 @@
+ // ---- commands ------------------------------------------------------------------------------------
+ 
+ static int cmd_plan(void) {
+-    const uint64_t base = 0x8000000000ull;   // this GPU's FB location (phx-fb-mc-base); 'status' prints the live one
++    const uint64_t base = 0x8700000000ull;   // synthetic cmd_plan only, never for hardware
+     phx_vcn40::BootPlan plan;
+     const phx_vcn40::BootInput in = bootInput(base, base + 0x8000000, 403600);   // the TMR start; vcn_4_0_2.bin payload (0x62890)
+     if (!phx_vcn40::buildBootPlan(in, plan))
+@@ -529,6 +546,8 @@
+ 
+ static int cmd_boot(uint64_t fwAddr, uint32_t fwBytes, bool zeroWindows) {
+     open_kext();
++    if (zeroWindows || !x5_span(fbMcBase+X5_TMR_OFF,X5_TMR_LEN,fwAddr,fwBytes))
++        die("X5: not a validated TMR address or destructive clear requested");
+     if (kStackOff + kWindowsBytes > fbAperture)
+         die("the CPU aperture (0x%llx) does not cover the VCN windows at +0x%llx", (unsigned long long)fbAperture,
+             (unsigned long long)kStackOff);
+@@ -598,6 +617,7 @@
+ }
+ 
+ static int cmd_boot_dpg(bool zeroWindows) {
++    if (zeroWindows) die("X5: forced VRAM clearing disabled");
+     open_kext();
+     if (kStackOff + kWindowsBytes > fbAperture)
+         die("the CPU aperture (0x%llx) does not cover the VCN windows at +0x%llx", (unsigned long long)fbAperture,
+@@ -839,8 +859,7 @@
+         const unsigned long long fwBytes = strtoull(bytesArg, &end2, 0);
+         if (addrArg[0] == '\0' || !end || *end || bytesArg[0] == '\0' || !end2 || *end2)
+             return usage();
+-        // VRAM on this GPU lives at 0x8000000000 and above; the firmware is some MiB, never 4 GiB.
+-        if (fwAddr < 0x8000000000ull || fwAddr > 0xFFFFFFFFFFull || !fwBytes || fwBytes > (64ull << 20))
++        if (!fwAddr || fwAddr>=(1ull<<48) || !fwBytes || fwBytes>X5_TMR_LEN)
+             return usage();
+         return cmd_boot(fwAddr, (uint32_t)fwBytes, zeroWindows);
+     }

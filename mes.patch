@@ -1,0 +1,58 @@
+Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
+--- a/mesboot.c
++++ b/mesboot.c
+@@ -9,6 +9,8 @@
+ #include <stddef.h>
+ #include <unistd.h>
+ #include "mes_v11_api_def.h"
++#include "X5Layout.h"
++static X5Layout layout;
+ 
+ #define UC_TYPE 0x4E34384Eu
+ #define SEL_HELLO 0
+@@ -41,7 +43,14 @@
+    IOObjectRelease(svc);
+    uint64_t hin[2] = {1, 0}, hout[4]; uint32_t hn = 4;
+    if (kr == 0) kr = IOConnectCallScalarMethod(conn, SEL_HELLO, hin, 2, hout, &hn);
+-   if (kr) { fprintf(stderr, "open: 0x%x\n", kr); return -1; }
++   if (kr) { if(conn) IOServiceClose(conn); return -1; }
++   uint64_t ver=X5_LAYOUT_V1, data[4]={0}; uint32_t n=4;
++   kr=IOConnectCallScalarMethod(conn,X5_SEL_LAYOUT,&ver,1,data,&n);
++   layout=(X5Layout){data[0],data[1],data[2],data[3]};
++   if (kr || n!=4 || !x5_valid(layout)) {
++      fprintf(stderr,"X5: missing or invalid firmware layout, stopping before writes\n");
++      IOServiceClose(conn); return -1;
++   }
+    return 0;
+ }
+ static uint32_t rd(uint32_t reg)
+@@ -82,11 +91,11 @@
+ }
+ 
+ 
+-#define VRAM_MC 0x8000000000ull          // MC address of VRAM offset 0
++#define VRAM_MC (layout.mc)
+ #define GART_VA 0x7FFF00000000ull            // VA = GART_VA + vram offset (first 128 MiB)
+ #define GART_PT 0x2400000ull             // flat PTE table (VRAM offset)
+ #define GART_N 32768
+-#define FB_PA 0x6A0000000ull             // GCMC_VM_FB_OFFSET << 24
++#define FB_PA (layout.phys)
+ 
+ #define SEG0(o) (0x1260u + (o))
+ #define SEG1(o) (0xA000u + (o))
+@@ -378,6 +387,7 @@
+    if (rd(SEG1(0x2040)) != 0xDEADBEEF || vr(TESTBUF) != 0xFEEDF00D) { failed = 1; return; }
+    if (env_on("ADOPT")) {   // hand the working compute queue to the kext: SUBMIT from RADV goes here from now on
+       uint64_t in[6] = {CMP_RING, 1024, CMP_WB, 6 * 4, 8, 0x2550000};
++      if (!x5_queue(in)) { IOServiceClose(conn); exit(EXIT_FAILURE); }
+       kern_return_t kr = check_io(IOConnectCallScalarMethod(conn, SEL_DBG_ADOPTQ, in, 6, NULL, NULL), "adopt queue");
+       printf("adopt queue -> kr 0x%x\n", kr);
+       return;
+@@ -687,6 +697,7 @@
+    if (rd(SEG1(0x2041)) != 0xDEADBEEF || vr(TESTBUF + 0x40) != 0x6F7A6F7A) { failed = 1; return; }
+    if (env_on("ADOPT_GFX")) {   // hand the gfx queue to the kext as its second queue
+       uint64_t in[6] = {GFX_RING, GFX_RDW, GFX_WB, GFX_DB * 4, w, 0x2580000 | 1};
++      if (!x5_queue(in)) { IOServiceClose(conn); exit(EXIT_FAILURE); }
+       kern_return_t kr = check_io(IOConnectCallScalarMethod(conn, SEL_DBG_ADOPTQ, in, 6, NULL, NULL), "adopt queue");
+       printf("adopt gfx queue -> kr 0x%x\n", kr);
+    }

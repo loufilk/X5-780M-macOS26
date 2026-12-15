@@ -1,0 +1,65 @@
+Base-SHA256: 1ef6aa76a735cf2e216bb8f89785e571a67666e23d9b32dd2d7ea192e4f29598
+--- a/SSDT-BAT-WUJIE.dsl
++++ b/SSDT-BAT-WUJIE.dsl
+@@ -35,14 +35,15 @@
+ 
+     Scope (\_SB.BAT0)
+     {
+-        Method (_BIF, 0, NotSerialized)
++        Method (_BIF, 0, Serialized)
+         {
+             If (!_OSI ("Darwin"))
+             {
+                 Return (XBIF ())
+             }
+ 
+-            Name (PAK0, Package (0x0D)
++            // Keep each result independent of later power-source notifications.
++            Local0 = Package (0x0D)
+             {
+                 One,
+                 0x0C56,
+@@ -57,34 +58,34 @@
+                 "00001",
+                 "LiON",
+                 "OEM"
+-            })
++            }
+             If (ECON)
+             {
+                 Acquire (\_SB.MUEX, 0xFFFF)
+-                PAK0 [One] = \_SB.PCI0.SBRG.EC0.XIF1
++                Local0 [One] = \_SB.PCI0.SBRG.EC0.XIF1
+                 If ((\_SB.PCI0.SBRG.EC0.ISDB == One))
+                 {
+                     If ((\_SB.PCI0.SBRG.EC0.CYCN >= 0x32))
+                     {
+-                        PAK0 [0x02] = \_SB.PCI0.SBRG.EC0.XIF2
++                        Local0 [0x02] = \_SB.PCI0.SBRG.EC0.XIF2
+                     }
+                     Else
+                     {
+-                        PAK0 [0x02] = \_SB.PCI0.SBRG.EC0.XIF1
++                        Local0 [0x02] = \_SB.PCI0.SBRG.EC0.XIF1
+                     }
+                 }
+                 Else
+                 {
+-                    PAK0 [0x02] = \_SB.PCI0.SBRG.EC0.XIF2
++                    Local0 [0x02] = \_SB.PCI0.SBRG.EC0.XIF2
+                 }
+ 
+-                PAK0 [0x03] = B1B2 (\_SB.PCI0.SBRG.EC0.XI30, \_SB.PCI0.SBRG.EC0.XI31)
+-                PAK0 [0x04] = B1B2 (\_SB.PCI0.SBRG.EC0.XI40, \_SB.PCI0.SBRG.EC0.XI41)
+-                PAK0 [0x07] = B1B2 (\_SB.PCI0.SBRG.EC0.XI70, \_SB.PCI0.SBRG.EC0.XI71)
++                Local0 [0x03] = B1B2 (\_SB.PCI0.SBRG.EC0.XI30, \_SB.PCI0.SBRG.EC0.XI31)
++                Local0 [0x04] = B1B2 (\_SB.PCI0.SBRG.EC0.XI40, \_SB.PCI0.SBRG.EC0.XI41)
++                Local0 [0x07] = B1B2 (\_SB.PCI0.SBRG.EC0.XI70, \_SB.PCI0.SBRG.EC0.XI71)
+                 Release (\_SB.MUEX)
+             }
+ 
+-            Return (PAK0)
++            Return (Local0)
+         }
+     }
+ }

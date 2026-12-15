@@ -1,0 +1,60 @@
+Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
+--- a/nvmtl_vk.c
++++ b/nvmtl_vk.c
+@@ -791,18 +791,27 @@
+     }
+     snprintf(g_name, sizeof g_name, "%s", pp.deviceName);
+     g_lim = pp.limits;
+-    { VkPhysicalDeviceShaderSMBuiltinsPropertiesNV sm = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_SM_BUILTINS_PROPERTIES_NV };
+-      VkPhysicalDeviceProperties2 p2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &sm };
+-      pvkGetPhysicalDeviceProperties2(g_pdev, &p2); g_sm_count = sm.shaderSMCount;
+-      nvlog("vk: limits — image array layers %u, shared memory %u B, workgroup %ux%ux%u (%u invocations), SMs %u",
+-            g_lim.maxImageArrayLayers, g_lim.maxComputeSharedMemorySize, g_lim.maxComputeWorkGroupSize[0], g_lim.maxComputeWorkGroupSize[1],
+-            g_lim.maxComputeWorkGroupSize[2], g_lim.maxComputeWorkGroupInvocations, g_sm_count); }
++    // X5 only. Do not infer AMD shader counts from NVIDIA SM properties.
++    if (pp.vendorID!=0x1002 || pp.deviceID!=0x1900 || !pvkGetPhysicalDeviceProperties2) return -1;
++    VkPhysicalDeviceShaderCorePropertiesAMD core = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_AMD};
++    VkPhysicalDeviceShaderCoreProperties2AMD active = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_2_AMD};
++    VkPhysicalDeviceProperties2 p2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &core };
++    core.pNext=&active;
++    pvkGetPhysicalDeviceProperties2(g_pdev,&p2);
++    if (core.shaderEngineCount!=1 || core.shaderArraysPerEngineCount!=2 ||
++        core.computeUnitsPerShaderArray!=6 || active.activeComputeUnitCount!=12) {
++        nvlog("X5: incompatible or missing RADV topology: %u/%u/%u active %u",
++            core.shaderEngineCount,core.shaderArraysPerEngineCount,core.computeUnitsPerShaderArray,
++            active.activeComputeUnitCount);
++        return -1;
++    }
++    g_sm_count=active.activeComputeUnitCount;
+     pvkGetPhysicalDeviceMemoryProperties(g_pdev, &g_memp);
+ 
+     uint32_t qn = 0; pvkGetPhysicalDeviceQueueFamilyProperties(g_pdev, &qn, NULL);
+-    VkQueueFamilyProperties qf[16]; if (qn > 16) qn = 16; pvkGetPhysicalDeviceQueueFamilyProperties(g_pdev, &qn, qf);
++    VkQueueFamilyProperties qf[16]; if (!qn || qn > 16) return -1; pvkGetPhysicalDeviceQueueFamilyProperties(g_pdev, &qn, qf);
+     for (uint32_t i = 0; i < qn; i++)
+-        if ((qf[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && (qf[i].queueFlags & VK_QUEUE_COMPUTE_BIT)) { g_qfam = i; g_qsparse = (qf[i].queueFlags & VK_QUEUE_SPARSE_BINDING_BIT) != 0; break; }
++        if (qf[i].queueCount && (qf[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && (qf[i].queueFlags & VK_QUEUE_COMPUTE_BIT)) { g_qfam = i; g_qsparse = (qf[i].queueFlags & VK_QUEUE_SPARSE_BINDING_BIT) != 0; break; }
+     if (g_qfam == UINT32_MAX) { nvlog("vk: no graphics+compute queue family"); return -1; }
+     g_timestamp_bits = qf[g_qfam].timestampValidBits;
+ 
+@@ -3131,7 +3140,7 @@
+     if (index >= NVMTL_NTEX) { nvlog("bind texture: index %u is outside [0,%d)", index, NVMTL_NTEX); return -1; }
+     return nvmtl_bind_slot(c, set, NVMTL_NBUF + index, NVMTL_SLOT_TEX, img->view, 0);
+ }
+-int nvmtl_vk_bind_sampler(nvk_cmdbuf *c, uint32_t set, uint32_t index, nvk_sampler *s)
++int nvmtl_vk_bind_sampler(nvk_cmdbuf *c, uint32_t set, uint32_t index, const nvk_sampler *s)
+ {
+     if (index >= NVMTL_NSAMP) { nvlog("bind sampler: index %u is outside [0,%d)", index, NVMTL_NSAMP); return -1; }
+     return nvmtl_bind_slot(c, set, NVMTL_NBUF + NVMTL_NTEX + index, s ? NVMTL_SLOT_SAMP : NVMTL_SLOT_NONE, s ? s->s : NULL, 0);
+@@ -6308,8 +6317,9 @@
+ #endif
+ static void nvmtl_copy_from_surface(void *dst, const void *src, size_t n)
+ {
+-#if defined(__x86_64__)
+-    if (n >= 4096 && !((uintptr_t)src & 15) && __builtin_cpu_supports("sse4.1")) {
++#if defined(__x86_64__) && defined(__SSE4_1__)
++    // X5 is compiled for SSE4.1. Keep memcpy as the portable fallback.
++    if (n >= 4096 && !((uintptr_t)src & 15)) {
+         nvmtl_copy_surface_stream(dst, src, n); return;
+     }
+ #endif

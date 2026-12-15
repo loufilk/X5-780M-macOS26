@@ -1,0 +1,124 @@
+Base-SHA256: d81f64d79a3eae70575222ae3ef86e3cb4df6f976f70a2942b3fae3e8c0e4342
+--- a/panel26.c
++++ b/panel26.c
+@@ -1,6 +1,8 @@
+ // CoreGraphics mode inventory and real callback cadence. Only changes a mode on request.
+ // Build on the host as a macOS x86_64 CLI. No EDID injection, privilege or private API.
+ #include <stdint.h>
++#include <stdbool.h>
++#include "X5Mode.h"
+ #include <stdlib.h>
+ #include <stdio.h>
+ #include <unistd.h>
+@@ -19,6 +21,8 @@
+     return r;
+ }
+ API(U,CGMainDisplayID,void);
++API(U,CGDisplayIsBuiltin,U);
++API(bool,CGDisplayModeIsUsableForDesktopGUI,R);
+ API(R,CGDisplayCopyDisplayMode,U);
+ API(R,CGDisplayCopyAllDisplayModes,U,R);
+ API(size_t,CGDisplayModeGetWidth,R);
+@@ -30,13 +34,13 @@
+ API(int,CGConfigureDisplayWithDisplayMode,R,U,R,R);
+ API(int,CGCompleteDisplayConfiguration,R,int);
+ API(int,CGCancelDisplayConfiguration,R);
+-static int change(U id,R mode){
++static int change(U id,R mode,int preview){
+     R txn=0;
+     int err=CGBeginDisplayConfiguration(&txn);
+     if(err)return err;
+     err=CGConfigureDisplayWithDisplayMode(txn,id,mode,0);
+     if(err){CGCancelDisplayConfiguration(txn);return err;}
+-    return CGCompleteDisplayConfiguration(txn,1); // kCGConfigureForSession, never permanent
++    return CGCompleteDisplayConfiguration(txn,preview?0:1); // kCGConfigureForSession, never permanent
+ }
+ API(long,CFArrayGetCount,R);
+ API(R,CFArrayGetValueAtIndex,R,long);
+@@ -94,6 +98,16 @@
+ #define PW CGDisplayModeGetPixelWidth
+ #define PH CGDisplayModeGetPixelHeight
+ #define HZ CGDisplayModeGetRefreshRate
++static X5Mode info(R m){
++    return (X5Mode){W(m),H(m),PW(m),PH(m),HZ(m)};
++}
++static int verifyMode(U id,R requested){
++    R actual=CGDisplayCopyDisplayMode(id);
++    if(!actual)return 0;
++    int ok=x5_same_mode(info(actual),info(requested));
++    CFRelease(actual);
++    return ok;
++}
+ static void desc(const char *label,R m){
+     printf("%-6s %zux%zu UI -> %zux%zu pixels, %.2f Hz\n",label,W(m),H(m),PW(m),PH(m),HZ(m));
+ }
+@@ -104,6 +118,7 @@
+         snprintf(file,sizeof file,"/System/Library/Frameworks/%s.framework/%s",fw[j],fw[j]);
+         if(!dlopen(file,RTLD_NOW|RTLD_GLOBAL))return 2;
+     }
++    GET(CGDisplayIsBuiltin);GET(CGDisplayModeIsUsableForDesktopGUI);
+     GET(CGMainDisplayID);GET(CGDisplayCopyDisplayMode);GET(CGDisplayCopyAllDisplayModes);
+     GET(CGDisplayModeGetWidth);GET(CGDisplayModeGetHeight);GET(CGDisplayModeGetPixelWidth);
+     GET(CGDisplayModeGetPixelHeight);GET(CGDisplayModeGetRefreshRate);GET(CGBeginDisplayConfiguration);
+@@ -118,39 +133,38 @@
+     R key=*(R*)lookup("kCGDisplayShowDuplicateLowResolutionModes"),value=*(R*)lookup("kCFBooleanTrue");
+     R opts=CFDictionaryCreate(0,&key,&value,1,0,0);
+     R modes=CGDisplayCopyAllDisplayModes(id,opts),candidate=0;
+-    if(!modes)return 3;
++    if(!opts||!modes)return 3;
+     const char *cmd=argc>1?argv[1]:"list";
+-    int hi=!strcmp(cmd,"hidpi"),standard=!strcmp(cmd,"native");
+-    int test=!strcmp(cmd,"small-test");
+-    if(!hi&&!standard&&!test&&strcmp(cmd,"list")&&strcmp(cmd,"rate")&&strcmp(cmd,"status"))return 8;
+-    int want=hi||standard||test;
+-    size_t targetW=hi?1280:test?1920:2560, targetH=hi?800:test?1200:1600;
+-    size_t pixelsW=test?1920:2560,pixelsH=test?1200:1600;
+-    int originalPanel=PW(old)==2560&&PH(old)==1600;
+-    int testRestore=standard&&PW(old)==1920&&PH(old)==1200&&HZ(old)==0;
++    const int preview=!strcmp(cmd,"preview");
++    const int hi=preview||!strcmp(cmd,"hidpi"),want=hi||!strcmp(cmd,"native");
++    if(argc>2 || (!want && strcmp(cmd,"list") && strcmp(cmd,"rate") && strcmp(cmd,"status")))return 8;
++    if(want && !CGDisplayIsBuiltin(id)){puts("Main display is not built-in. No change.");return 9;}
+     for(long j=0;j<CFArrayGetCount(modes);j++){
+         R m=CFArrayGetValueAtIndex(modes,j);
++        if(!m)continue;
+         if(!strcmp(cmd,"list")&&W(m)>=1024)desc("Mode",m);
+-        if(want&&PW(m)==pixelsW&&PH(m)==pixelsH&&W(m)==targetW&&H(m)==targetH
+-            && ((HZ(m)>=59&&HZ(m)<121)||(HZ(m)==0&&HZ(old)==0))&&HZ(m)+0.1>=HZ(old)
++        if(want && CGDisplayModeIsUsableForDesktopGUI(m) && x5_mode(info(old),info(m),hi)
+             && (!candidate||HZ(m)>HZ(candidate)))candidate=m;
+     }
++    int result=0;
+     if(want){
+-        if(!candidate||(!originalPanel&&!testRestore)||(test&&HZ(old)!=0)){
+-            puts("Exact mode unavailable. No change.");return 9;
+-        }
+-        if(W(candidate)!=W(old)||PW(candidate)!=PW(old)||HZ(candidate)>HZ(old)+0.1){
+-            if(change(id,candidate)){puts("Switch refused");return 6;}
++        if(!candidate){puts("No verified mode. No change.");return 9;}
++        if(!x5_same_mode(info(old),info(candidate))){
++            if(change(id,candidate,preview)){puts("Switch refused");return 6;}
+             sleep(2);
+-            R now=CGDisplayCopyDisplayMode(id);
+-            if(!now||PW(now)!=pixelsW||PH(now)!=pixelsH||W(now)!=W(candidate)||H(now)!=H(candidate)||HZ(now)+0.1<HZ(candidate)){
+-                int rc=change(id,old);
+-                printf("Verification failed. Restore rc=%d\n",rc);return 7;
++            int ok=verifyMode(id,candidate);
++            if(ok)desc("After",candidate);
++            if(preview&&ok) result=measure(id);
++            if(!ok||preview){
++                int rc=change(id,old,preview);
++                sleep(1);
++                if(rc||!verifyMode(id,old)){puts("Restore unconfirmed");return 10;}
++                puts("Original mode restored");
++                if(!ok)return 7;
+             }
+-            desc("After",now);CFRelease(now);
+-        }
++        } else if(preview) result=measure(id);
+     }
+     CFRelease(old);CFRelease(modes);CFRelease(opts);
+     fflush(stdout);
+-    return !strcmp(cmd,"rate")||!strcmp(cmd,"list") ? measure(id):0;
++    return !strcmp(cmd,"rate")||!strcmp(cmd,"list") ? measure(id):result;
+ }

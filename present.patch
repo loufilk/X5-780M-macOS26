@@ -1,0 +1,37 @@
+Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
+--- a/nvrm-accel.cpp
++++ b/nvrm-accel.cpp
+@@ -1144,9 +1144,12 @@
+ bool NVDisplayPipe::isTransactionComplete(IOAccelDisplayPipeTransaction2 *)
+ {
+     if (gNvIop == 0 || nvAccelIopAsyncBusy(this)) return false;
+-    if (!gIopVsync || !gPhxFrameAbs || !fIopVblSeq) return true;
++    const uint64_t period=__atomic_load_n(&gPhxFrameAbs,__ATOMIC_ACQUIRE);
++    if (!gIopVsync || !period || !fIopVblSeq) return true;
+     if (__atomic_load_n(&gPhxVblSeq, __ATOMIC_ACQUIRE) != fIopVblSeq) { fIopVblSeq = 0; return true; }
+-    if (mach_absolute_time() - gIopLastAbs > 2 * gPhxFrameAbs) { OSAddAtomic64(1, &gCntIopVsyncLate); fIopVblSeq = 0; return true; }
++    const auto last=__atomic_load_n(&gIopLastAbs,__ATOMIC_ACQUIRE);
++    const auto now=mach_absolute_time();
++    if (now>=last && now-last>2*period) { OSAddAtomic64(1, &gCntIopVsyncLate); fIopVblSeq = 0; return true; }
+     OSAddAtomic64(1, &gCntIopVsyncWaits);
+     return false;
+ }
+@@ -1241,14 +1244,14 @@
+         ALOG("iop: bench: reading the %ux%u source took %llu us (sum 0x%x)", w, h, ns / 1000, sum);
+     }
+     const uint64_t t0 = mach_absolute_time();
+-    if (gPhxFrameAbs) {
+-        const uint64_t prev = gIopLastAbs, fr = gPhxFrameAbs;
+-        gIopLastAbs = t0;
++    const uint64_t fr=__atomic_load_n(&gPhxFrameAbs,__ATOMIC_ACQUIRE);
++    if (fr) {
++        const uint64_t prev=__atomic_exchange_n(&gIopLastAbs,t0,__ATOMIC_ACQ_REL);
+         if (prev && t0 > prev) {
+             const uint64_t g = t0 - prev;
+             OSAddAtomic64(1, &gCntIopGap[g < fr * 3 / 2 ? 0 : g < fr * 5 / 2 ? 1 : g < fr * 7 / 2 ? 2 : 3]);
+         }
+-        const uint64_t v = gPhxVblLastAbs;
++        const uint64_t v=__atomic_load_n(&gPhxVblLastAbs,__ATOMIC_ACQUIRE);
+         if (v && t0 > v) { uint64_t ns; absolutetime_to_nanoseconds(t0 - v, &ns); OSAddAtomic64((SInt64)(ns / 1000), &gIopPhaseUsSum); }
+     }
+     // 8 bytes (two pixels) per access when both sides allow it: half the uncached-side transactions of the dword loop.

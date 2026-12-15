@@ -1,0 +1,334 @@
+Base-SHA256: 5b41fa939cf16210f2506df16658a9173f80d25da1f9f93e28f498197c9e405e
+--- a/vcndecode.cpp
++++ b/vcndecode.cpp
+@@ -23,12 +23,14 @@
+ //    --low-latency             Disable display reorder buffering
+ //    --timeout-ms <ms>         Per-IB fence wait timeout in ms (default: 2000)
+ //    --arena-off <hex>         Decode VRAM arena byte offset (default: 0x0C500000)
+-//    --arena-mb <n>            Decode VRAM arena size in MiB (default: 32; max 56 in BAR0)
+-//    --no-signature            Omit VCN 4.0 unified-queue IB signature header (on by default)
+-//    --skip-zero-check         Skip live arena all-zero pre-check (live mode only; opt-in)
++//    --arena-mb <n>            Decode VRAM arena size in MiB (32..35 on X5; default 32)
++//    --no-signature            Unsupported on X5
++//    --skip-zero-check         Unsupported on X5
+ //    --max-frames <n>          Stop reading back / dumping after N output frames (0 = all)
+ //
+ #include <errno.h>
++#include "X5Regions.h"
++#include "X5Frame.hpp"
+ #include <inttypes.h>
+ #include <stdarg.h>
+ #include <stdint.h>
+@@ -64,11 +66,11 @@
+ // Matches tools/phxctl/vcnboot.cpp's VCN window layout inside BAR0 [0x0C400000, 0x0C4A2000).
+ // Decode arena defaults to +0x0C500000..+0x0E500000 (32 MiB), cleanly above vcnboot's windows and
+ // below the 256 MiB BAR0 ceiling (+0x10000000) where the RADV/Metal UMA pool starts.
+-constexpr uint64_t kVcnWindowsOffset = 0x0C400000ull;
++constexpr uint64_t kVcnWindowsOffset = X5_VCN_STACK;
+ constexpr uint64_t kVcnRingOffset =
+     kVcnWindowsOffset + phx_vcn40::kStackBytes + phx_vcn40::kContextBytes + phx_vcn40::kFwSharedBytes;
+ constexpr uint32_t kVcnRingDwords = 1024u;
+-constexpr uint64_t kDefaultArenaOffset = 0x0C500000ull;
++constexpr uint64_t kDefaultArenaOffset = X5_VIDEO_BEGIN;
+ constexpr uint64_t kDefaultArenaBytes = 32ull << 20;
+ constexpr uint64_t kSimFbMcBase = 0x8000000000ull;
+ constexpr uint64_t kSimBar0Bytes = 0x10000000ull;
+@@ -79,7 +81,7 @@
+ constexpr uint32_t kSelReadRegs = 2u;
+ constexpr uint32_t kSelDbgVramRead = 102u;
+ constexpr uint32_t kSelDbgWriteReg = 108u;
+-constexpr uint32_t kSelDbgVramWrite = 109u;
++static_assert(kVcnRingOffset==X5_VCN_RING && kVcnRingDwords*4==X5_PAGE);
+ constexpr uint32_t kGcReadbackBarrierReg = 0x0DE3u;
+ #endif
+ 
+@@ -90,6 +92,8 @@
+ };
+ 
+ struct Options {
++    x5::Receive receive=nullptr;
++    void *opaque=nullptr;
+     RunMode mode = RunMode::DryRun;
+     Codec codec = Codec::H264;
+     bool useSelfTest = true;
+@@ -859,6 +863,22 @@
+             return -EIO;
+         }
+ 
++        uint64_t version=X5_LAYOUT_V1, snapshot[4]={};
++        uint32_t count=4;
++        if (IOConnectCallScalarMethod(conn_,X5_SEL_LAYOUT,&version,1,snapshot,&count) || count!=4 ||
++            !x5_plan({snapshot[0],snapshot[1],snapshot[2],snapshot[3]},&plan_) ||
++            snapshot[0]!=info_.fbMcBase || snapshot[2]!=info_.fbSize || snapshot[3]!=info_.fbAperture ||
++            !plan_.arena.bytes) {
++            errOut="layout mismatch or no video allocation";
++            close(); return -EINVAL;
++        }
++        if (allowWrites) {
++            version=X5_PLAN_VERSION;
++            if (IOConnectCallScalarMethod(conn_,X5_SEL_VIDEO_CLAIM,&version,1,nullptr,nullptr)) {
++                errOut="VCN is busy, held for sleep, or disabled";
++                close(); return -EBUSY;
++            }
++        }
+         const int rc = refreshStatus();
+         if (rc != 0) {
+             if (rc == -EPERM) {
+@@ -875,6 +895,7 @@
+         return 0;
+     }
+ 
++    bool pool(uint64_t off,uint64_t bytes) const { return x5_video_pool(plan_,off,bytes); }
+     void close() {
+         if (conn_ != IO_OBJECT_NULL) {
+             IOServiceClose(conn_);
+@@ -945,15 +966,11 @@
+             return -EPERM;
+         if (conn_ == IO_OBJECT_NULL || (vramByteOff & 3u) != 0 || !in || dwordCount == 0 || dwordCount > 256u)
+             return -EINVAL;
+-        if (vramByteOff + static_cast<uint64_t>(dwordCount) * 4u > 0xffffffffull)
+-            return -EINVAL;
+-        for (uint32_t idx = 0; idx < dwordCount; idx++) {
+-            uint64_t args[2] = {vramByteOff + static_cast<uint64_t>(idx) * 4u, in[idx]};
+-            const kern_return_t kr = IOConnectCallScalarMethod(conn_, kSelDbgVramWrite, args, 2, nullptr, nullptr);
+-            if (kr != kIOReturnSuccess)
+-                return -EIO;
+-        }
+-        return 0;
++        const size_t bytes=static_cast<size_t>(dwordCount)*4;
++        if(!x5_video_write(plan_,vramByteOff,bytes)) return -EINVAL;
++        uint64_t args[2]={X5_PLAN_VERSION,vramByteOff};
++        return IOConnectCallMethod(conn_,X5_SEL_VIDEO_WRITE,args,2,in,bytes,nullptr,nullptr,nullptr,nullptr)
++                ==kIOReturnSuccess?0:-EIO;
+     }
+ 
+     int flushHdp() override {
+@@ -1036,6 +1053,7 @@
+     }
+ 
+     io_connect_t conn_ = IO_OBJECT_NULL;
++    X5Plan plan_{};
+     bool allowWrites_ = false;
+     LiveInfo info_{};
+ };
+@@ -1063,7 +1081,7 @@
+     const uint64_t chromaOffset = frame.surface.chromaVa - frame.surface.lumaVa;
+     const uint64_t lumaBytes = frame.surface.totalSize;
+     const uint64_t chromaBytes = frame.surface.chromaTotalSize;
+-    if (chromaOffset + chromaBytes > frame.bufferSize)
++    if (chromaOffset>frame.bufferSize || chromaBytes>frame.bufferSize-chromaOffset || lumaBytes>chromaOffset)
+         return -EINVAL;
+ 
+     Transport::Buffer buf{};
+@@ -1082,7 +1100,7 @@
+     const uint32_t cropY = frame.crop.top;
+     const uint32_t cropW = frame.crop.width;
+     const uint32_t cropH = frame.crop.height;
+-    if (cropW == 0 || cropH == 0)
++    if (cropW == 0 || cropH == 0 || cropW>8192 || cropH>8192 || cropX>8192 || cropY>8192)
+         return -EINVAL;
+ 
+     const size_t lumaRowBytes = static_cast<size_t>(cropW) * bytesPerSample;
+@@ -1208,6 +1226,19 @@
+             callbackRc = exportRc;
+             return;
+         }
++        if(opt.receive){
++            const auto &f=vf.frame;
++            const uint32_t unit=vf.format==PixelFormat::P010?2u:1u;
++            const uint64_t uv=f.surface.chromaVa-f.surface.lumaVa;
++            if ((f.crop.left|f.crop.top)&1u) { callbackRc=-EINVAL; return; }
++            x5::Image image{
++                {f.cpu,f.surface.totalSize,f.surface.lumaPitch,f.crop.left*unit,f.crop.top,sum.width*unit,sum.height},
++                {f.cpu+uv,f.surface.chromaTotalSize,f.surface.chromaPitch,f.crop.left*unit,f.crop.top/2,sum.width*unit,sum.height/2},
++                sum.width,sum.height,unit==2?10u:8u};
++            if(!image.valid()){ callbackRc=-EINVAL; return; }
++            callbackRc=opt.receive(opt.opaque,image);
++            if(callbackRc) return;
++        }
+         if (!opt.quietFrames) {
+             printf("frame[%u]: poc=%d decode_order=%u %ux%u fmt=%s y_fnv32=0x%08x uv_fnv32=0x%08x\n",
+                    sum.index, sum.poc, sum.decodeOrder, sum.width, sum.height,
+@@ -1259,6 +1290,7 @@
+         return closeDecRc != 0 ? closeDecRc : (closeTrRc != 0 ? closeTrRc : closeDevRc);
+     }
+ 
++    if(opt.receive) return framesOutCount ? 0 : -EINVAL;
+     printf("summary: codec=%s nals=%zu pictures=%u frames=%u retired_seq=%u wptr_dw=%" PRIu64 " rptr_dw=%" PRIu64 "\n",
+            opt.codec == Codec::H264 ? "h264" : "hevc", nalCount, picturesDecodedOut, framesOutCount,
+            transport.retiredSeq(), transport.wptrDw(), transport.rptrDw());
+@@ -1284,9 +1316,9 @@
+             "  --low-latency          Disable display reorder queue\n"
+             "  --timeout-ms <ms>      Fence wait timeout per IB (default: 2000)\n"
+             "  --arena-off <hex>      Decode VRAM arena offset (default: 0x0C500000)\n"
+-            "  --arena-mb <n>         Decode VRAM arena size in MiB (default: 32)\n"
+-            "  --no-signature         Do not prepend VCN 4.0 IB signature header\n"
+-            "  --skip-zero-check      Skip live arena all-zero check (--live only)\n"
++            "  --arena-mb <n>         Decode VRAM arena size in MiB (32..35, default 32)\n"
++            "  --no-signature         Unavailable on X5\n"
++            "  --skip-zero-check      Unavailable on X5\n"
+             "  --no-readback          Skip VRAM frame readback (for decode throughput benchmark)\n"
+             "  --quiet                Suppress per-frame output lines\n"
+             "  --max-frames <n>       Limit dumped/counted frames (0 = unlimited)\n",
+@@ -1322,9 +1354,9 @@
+         } else if (strcmp(arg, "--low-latency") == 0) {
+             opt.lowLatency = true;
+         } else if (strcmp(arg, "--no-signature") == 0) {
+-            opt.prependSignature = false;
++            return false; // X5 requires the signed IB header
+         } else if (strcmp(arg, "--skip-zero-check") == 0) {
+-            opt.skipZeroCheck = true;
++            return false;  // never skip memory ownership checks on X5
+         } else if (strcmp(arg, "--no-readback") == 0) {
+             opt.noReadback = true;
+         } else if (strcmp(arg, "--quiet") == 0) {
+@@ -1354,7 +1386,7 @@
+             opt.arenaOffset = val;
+         } else if (strcmp(arg, "--arena-mb") == 0 && idx + 1 < argc) {
+             uint64_t mb = 0;
+-            if (!parseU64(argv[++idx], mb) || mb == 0 || mb > 60u)
++            if (!parseU64(argv[++idx], mb) || mb < 32u || mb > 35u)
+                 return false;
+             opt.arenaBytes = mb << 20;
+         } else if (strcmp(arg, "--max-frames") == 0 && idx + 1 < argc) {
+@@ -1369,8 +1401,10 @@
+             return false;
+         }
+     }
+-    if (opt.arenaOffset + opt.arenaBytes > kSimBar0Bytes) {
+-        fprintf(stderr, "vcndecode: arena [0x%" PRIx64 ", 0x%" PRIx64 ") exceeds 256 MiB BAR0 aperture\n",
++    X5Plan simPlan{};
++    if (!x5_plan({kSimFbMcBase,0x610000000ull,512*X5_MIB,kSimBar0Bytes},&simPlan) ||
++        !x5_video_pool(simPlan,opt.arenaOffset,opt.arenaBytes)) {
++        fprintf(stderr, "vcndecode: arena [0x%" PRIx64 ", 0x%" PRIx64 ") outside reserved X5 video memory\n",
+                 opt.arenaOffset, opt.arenaOffset + opt.arenaBytes);
+         return false;
+     }
+@@ -1403,33 +1437,7 @@
+ 
+ } // namespace
+ 
+-int main(int argc, char **argv) {
+-    Options opt{};
+-    if (!parseArgs(argc, argv, opt)) {
+-        printUsage(argv[0]);
+-        return 2;
+-    }
+-
+-    if (opt.mode == RunMode::DryRun) {
+-        std::vector<uint8_t> bitstream;
+-        if (opt.useSelfTest) {
+-            bitstream = (opt.codec == Codec::H264) ? buildSelfTestH264Stream() : buildSelfTestHevcStream();
+-        } else if (!readFileAll(opt.inputPath, bitstream)) {
+-            fprintf(stderr, "vcndecode: cannot read input bitstream %s\n", opt.inputPath.c_str());
+-            return 2;
+-        }
+-
+-        SimulatedVcnVramBackend sim(kSimFbMcBase, opt.arenaOffset, opt.arenaBytes);
+-        uint32_t frames = 0;
+-        uint32_t pics = 0;
+-        const int rc = runDecodeSession(sim, kSimFbMcBase, 0u, 0u, opt, bitstream, frames, pics);
+-        if (rc != 0)
+-            return 1;
+-        printf("dry_run: ibs=%u create=%u decode=%u signatures_verified=%u hdp_flushes=%u\n", sim.ibsExecuted(),
+-               sim.createCmds(), sim.decodeCmds(), sim.signaturesVerified(), sim.hdpFlushes());
+-        return 0;
+-    }
+-
++static int liveSession(const Options &opt,const std::vector<uint8_t>& bitstream){
+ #if !defined(__APPLE__)
+     fprintf(stderr, "vcndecode: --probe-live and --live require macOS IOKit\n");
+     return 3;
+@@ -1442,9 +1450,9 @@
+         fprintf(stderr, "vcndecode: live open failed: %s\n", openErr.c_str());
+         return 3;
+     }
+-    printLiveProbe(info, opt);
+-
+-    if (opt.arenaOffset + opt.arenaBytes > info.fbAperture) {
++    if(!opt.receive) printLiveProbe(info, opt);
++
++    if (!liveBackend.pool(opt.arenaOffset,opt.arenaBytes)) {
+         fprintf(stderr, "vcndecode: arena exceeds live BAR0 aperture (0x%" PRIx64 ")\n", info.fbAperture);
+         return 4;
+     }
+@@ -1500,23 +1508,66 @@
+         if (!liveBackend.checkVramRangeZero(opt.arenaOffset, opt.arenaBytes, badOff, badVal)) {
+             fprintf(stderr,
+                     "vcndecode: live arena is not zero at +0x%" PRIx64 " (0x%08x); refusing to overwrite "
+-                    "(pass --skip-zero-check only if re-using a previously allocated arena)\n",
++                    "(reinitialize before reuse)\n",
+                     badOff, badVal);
+             return 6;
+         }
+     }
+ 
+-    std::vector<uint8_t> bitstream;
+-    if (opt.useSelfTest) {
+-        bitstream = (opt.codec == Codec::H264) ? buildSelfTestH264Stream() : buildSelfTestHevcStream();
+-    } else if (!readFileAll(opt.inputPath, bitstream)) {
+-        fprintf(stderr, "vcndecode: cannot read input bitstream %s\n", opt.inputPath.c_str());
+-        return 2;
+-    }
+-
+-    uint32_t frames = 0;
+-    uint32_t pics = 0;
+-    const int rc = runDecodeSession(liveBackend, info.fbMcBase, info.rbRptr, info.rbWptr, opt, bitstream, frames, pics);
+-    return rc == 0 ? 0 : 1;
++    uint32_t frames=0,pics=0;
++    return runDecodeSession(liveBackend,info.fbMcBase,info.rbRptr,info.rbWptr,opt,bitstream,frames,pics);
+ #endif
+ }
++
++int x5::submit(bool hevc,const std::vector<uint8_t>& stream,Receive sink,void *opaque,bool simulation){
++    if(stream.empty() || stream.size()>maxStream || !sink) return -EINVAL;
++    Options opt{};
++    opt.mode=simulation?RunMode::DryRun:RunMode::Live;
++    opt.codec=hevc?Codec::Hevc:Codec::H264;
++    opt.receive=sink; opt.opaque=opaque; opt.quietFrames=true;
++    opt.useSelfTest=false;
++    if(!simulation) return liveSession(opt,stream);
++    SimulatedVcnVramBackend sim(kSimFbMcBase,opt.arenaOffset,opt.arenaBytes);
++    uint32_t frames=0,pics=0;
++    const int rc=runDecodeSession(sim,kSimFbMcBase,0,0,opt,stream,frames,pics);
++    if(rc) return rc;
++    return pics==frames && sim.signaturesVerified()==pics+1?0:-EINVAL;
++}
++
++#ifndef X5_BRIDGE
++int main(int argc, char **argv) {
++    Options opt{};
++    if (!parseArgs(argc, argv, opt)) {
++        printUsage(argv[0]);
++        return 2;
++    }
++
++    if (opt.mode == RunMode::DryRun) {
++        std::vector<uint8_t> bitstream;
++        if (opt.useSelfTest) {
++            bitstream = (opt.codec == Codec::H264) ? buildSelfTestH264Stream() : buildSelfTestHevcStream();
++        } else if (!readFileAll(opt.inputPath, bitstream)) {
++            fprintf(stderr, "vcndecode: cannot read input bitstream %s\n", opt.inputPath.c_str());
++            return 2;
++        }
++
++        SimulatedVcnVramBackend sim(kSimFbMcBase, opt.arenaOffset, opt.arenaBytes);
++        uint32_t frames = 0;
++        uint32_t pics = 0;
++        const int rc = runDecodeSession(sim, kSimFbMcBase, 0u, 0u, opt, bitstream, frames, pics);
++        if (rc != 0)
++            return 1;
++        printf("dry_run: ibs=%u create=%u decode=%u signatures_verified=%u hdp_flushes=%u\n", sim.ibsExecuted(),
++               sim.createCmds(), sim.decodeCmds(), sim.signaturesVerified(), sim.hdpFlushes());
++        return 0;
++    }
++
++    std::vector<uint8_t> stream;
++    if(opt.mode==RunMode::Live){
++        if(opt.useSelfTest) stream=opt.codec==Codec::H264?buildSelfTestH264Stream():buildSelfTestHevcStream();
++        else if(!readFileAll(opt.inputPath,stream)) return 2;
++        if(stream.empty() || stream.size()>x5::maxStream) return 2;
++    }
++    return liveSession(opt,stream)==0?0:1;
++}
++#endif

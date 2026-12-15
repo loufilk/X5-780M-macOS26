@@ -1,0 +1,9 @@
+build/
+__pycache__/
+*.exe
+*.bin
+*.dylib
+*.aml
+*.o
+*.log
+.DS_Store

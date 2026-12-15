@@ -1,0 +1,679 @@
+Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
+--- a/PhxBringup.cpp
++++ b/PhxBringup.cpp
+@@ -26,6 +26,10 @@
+ #include "PhxGpuQueue.h"
+ #include "PhxPendingFences.h"
+ #include "PhxRange.h"
++#include "X5Regions.h"
++#include "X5Lease.hpp"
++#include "X5Queues.hpp"
++static_assert(PHX_PSP_GFX_CMD_SETUP_TMR==5 && PHX_VRAM_FWBUF_OFF==X5_TOC_OFF);
+ 
+ #define PHX_KEXT_BUILD 34u
+ 
+@@ -100,8 +104,8 @@
+     void releaseSession();
+     IOReturn readRegs(uint32_t first, uint32_t count, uint32_t *out);
+     IOReturn vramRead(uint32_t byteOff, uint32_t count, uint32_t *out);
+-    IOReturn writeReg(uint32_t reg, uint32_t value, uint32_t *readback);
+-    IOReturn vramWrite(uint32_t byteOff, uint32_t value);
++    IOReturn writeReg(IOAccelPhxNativeClient *who,uint32_t reg, uint32_t value, uint32_t *readback);
++    IOReturn vramWrite(IOAccelPhxNativeClient *who,uint32_t byteOff, uint32_t value);
+     IOReturn doorbellWrite(uint64_t byteOff, uint64_t value);
+     IOReturn sysMem(uint64_t op, uint64_t a, uint64_t b, uint64_t *out0, uint64_t *out1);
+     IOReturn smuMessage(uint32_t msg, uint32_t arg, uint32_t *resp, uint32_t *argAfter);
+@@ -111,13 +115,44 @@
+     IOReturn loadIpFw(uint32_t fwType, uint32_t fwBufOffset, uint32_t size, uint64_t out[4]);
+     IOReturn pspCtl(uint32_t op, uint32_t arg, uint64_t out[4]);
+     IOReturn pspRaw(uint32_t cmdId, const uint32_t words[6], uint64_t out[4]);
++    bool x5Current(X5Layout &live) const {
++        if (!mmio || !fbAper || __atomic_load_n(&isSleeping,__ATOMIC_ACQUIRE) ||
++            !x5_layout_regs(rreg(PHX_MMMC_VM_FB_LOCATION_BASE), rreg(PHX_MMMC_VM_FB_LOCATION_TOP),
++                            rreg(PHX_MMMC_VM_FB_OFFSET), fbAper->getLength(), &live)) return false;
++        return x5_same(live,{fbMcBase,fbPhys,fbSize,fbAperLen});
++    }
++    x5::VideoLease x5Lease;
++    bool x5VideoAllowed{false};
++    void x5Release(IOAccelPhxNativeClient *who) {
++        x5Lease.release(who);
++    }
++    IOReturn x5Video(IOAccelPhxNativeClient *who,uint64_t off,const void *data,uint32_t size,bool boot) {
++        if (!x5VideoAllowed) return kIOReturnUnsupported;
++        X5Layout live{}; X5Plan plan{};
++        if (!x5Current(live) || !x5_plan(live,&plan) || !plan.arena.bytes) return kIOReturnNotReady;
++        if (!data && !size) {
++            if (!x5Lease.claim(who,boot)) return kIOReturnExclusiveAccess;
++            return kIOReturnSuccess;
++        }
++        if (!x5Lease.held(who)) return kIOReturnNotOpen;
++        if (!data || !x5_video_write(plan,off,size)) return kIOReturnBadArgument;
++        auto *dst=reinterpret_cast<volatile uint32_t *>(fbAper->getVirtualAddress()+off);
++        const auto *src=static_cast<const uint8_t *>(data);
++        for (uint32_t i=0;i<size;i+=4) {
++            uint32_t val;
++            __builtin_memcpy(&val,src+i,4);
++            dst[i/4]=val;
++        }
++        __asm__ __volatile__("sfence" ::: "memory");
++        return kIOReturnSuccess;
++    }
+     bool debugEnabled() const { return debug; }
+     // E8: GPU execution. The userspace bring-up maps MES queues (compute = 0, gfx = 1) and hands them over (adoptQueue);
+     // user BOs are then mapped into the VMID 8 page table and SUBMIT writes INDIRECT_BUFFERs into the queue's ring.
+     IOReturn adoptQueue(const uint64_t in[6]);
+     IOReturn claimAccel();
+     bool vmHealthy() const { return !__atomic_load_n(&vmFaulted, __ATOMIC_ACQUIRE); }
+-    bool gpuReady() const { return gq[0].ready || gq[1].ready; }
++    bool gpuReady() const { return x5Queues.ready(); }
+     // one GPUVM context (VMID 8..15) per client process: RADV instances allocate VAs independently
+     uint32_t vmidAlloc();
+     bool vmidFree(uint32_t vmid, uint64_t lastSeq);
+@@ -126,7 +161,7 @@
+     IOReturn vmUnmap(uint32_t vmid, uint64_t va, uint64_t size);
+     IOReturn gpuSubmit(uint32_t vmid, bool gfx, const uint64_t *ibVa, const uint32_t *ibDw, uint32_t n, uint64_t *seq);
+     uint64_t gpuRetired() const;
+-    const phx_topology *capturedTopology() const { return topology; }
++    const phx_topology *capturedTopology() const { return gpuReady() ? &x5Topology : nullptr; }
+     IOReturn setPowerState(unsigned long ordinal, IOService *whichDevice) override;
+ 
+ private:
+@@ -142,7 +177,10 @@
+ 
+     IORWLock *lifecycleLock{nullptr};
+     bool stopped{false};
+-    const phx_topology *topology{nullptr};
++    x5::Queues x5Queues;
++    phx_topology x5Topology{};
++    uint64_t x5Last[2]{};
++    bool x5DmaSeen{false};
+     bool isSleeping{false};
+     IOPCIDevice *pci{nullptr};
+     IOMemoryMap *mmio{nullptr};
+@@ -176,6 +214,7 @@
+     GpuQueue gq[2]{};
+     uint64_t gSeq{0};
+     uint64_t queueFence(const GpuQueue &q) const;
++    uint64_t rawFence(const GpuQueue &q) const;
+     uint64_t gpuRetiredLocked() const;          // caller holds gpuLock (including vmBind)
+     IOLock *gpuLock{nullptr};
+     // One GPUVM context (page tables) per client, and the eight hardware VMIDs lent to contexts at submission time,
+@@ -256,6 +295,7 @@
+     };
+ 
+     IOReturn dispatchMethod(uint32_t selector, IOExternalMethodArguments *a);
++    IOReturn doX5Layout(IOExternalMethodArguments *a);
+     IOReturn doHello(IOExternalMethodArguments *a);
+     IOReturn doQueryInfo(IOExternalMethodArguments *a);
+     IOReturn doTopology(IOExternalMethodArguments *a);
+@@ -323,23 +363,64 @@
+     pci = OSDynamicCast(IOPCIDevice, provider);
+     if (!pci)
+         return false;
+-    pci->retain();
++
+     {
+         uint16_t v = pci->configRead16(0);
+         uint16_t d = pci->configRead16(2);
+         uint8_t rev = pci->configRead8(8);
+         uint16_t sv = pci->configRead16(0x2c);
+         uint16_t sd = pci->configRead16(0x2e);
+-        topology = phx_find_topology(v, d, rev, sv, sd);
+-        if (topology) {
+-            setProperty("phx-topology-cu", topology->cu_active_number, 32);
+-            setProperty("phx-topology-rb", topology->num_rb_pipes, 32);
+-            IOLog("PhxBringup: topology matched: %u active CUs, %u RBs for device 0x%04x:0x%04x\n",
+-                  topology->cu_active_number, topology->num_rb_pipes, v, d);
+-        }
++        if (!x5_gpu(v,d,rev,sv,sd) || !(pci->configRead16(kIOPCIConfigCommand)&2)) {
++            pci = nullptr;
++            return false;
++        }
++        pci->retain();
++        setProperty("phx-x5-topology-assumed",false);
++        setProperty("phx-x5-queues-ready",false);
++        setProperty("phx-x5-wake-epoch",x5Queues.epoch(),64);
++    }
++    mmio = pci->mapDeviceMemoryWithRegister(kIOPCIConfigBaseAddress5);
++    fbAper = pci->mapDeviceMemoryWithRegister(kIOPCIConfigBaseAddress0);
++    if (fbAper) {
++        fbAperLen = fbAper->getLength();
++        fbAperPhys = fbAper->getPhysicalAddress();
++    }
++    doorbellMap = pci->mapDeviceMemoryWithRegister(kIOPCIConfigBaseAddress2);
++    smuLock = IOLockAlloc();
++    gpuLock = IOLockAlloc();
++    // Check the firmware mapping twice before accepting requests or enabling bus mastering.
++    X5Layout snapshot{}, live{};
++    bool valid=mmio && fbAper && doorbellMap && smuLock && gpuLock &&
++        mmio->getVirtualAddress() && fbAper->getVirtualAddress() && doorbellMap->getVirtualAddress() &&
++        mmio->getLength()>=(PHX_MMMC_VM_FB_LOCATION_TOP+1ull)*4 &&
++        x5_layout_regs(rreg(PHX_MMMC_VM_FB_LOCATION_BASE), rreg(PHX_MMMC_VM_FB_LOCATION_TOP),
++                       rreg(PHX_MMMC_VM_FB_OFFSET),fbAperLen,&snapshot);
++    if (valid) {
++        readFbLayout();
++        valid=x5Current(live) && x5_same(snapshot,live);
++    }
++    if (!valid) {
++        OSSafeReleaseNULL(fbAper);
++        OSSafeReleaseNULL(doorbellMap);
++        OSSafeReleaseNULL(mmio);
++        OSSafeReleaseNULL(pci);
++        if (gpuLock) { IOLockFree(gpuLock); gpuLock=nullptr; }
++        if (smuLock) { IOLockFree(smuLock); smuLock=nullptr; }
++        return false;
++    }
++    X5Plan plan{};
++    if (x5_plan(live,&plan)) {
++        setProperty("phx-x5-layout", X5_LAYOUT_V1, 32);
++        setProperty("phx-x5-plan", X5_PLAN_VERSION, 32);
++        setProperty("phx-x5-video-offset",plan.arena.offset,64);
++        setProperty("phx-x5-video-size",plan.arena.bytes,64);
++        setProperty("phx-x5-head-offset",plan.second.offset,64);
++        uint32_t video=0;
++        x5VideoAllowed=plan.arena.bytes && PE_parse_boot_argn("x5vcn",&video,sizeof(video)) && video==1;
++        setProperty("phx-x5-video-active",x5VideoAllowed);
+     }
+     PMinit();
+-    this->joinPMtree(provider);
++    provider->joinPMtree(this);
+     static IOPMPowerState pmStates[2] = {
+         { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+         { 1, IOPMDeviceUsable, IOPMPowerOn, IOPMPowerOn, 0, 0, 0, 0, 0, 0, 0, 0 }
+@@ -352,23 +433,13 @@
+         pci->setMemoryEnable(true);
+         setProperty("phx-pci-cmd-after", pci->configRead16(kIOPCIConfigCommand), 16);
+     }
+-    mmio = pci->mapDeviceMemoryWithRegister(kIOPCIConfigBaseAddress5);
+-    fbAper = pci->mapDeviceMemoryWithRegister(kIOPCIConfigBaseAddress0);
+-    if (fbAper) {
+-        fbAperLen = fbAper->getLength();
+-        fbAperPhys = fbAper->getPhysicalAddress();
+-    }
+-    doorbellMap = pci->mapDeviceMemoryWithRegister(kIOPCIConfigBaseAddress2);
+-    smuLock = IOLockAlloc();
+-    gpuLock = IOLockAlloc();
+     uint32_t dbg = 0;
+     debug = PE_parse_boot_argn("phxdebug", &dbg, sizeof(dbg)) && dbg == 1;
+     if (mmio) {
+-        readFbLayout();
+         // HDP flush window: the NBIO remap register holds the BAR5 byte offset where writing 0 flushes the
+         // host data path. Accept it only if it is a plausible dword offset inside our MMIO aperture.
+         uint32_t remap = rreg(PHX_NBIO_REMAP_HDP_MEM_FLUSH_CNTL);
+-        if (remap && remap != 0xFFFFFFFFu && (remap & 3) == 0 && remap + 4 <= mmio->getLength())
++        if (remap && remap != 0xFFFFFFFFu && (remap & 3) == 0 && remap + 4ull <= mmio->getLength())
+             hdpFlushDword = remap >> 2;
+         setProperty("phx-hdp-flush-dword", hdpFlushDword, 32);
+     }
+@@ -380,7 +451,7 @@
+     IOLog("PhxBringup: service up (mmio %s, bar0 %s %llu MiB, debug %d)\n", mmio ? "mapped" : "unmapped",
+           fbAper ? "mapped" : "unmapped", (unsigned long long)(fbAperLen >> 20), debug);
+     hangCall = thread_call_allocate(hangTick, this);
+-    if (hangCall) {
++    if (hangCall && !__atomic_load_n(&isSleeping,__ATOMIC_ACQUIRE)) {
+         uint64_t d;
+         clock_interval_to_deadline(500, kMillisecondScale, &d);
+         thread_call_enter_delayed(hangCall, d);
+@@ -393,7 +464,7 @@
+     if (!lifecycleLock)
+         return false;
+     IORWLockRead(lifecycleLock);
+-    if (isStopped()) {
++    if (isStopped() || __atomic_load_n(&isSleeping,__ATOMIC_ACQUIRE)) {
+         IORWLockUnlock(lifecycleLock);
+         return false;
+     }
+@@ -422,7 +493,7 @@
+     }
+     __atomic_store_n(&stopped, true, __ATOMIC_RELEASE);
+     // Existing entry points have left before the writer lock is granted.
+-    const bool quarantine = gq[0].ready || gq[1].ready || sysBuf;
++    const bool quarantine = x5DmaSeen || sysBuf;
+     if (quarantine)
+         retain(); // DMA cannot be proven stopped: keep service, maps, locks and page tables alive until reboot.
+     if (hangCall) {
+@@ -489,13 +560,57 @@
+ }
+ 
+ IOReturn PhxBringup::setPowerState(unsigned long ordinal, IOService *whichDevice) {
+-    if (ordinal == 0) {
+-        IOLog("PhxBringup: powerStateWillChange to sleep (state 0)\n");
+-        isSleeping = true;
+-    } else {
+-        IOLog("PhxBringup: powerStateDidChange from sleep (state 1)\n");
+-        isSleeping = false;
+-    }
++    // Drain users before PCI powers down. Never touch stale mappings on a failed wake.
++    if (!lifecycleLock) return kIOPMAckImplied;
++    IORWLockWrite(lifecycleLock);
++    if (!isStopped()) {
++        const bool previous=__atomic_load_n(&isSleeping,__ATOMIC_ACQUIRE);
++        if (ordinal==0 && !previous) {
++            __atomic_store_n(&isSleeping,true,__ATOMIC_RELEASE);
++            x5Lease.revoke();
++            if (hangCall) thread_call_cancel_wait(hangCall);
++            IOLockLock(gpuLock);
++            // Never discard a pending fence or free pages of an unfinished submission.
++            bool idle=vmHealthy();
++            for(unsigned retry=0;idle && retry<=20;retry++){
++                bool done=true;
++                for(unsigned i=0;i<2;i++)
++                    if (gq[i].ready && !x5::drained(rawFence(gq[i]),x5Last[i],gSeq)) done=false;
++                if(done) break;
++                if(retry==20) { idle=false; break; }
++                IOSleep(1);
++            }
++            x5Queues.sleep(idle);
++            if (idle) {
++                for(auto &q:gq) bzero(&q,sizeof(q));
++                for(auto &c:vm) c.hw=0;
++                for(auto &h:hwv){ h.ctx=0; h.lastSeq=0; h.lastUse=0; ++h.binding; }
++                clearRing();
++            } else __atomic_store_n(&vmFaulted,true,__ATOMIC_RELEASE);
++            IOLockUnlock(gpuLock);
++            setProperty("phx-x5-queues-ready",false);
++            setProperty("phx-x5-wake-epoch",x5Queues.epoch(),64);
++            setProperty("phx-x5-drain-failed",!idle);
++            if(pci) pci->removeProperty("nmxgpu-claimed");
++        } else if (ordinal && previous) {
++            X5Layout live{};
++            __atomic_store_n(&isSleeping,false,__ATOMIC_RELEASE);
++            if (!pci || pci->isInactive() ||
++                !x5_gpu(pci->configRead16(0),pci->configRead16(2),pci->configRead8(8),
++                        pci->configRead16(0x2c),pci->configRead16(0x2e)) ||
++                (pci->configRead16(kIOPCIConfigCommand)&6)!=6 || !x5Current(live) ||
++                !x5Queues.wake(vmHealthy() && fbAper->getPhysicalAddress()==fbAperPhys)) {
++                __atomic_store_n(&isSleeping,true,__ATOMIC_RELEASE);
++                setProperty("phx-x5-wake-held",true);
++            } else if (hangCall) {
++                uint64_t d;
++                clock_interval_to_deadline(500,kMillisecondScale,&d);
++                thread_call_enter_delayed(hangCall,d);
++                setProperty("phx-x5-wake-held",false);
++            }
++        }
++    }
++    IORWLockUnlock(lifecycleLock);
+     return IOPMAckImplied;
+ }
+ 
+@@ -520,17 +635,8 @@
+     // About This Mac / System Information name the GPU from the PCI device's "model" and size its memory from
+     // "VRAM,totalMB"; without them the 780M read "Display, 15 MB" (the boot framebuffer)
+     static const char kModel780[] = "AMD Radeon 780M";
+-    static const char kModel760[] = "AMD Radeon 760M";
+-    static const char kModel740[] = "AMD Radeon 740M";
+-    const char *model = kModel780;
+-    unsigned modelSize = sizeof(kModel780);
+-    if (topology) {
+-        if (topology->cu_active_number <= 4) {
+-            model = kModel740; modelSize = sizeof(kModel740);
+-        } else if (topology->cu_active_number <= 8) {
+-            model = kModel760; modelSize = sizeof(kModel760);
+-        }
+-    }
++    const char *model=kModel780;
++    unsigned modelSize=sizeof(kModel780);
+     if (OSData *m = OSData::withBytes(model, modelSize)) {
+         pci->setProperty("model", m);
+         m->release();
+@@ -569,11 +675,12 @@
+ }
+ 
+ // Write one MMIO dword (bring-up experimentation; root + phxdebug only). Returns the readback.
+-IOReturn PhxBringup::writeReg(uint32_t reg, uint32_t value, uint32_t *readback) {
++IOReturn PhxBringup::writeReg(IOAccelPhxNativeClient *who,uint32_t reg, uint32_t value, uint32_t *readback) {
+     if (!mmio)
+         return kIOReturnNotReady;
+     if ((static_cast<uint64_t>(reg) + 1) * 4 > mmio->getLength())
+         return kIOReturnBadArgument;
++    if (!x5Lease.regAllowed(who,reg)) return kIOReturnNotPermitted;
+     wreg(reg, value);
+     __asm__ __volatile__("mfence" ::: "memory");
+     *readback = rreg(reg);
+@@ -736,6 +843,15 @@
+ 
+ // Points a hardware VMID at the context's tables for a submission (gpuLock held): the one it already has, a free one,
+ // or the least recently used one whose submissions the GPU has all finished (waits for one, bounded ~2 s). 0 on timeout.
++static bool x5Wait(uint64_t start,uint64_t budget=2000000000ull) {
++    uint64_t elapsed=0;
++    absolutetime_to_nanoseconds(mach_absolute_time()-start,&elapsed);
++    const auto wait=x5::waitUs(elapsed,budget);
++    if(!wait) return false;
++    if(wait>=1000) IOSleep(1);
++    else IODelay(wait);
++    return true;
++}
+ uint32_t PhxBringup::vmBind(uint32_t handle) {
+     VmCtx &c = vm[handle - 1];
+     const uint64_t now = ++hwTick;
+@@ -744,7 +860,8 @@
+         return c.hw;
+     }
+     int pick = -1;
+-    for (int spin = 0; pick < 0; spin++) {
++    uint64_t stalled=0;
++    while (pick < 0) {
+         const uint64_t done = gpuRetiredLocked();
+         uint64_t oldest = ~0ull;
+         for (uint32_t i = 0; i < kNumUserVmids; i++) {
+@@ -759,9 +876,8 @@
+         }
+         if (pick >= 0)
+             break;
+-        if (spin > 40000)
+-            return 0;
+-        IODelay(50);
++        if(!stalled) stalled=mach_absolute_time();
++        if(!x5Wait(stalled)) return 0;
+     }
+     HwVmid &h = hwv[pick];
+     if (h.ctx)
+@@ -787,7 +903,7 @@
+ // A timeout never licenses teardown: callers retain all resources until this succeeds.
+ bool PhxBringup::vmidFree(uint32_t handle, uint64_t lastSeq) {
+     IOLockLock(gpuLock);
+-    if (isStopped() || !vmHealthy() || gpuRetiredLocked() < lastSeq) {
++    if (isStopped() || __atomic_load_n(&isSleeping,__ATOMIC_ACQUIRE) || !vmHealthy() || gpuRetiredLocked() < lastSeq) {
+         IOLockUnlock(gpuLock);
+         return false;
+     }
+@@ -820,6 +936,9 @@
+ IOReturn PhxBringup::adoptQueue(const uint64_t in[6]) {
+     if (!fbAper || !doorbellMap || !mmio || !fbMcBase || !gpuLock || !hangCall || !vmHealthy())
+         return kIOReturnNotReady;
++    X5Layout live{};
++    if (!x5Current(live)) return kIOReturnNotReady;
++    if (!x5_queue(in)) return kIOReturnBadArgument;
+     // in[5] = fence offset | queue index (0 compute, 1 gfx): the fence is 8-byte aligned, so bit 0 is free
+     const uint64_t ringOff = in[0], ringDw = in[1], wbOff = in[2], dbByte = in[3], wptr = in[4], fenceOff = in[5] & ~1ull;
+     const uint32_t qi = static_cast<uint32_t>(in[5] & 1);
+@@ -828,6 +947,18 @@
+         !phxRangeFits(fenceOff, 8, fbAperLen) || (dbByte & 7) || !phxRangeFits(dbByte, 8, doorbellMap->getLength()))
+         return kIOReturnBadArgument;
+     IOLockLock(gpuLock);
++    if (!x5Queues.canAdopt(qi)) { IOLockUnlock(gpuLock); return kIOReturnBusy; }
++    // No indexed register writes and no fallback to the C8 reference SKU.
++    auto read=[this](uint32_t reg){ return rreg(reg); };
++    const auto a=x5::readGc(read);
++    __asm__ __volatile__("mfence" ::: "memory");
++    phx_topology actual{};
++    if(!x5::topology(a,x5::readGc(read),actual) ||
++       ((x5Queues.bits() || x5Topology.version) &&
++         x5Topology.enabled_rb_pipes_mask!=actual.enabled_rb_pipes_mask)) {
++        IOLockUnlock(gpuLock);return kIOReturnNotReady;
++    }
++    x5Topology=actual;
+     GpuQueue &q = gq[qi];
+     uint32_t oldest;
+     if (q.ready && phxQueueOldest(q, queueFence(q), oldest)) {
+@@ -847,7 +978,15 @@
+     fence[1] = static_cast<uint32_t>(gSeq >> 32);
+     hdpFlush();
+     q.ready = true;
++    x5DmaSeen=true; x5Last[qi]=gSeq;
++    x5Queues.accept(qi);
++    const bool ready=x5Queues.ready();
+     IOLockUnlock(gpuLock);
++    if(ready){
++        setProperty("phx-topology-cu",actual.cu_active_number,32);
++        setProperty("phx-topology-rb-mask",actual.enabled_rb_pipes_mask,32);
++        setProperty("phx-x5-queues-ready",true);
++    }
+     IOLog("PhxBringup: adopted %s queue ring=+0x%llx (%llu dw) wptr=%llu doorbell=+0x%llx\n",
+           qi ? "gfx" : "compute", ringOff, ringDw, wptr, dbByte);
+     return kIOReturnSuccess;
+@@ -931,15 +1070,19 @@
+     *reinterpret_cast<volatile uint32_t *>(fbAper->getVirtualAddress() + q.ringOff + slot * 4) = value;
+ }
+ 
++uint64_t PhxBringup::rawFence(const GpuQueue &q) const {
++    const volatile uint64_t *f=reinterpret_cast<const volatile uint64_t *>(fbAper->getVirtualAddress()+q.fenceOff);
++    return *f;
++}
+ uint64_t PhxBringup::queueFence(const GpuQueue &q) const {
+-    const volatile uint32_t *f = reinterpret_cast<const volatile uint32_t *>(fbAper->getVirtualAddress() + q.fenceOff);
+-    return static_cast<uint64_t>(f[0]) | (static_cast<uint64_t>(f[1]) << 32);
++    const uint64_t v=rawFence(q);
++    return v<=gSeq ? v : 0;
+ }
+ 
+ // Everything up to the returned sequence has finished: the oldest submission still running on any queue, minus one.
+ uint64_t PhxBringup::gpuRetired() const {
+     IOLockLock(gpuLock);
+-    const uint64_t r = gpuRetiredLocked();
++    const uint64_t r = __atomic_load_n(&isSleeping,__ATOMIC_ACQUIRE) ? 0 : gpuRetiredLocked();
+     IOLockUnlock(gpuLock);
+     return r;
+ }
+@@ -961,9 +1104,8 @@
+     if (!gpuLock)
+         return kIOReturnNotReady;
+     IOLockLock(gpuLock);
+-    // graphics IBs go to the gfx queue and compute IBs to the compute queue; with one of them missing, the other runs both
+-    GpuQueue *qp = gfx ? (gq[1].ready ? &gq[1] : &gq[0]) : (gq[0].ready ? &gq[0] : &gq[1]);
+-    if (!vmHealthy() || !qp->ready || !vmCtx(handle)) {
++    GpuQueue *qp=&gq[gfx?1:0];
++    if (!gpuReady() || !vmHealthy() || gSeq==UINT64_MAX || !qp->ready || !vmCtx(handle)) {
+         IOLockUnlock(gpuLock);
+         return kIOReturnNotReady;
+     }
+@@ -974,7 +1116,8 @@
+         return kIOReturnBadArgument;
+     }
+     // Ring space and the 64-entry history: retire finished entries, wait for the oldest one if needed (bounded, ~2 s).
+-    for (int spin = 0;; spin++) {
++    uint64_t stalled=0;
++    for (;;) {
+         const uint64_t done = queueFence(q);
+         while (q.head != q.tail && q.fseq[q.head & 63] <= done) {
+             q.doneEnd = q.fend[q.head & 63];
+@@ -982,11 +1125,11 @@
+         }
+         if (q.tail - q.head < 63 && q.wptr + need - q.doneEnd <= q.ringDw - 16)
+             break;
+-        if (spin > 40000) {
++        if(!stalled) stalled=mach_absolute_time();
++        if(!x5Wait(stalled)){
+             IOLockUnlock(gpuLock);
+             return kIOReturnBusy;
+         }
+-        IODelay(50);
+     }
+     const uint32_t vmid = vmBind(handle);
+     if (!vmid) {
+@@ -1006,6 +1149,7 @@
+         ringPut(q, k++, ibDw[i] | (q.gfx ? 0u : (1u << 23)) | (vmid << 24));
+     }
+     const uint64_t seq = ++gSeq;
++    x5Last[gfx?1:0]=seq;
+     hwv[vmid - kFirstUserVmid].lastSeq = seq;
+     const uint64_t fenceMc = fbMcBase + q.fenceOff;
+     ringPut(q, k++, 0xC0064900);                                   // RELEASE_MEM, as gfx_v11_0_ring_emit_fence
+@@ -1043,9 +1187,10 @@
+ // unfinished submission killed, the CP then finishes that submission as if it had ended and the queue moves on.
+ void PhxBringup::hangTick(thread_call_param_t self, thread_call_param_t) {
+     PhxBringup *me = static_cast<PhxBringup *>(self);
++    if (__atomic_load_n(&me->isSleeping,__ATOMIC_ACQUIRE)) return;
+     me->hangCheck();
+     me->reapClients();
+-    if (me->hangStop)
++    if (me->hangStop || __atomic_load_n(&me->isSleeping,__ATOMIC_ACQUIRE))
+         return;
+     uint64_t d;
+     clock_interval_to_deadline(500, kMillisecondScale, &d);
+@@ -1113,7 +1258,14 @@
+     return kIOReturnSuccess;
+ }
+ 
+-IOReturn PhxBringup::vramWrite(uint32_t byteOff, uint32_t value) {
++IOReturn PhxBringup::vramWrite(IOAccelPhxNativeClient *who,uint32_t byteOff, uint32_t value) {
++    // Generic bring-up writes may not overwrite TMR, the second head, or decoder allocations.
++    if (byteOff>=X5_TMR_OFF) {
++        X5Layout live{}; X5Plan plan{};
++        if (!x5VideoAllowed || !x5Current(live) || !x5_plan(live,&plan) ||
++            !x5_inside(plan.micro,byteOff,4) || !x5Lease.held(who,true))
++            return kIOReturnNotPermitted;
++    }
+     if (!fbAper)
+         return kIOReturnNotReady;
+     if ((byteOff & 3) || static_cast<uint64_t>(byteOff) + 4 > fbAperLen)
+@@ -1138,7 +1290,9 @@
+ // framebuffer aperture, which is MMIO above system RAM — so the PSP sees the bytes and the macOS heap is never
+ // touched. The MC address handed to the PSP is fbMcBase + carveOffset.
+ IOReturn PhxBringup::pspRing(uint32_t op, uint64_t carveOffset, uint64_t out[4]) {
+-    if (!mmio || !fbAper || !fbMcBase)
++    X5Layout live{};
++    if (op==1 && carveOffset!=X5_RING_OFF) return kIOReturnBadArgument;
++    if (!x5Current(live))
+         return kIOReturnNotReady;
+     IOReturn r = kIOReturnSuccess;
+     IOLockLock(smuLock);
+@@ -1177,7 +1331,7 @@
+                     cmdMc = fbMcBase + cmdOff;
+                     fenceMc = fbMcBase + fenceOff;
+                     fenceCounter = 0;
+-                    tmrOff = PHX_VRAM_TMR_OFF;
++                    tmrOff = X5_TMR_OFF;
+                     tmrMc = fbMcBase + tmrOff;
+                     tmrSize = 0;
+                     tmrSetUp = false;
+@@ -1214,6 +1368,10 @@
+ // nWords union dwords at +28 — into the VRAM command buffer, ring the doorbell, wait for the PSP's fence and
+ // read the response. Ports Linux psp_cmd_submit_buf / Cobalt64 psp_ring_cmd_submit.
+ IOReturn PhxBringup::pspRunCmd(uint32_t cmdId, const uint32_t *unionWords, uint32_t nWords, uint64_t out[4]) {
++    X5Layout live{};
++    if (!x5Current(live)) return kIOReturnNotReady;
++    if ((cmdId==PHX_PSP_GFX_CMD_SETUP_TMR || cmdId==0x20) &&
++        !x5_psp(live,cmdId,unionWords,nWords)) return kIOReturnBadArgument;
+     volatile uint8_t *base = reinterpret_cast<volatile uint8_t *>(fbAper->getVirtualAddress());
+     volatile uint32_t *cmd = reinterpret_cast<volatile uint32_t *>(base + cmdOff);
+     volatile uint32_t *fen = reinterpret_cast<volatile uint32_t *>(base + fenceOff);
+@@ -1339,9 +1497,11 @@
+     if (!ringMc) {
+         r = kIOReturnNotReady;
+     } else if (op == 1) {
+-        uint32_t size = arg ? arg : 0x400000u;
+-        if (size > PHX_VRAM_TMR_CAP)
+-            size = PHX_VRAM_TMR_CAP;
++        if (arg && arg!=X5_TMR_LEN) {
++            IOLockUnlock(smuLock);
++            return kIOReturnBadArgument;
++        }
++        const uint32_t size=X5_TMR_LEN;
+         tmrSize = size;
+         // psp_gfx_cmd_setup_tmr (Linux psp_prep_tmr_cmd_buf): buf_phy_addr = TMR MC address, buf_size,
+         // bitfield(virt_phy_addr=1 => 0x2), system_phy_addr = the REAL system-physical address of the TMR
+@@ -1367,7 +1527,8 @@
+     if (!mmio || !fbAper)
+         return kIOReturnNotReady;
+     IOLockLock(smuLock);
+-    IOReturn r = ringMc ? pspRunCmd(cmdId, words, 6, out) : kIOReturnNotReady;
++    IOReturn r=(cmdId==5 || cmdId==0x20) ? (ringMc ? pspRunCmd(cmdId,words,6,out) :
++                  kIOReturnNotReady) : kIOReturnUnsupported;
+     IOLockUnlock(smuLock);
+     return r;
+ }
+@@ -1553,6 +1714,7 @@
+     IOLockLock(lock);
+     if (!closing) {
+         closing = true;
++        owner->x5Release(this);
+         if (!releaseResources())
+             owner->deferClient(this);
+     }
+@@ -1562,6 +1724,7 @@
+ }
+ 
+ void IOAccelPhxNativeClient::free() {
++    if (owner) owner->x5Release(this);
+     // clientClose/clientDied retains an unfinished client in the provider's retirement list.
+     // Failed initialization has no submissions and can be released immediately.
+     if (!releaseResources())
+@@ -1617,6 +1780,9 @@
+ }
+ 
+ IOReturn IOAccelPhxNativeClient::dispatchMethod(uint32_t selector, IOExternalMethodArguments *a) {
++    if ((selector==PHXN_SEL_SUBMIT || selector==PHXN_SEL_GEMVA ||
++         selector==PHXN_SEL_CTX || selector==PHXN_SEL_WAITSEQ) &&
++        (!owner->gpuReady() || !owner->vmHealthy())) return kIOReturnNotReady;
+     if (selector == PHXN_SEL_WAITSEQ)
+         return doWaitSeq(a);
+     if (selector == PHXN_SEL_TOPOLOGY)
+@@ -1632,6 +1798,20 @@
+         r = kIOReturnNotReady;
+     } else {
+         switch (selector) {
++        case X5_SEL_VIDEO_BOOT:
++        case X5_SEL_VIDEO_CLAIM:
++        case X5_SEL_VIDEO_WRITE: {
++            const bool claim=selector!=X5_SEL_VIDEO_WRITE;
++            if (!privileged || !owner->debugEnabled()) r=kIOReturnNotPrivileged;
++            else if (!shape(a,claim?1:2,0,claim?0:a->structureInputSize,0) ||
++                     !a->scalarInput || a->scalarInput[0]!=X5_PLAN_VERSION ||
++                     (!claim && (!a->structureInputSize || !a->structureInput || a->structureInputSize>1024)))
++                r=kIOReturnBadArgument;
++            else r=owner->x5Video(this,claim?0:a->scalarInput[1],claim?nullptr:a->structureInput,
++                                  claim?0:a->structureInputSize,selector==X5_SEL_VIDEO_BOOT);
++            break;
++        }
++        case X5_SEL_LAYOUT: r = doX5Layout(a); break;
+         case PHXN_SEL_HELLO:     r = doHello(a); break;
+         case PHXN_SEL_QUERYINFO: r = doQueryInfo(a); break;
+         case PHXN_SEL_READREGS:  r = doReadRegs(a); break;
+@@ -1660,6 +1840,16 @@
+     }
+     IOLockUnlock(lock);
+     return r;
++}
++
++IOReturn IOAccelPhxNativeClient::doX5Layout(IOExternalMethodArguments *a) {
++    if (!owner->debugEnabled() || !privileged) return kIOReturnNotPrivileged;
++    if (!shape(a,1,4,0,0) || a->scalarInput[0]!=X5_LAYOUT_V1) return kIOReturnBadArgument;
++    X5Layout live{};
++    if (!owner->x5Current(live)) return kIOReturnNotReady;
++    a->scalarOutput[0]=live.mc; a->scalarOutput[1]=live.phys;
++    a->scalarOutput[2]=live.size; a->scalarOutput[3]=live.window;
++    return kIOReturnSuccess;
+ }
+ 
+ IOReturn IOAccelPhxNativeClient::doHello(IOExternalMethodArguments *a) {
+@@ -2259,7 +2449,7 @@
+     if (!shape(a, 2, 1, 0, 0) || a->scalarInput[0] > 0xFFFFFFFFull || a->scalarInput[1] > 0xFFFFFFFFull)
+         return kIOReturnBadArgument;
+     uint32_t rb = 0;
+-    IOReturn r = owner->writeReg(static_cast<uint32_t>(a->scalarInput[0]), static_cast<uint32_t>(a->scalarInput[1]), &rb);
++    IOReturn r = owner->writeReg(this,static_cast<uint32_t>(a->scalarInput[0]), static_cast<uint32_t>(a->scalarInput[1]), &rb);
+     a->scalarOutput[0] = rb;
+     return r;
+ }
+@@ -2271,7 +2461,7 @@
+         return kIOReturnNotPrivileged;
+     if (!shape(a, 2, 0, 0, 0) || a->scalarInput[0] > 0xFFFFFFFFull || a->scalarInput[1] > 0xFFFFFFFFull)
+         return kIOReturnBadArgument;
+-    return owner->vramWrite(static_cast<uint32_t>(a->scalarInput[0]), static_cast<uint32_t>(a->scalarInput[1]));
++    return owner->vramWrite(this,static_cast<uint32_t>(a->scalarInput[0]), static_cast<uint32_t>(a->scalarInput[1]));
+ }
+ 
+ IOReturn IOAccelPhxNativeClient::doDbgDoorbell(IOExternalMethodArguments *a) {
+@@ -2405,18 +2595,8 @@
+         if (timeout > PHXN_WAIT_CAP_NS)
+             timeout = PHXN_WAIT_CAP_NS;
+         uint64_t retired = owner->gpuRetired();
+-        for (uint64_t waited = 0; retired < target && waited < timeout; ) {
+-            if (waited < 1000000ull) {
+-                // Short wait (< 1 ms): fast poll with 50 us delay for low latency
+-                IODelay(50);
+-                waited += 50000ull;
+-            } else {
+-                // Extended wait (>= 1 ms): yield CPU to scheduler to avoid starving WindowServer & system threads
+-                IOSleep(1);
+-                waited += 1000000ull;
+-            }
+-            retired = owner->gpuRetired();
+-        }
++        const auto started=mach_absolute_time();
++        while(retired<target && x5Wait(started,timeout)) retired=owner->gpuRetired();
+         if (retired >= target) {
+             // drop CPU cache lines so the CPU sees what the GPU wrote; under the lock, as another thread of the same
+             // client (WindowServer) freed a BO mid-flush and the walk dereferenced its NULL descriptor (panic 2026-10-20)

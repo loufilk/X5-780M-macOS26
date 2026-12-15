@@ -1,0 +1,20 @@
+Base-SHA256: 32d40f9e0a90aebcb294a53f08439ddaeb84c7d735b7147a5af9aad6200838bc
+--- a/bringup5.sh
++++ b/bringup5.sh
+@@ -14,12 +14,15 @@
+     [[ $value =~ ^[0-9]{1,15}$ ]] || { echo "invalid or missing $1" >&2; return 1; }
+     printf '%s' "$((10#$value))"
+ }
++VERSION=$(fb_number phx-x5-layout)
++(( VERSION == 0x583501 )) || { echo "X5 layout ABI mismatch" >&2; exit 1; }
+ FB_PHYS=$(fb_number phx-fb-phys)
+ FB_MC=$(fb_number phx-fb-mc-base)
+ FB_SIZE=$(fb_number phx-fb-size)
+ FB_APER=$(fb_number phx-fb-aper-len)
+ if (( FB_PHYS == 0 || FB_MC == 0 || (FB_PHYS & 0xffffff) || (FB_MC & 0xffffff) ||
+-      FB_SIZE < 0xc000000 || FB_APER < 0xc000000 )); then
++      FB_SIZE < 0xc000000 || FB_APER < 0xc000000 || ((FB_SIZE | FB_APER) & 0xffffff) ||
++      FB_APER > (1<<48) || FB_PHYS + FB_SIZE > (1<<48) || FB_MC + FB_SIZE > (1<<48) )); then
+     echo "framebuffer layout cannot contain the 64 MiB TMR at offset 128 MiB" >&2
+     exit 1
+ fi
