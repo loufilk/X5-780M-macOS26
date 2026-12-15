@@ -25,6 +25,20 @@ struct Controllers {
     }
     bool complete()const{return mask==15 && !duplicate;}
 };
+// Keep the four-controller route coherent. Always attempt every rollback.
+template<class Switch>
+inline unsigned routeGroup(unsigned count,bool requested,Switch change){
+    Controllers devices{};unsigned active=0;
+    for(unsigned i=0;i<count;i++){
+        uint16_t id=change(i,requested);
+        if(id){devices.add(id);++active;}
+    }
+    if(requested && (count!=4 || active!=4 || !devices.complete())){
+        for(unsigned i=count;i>0;i--)change(i-1,false);
+        return 0;
+    }
+    return requested?active:0;
+}
 // HCSParams1.MaxIntrs and RTSOFF are untrusted after a power cycle.
 inline bool ports(uint64_t length, uint32_t caps, uint32_t hcs, uint32_t rt, Ports &p) {
     uint32_t op=caps&255, count=(hcs>>8)&2047;

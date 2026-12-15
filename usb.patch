@@ -218,7 +218,7 @@ Base-SHA256: 4e7f201f6668e8e874af3300b4970234338248c95c7b7b8cc6958e48bed7270b
          c->myES = IOFilterInterruptEventSource::filterInterruptEventSource(this, &WujieXhciIntx::action, &WujieXhciIntx::filter, pci, 0);
          if (!c->myES || c->wl->addEventSource(c->myES) != kIOReturnSuccess) {
              IOLog("WujieXhciIntx: %s: no INTx source\n", pci->getName());
-@@ -164,82 +229,104 @@
+@@ -164,82 +229,106 @@
          c->myES->disable();
          ctrl->retain(); pci->retain(); c->wl->retain();
          IOLog("WujieXhciIntx: %s op=0x%x rt=0x%x intrs=%u msi@0x%x\n", pci->getName(), c->op, c->rt, c->nintr, off);
@@ -261,14 +261,16 @@ Base-SHA256: 4e7f201f6668e8e874af3300b4970234338248c95c7b7b8cc6958e48bed7270b
 -        gWakeRestore = 0;
 -        gStart = mach_absolute_time(); gDelayMs = 3000;
 -        gSelf->timer->setTimeoutMS(300);
-+    int count=0;
-+    x5::Controllers live{};
-+    for (int i=0;i<gN;i++) {
++    const unsigned n=__atomic_load_n(&gN,__ATOMIC_ACQUIRE);
++    const unsigned count=x5::routeGroup(n,on && n==4,[&](unsigned i,bool enabled)->uint16_t{
 +        Ctl *c=&gC[i];
-+        if(c->wl->runAction(gatedSwitch,this,c,on?(void*)1:nullptr)==kIOReturnSuccess && active(c)){live.add(c->device);++count;}
-+    }
-+    gCount=count;
-+    __atomic_store_n(&gMode,(on && count==4 && live.complete())?1:0,__ATOMIC_RELEASE);
++        IOReturn rc=c->wl->runAction(gatedSwitch,this,c,enabled?(void*)1:nullptr);
++        return rc==kIOReturnSuccess && active(c)?c->device:0;
++    });
++    int live=0;
++    for(unsigned i=0;i<n;i++)if(active(&gC[i]))++live;
++    gCount=live;
++    __atomic_store_n(&gMode,(on && count==4 && live==4)?1:0,__ATOMIC_RELEASE);
 +}
 +SYSCTL_INT(_debug,OID_AUTO,wujiexhci,CTLFLAG_RD,&gMode,0,"all four controllers using INTx");
 +SYSCTL_INT(_debug,OID_AUTO,wujiexhci_count,CTLFLAG_RD,&gCount,0,"last switch count");

@@ -22,6 +22,7 @@
 #include "X5Recovery.hpp"
 #include "X5Power.h"
 #include "X5Head.hpp"
+#include "X5Policy.hpp"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -181,6 +182,20 @@ int main(){
         assert(x5::hdmiScanout(layout,bar,bar+X5_EXT_BEGIN,layout.mc+X5_EXT_BEGIN,1920*1080*4));
         assert(!x5::hdmiScanout(layout,bar,bar+X5_EXT_BEGIN,layout.mc+X5_EXT_BEGIN,17*X5_MIB));
         assert(!x5::hdmiScanout(layout,UINT64_MAX,1,layout.mc+X5_EXT_BEGIN,4096));
+    }
+    {
+        const uint16_t ids[]={0x15b9,0x15ba,0x15c0,0x15c1};
+        for(unsigned fault=0;fault<6;fault++){
+            unsigned bits=0;
+            auto route=[&](unsigned i,bool on)->uint16_t{
+                if(!on){bits&=~(1u<<i);return 0;}
+                if(i==fault)return 0;
+                bits|=1u<<i;return ids[(i==3 && fault==4)?0:i];
+            };
+            assert(x5::routeGroup(4,true,route)==(fault==5?4u:0u));
+            assert(bits==(fault==5?15u:0u));
+            assert(!x5::routeGroup(4,false,route) && bits==0);
+        }
     }
     return 0;
 }
