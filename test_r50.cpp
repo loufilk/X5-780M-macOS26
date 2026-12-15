@@ -19,6 +19,7 @@
 #include "X5Audio.h"
 #include "X5Network.h"
 #include "X5Resume.hpp"
+#include "X5Recovery.hpp"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -142,6 +143,27 @@ int main(){
         assert(x5::drain([&]{return step==0?3u:step==1?2u:0u;},[&]{return ++step<2;},mask));
         assert(step==2 && !mask);
         assert(!x5::drain([]{return 1u;},[]{return false;},mask) && mask==1);
+    }
+    {
+        constexpr unsigned order[]={2,1,4,71,72,33,34,81,82,68,69,20,21,26,48,25,8};
+        x5fw::FwLoad plan[17]{};
+        for(unsigned i=0;i<17;i++)plan[i]={x5fw::FwFile(0),256,4,order[i],4*i};
+        X5Layout layout{1ull<<32,2ull<<32,256ull<<20,256ull<<20};
+        struct Device {
+            x5::Queues &q;unsigned interrupt,index=0,aborted=0;
+            bool event(){if(index++==interrupt)q.sleep(true);return true;}
+            bool begin(uint64_t){return event();}
+            bool stage(const x5fw::FwLoad&){return event();}
+            bool ack(unsigned,uint64_t){return event();}
+            bool probe(unsigned){return event();}
+            bool commit(){return event();}
+            void abort(){++aborted;}
+        };
+        for(unsigned i=0;i<38;i++){
+            x5::Queues queues;Device device{queues,i};
+            assert(!x5::replay(layout,layout,queues,1,plan,17,device));
+            assert(!queues.ready() && device.aborted==1 && device.index==i+1);
+        }
     }
     return 0;
 }

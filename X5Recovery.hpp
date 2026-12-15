@@ -22,10 +22,13 @@ bool replay(const X5Layout &before,const X5Layout &after,Queues &q,uint64_t gene
     }
     if(!io.begin(generation))return false;
     auto abort=[&]{io.abort();return false;};
+    auto current=[&]{return q.current(generation) && !q.bits();};
     for(unsigned i=0;i<n;i++){
-        if(!q.current(generation) || !io.stage(plan[i]) || !io.ack(i,generation))return abort();
+        if(!current() || !io.stage(plan[i]) || !current() || !io.ack(i,generation))return abort();
     }
-    if(!io.probe(0) || !io.probe(1) || !q.current(generation) || q.bits() || !io.commit())return abort();
+    for(unsigned queue=0;queue<2;queue++)
+        if(!current() || !io.probe(queue))return abort();
+    if(!current() || !io.commit() || !current())return abort();
     // Caller serializes queue transitions across commit, as in Queues.
     return q.accept(0) && q.accept(1);
 }
