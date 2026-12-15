@@ -1,4 +1,5 @@
 #include "X5Video.h"
+#include "X5Planes.h"
 #include "X5Recycle.hpp"
 #include <VideoToolbox/VideoToolbox.h>
 #include <cerrno>
@@ -8,6 +9,9 @@ struct Encoder {
     X5Compressed output;
     void *context;
     X5EncodeReport *report;
+    size_t expected;
+    unsigned fps;
+    CMVideoCodecType codec;
     std::mutex lock;
     int error=0;
 };
@@ -18,6 +22,13 @@ void packet(void *ctx,void *,OSStatus status,VTEncodeInfoFlags flags,CMSampleBuf
     if(status || flags&kVTEncodeInfo_FrameDropped || !sample || !CMSampleBufferDataIsReady(sample) ||
        !CMSampleBufferGetDataBuffer(sample) || !CMSampleBufferGetTotalSampleSize(sample)){
         e.error=status?status:-EIO;return;
+    }
+    const auto fmt=CMSampleBufferGetFormatDescription(sample);
+    const auto pts=CMSampleBufferGetPresentationTimeStamp(sample);
+    if(e.report->packets>=e.expected || !fmt || CMSampleBufferGetNumSamples(sample)!=1 ||
+       CMFormatDescriptionGetMediaSubType(fmt)!=e.codec || !CMTIME_IS_NUMERIC(pts) ||
+       CMTimeCompare(pts,CMTimeMake(e.report->packets,e.fps))!=0){
+        e.error=-EIO;return;
     }
     ++e.report->packets;
     e.error=e.output(e.context,sample);
@@ -32,10 +43,16 @@ int X5EncodeFrames(CVPixelBufferRef const *images,size_t n,unsigned codec,unsign
     const bool ten=fmt==kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange;
     if((!ten && fmt!=kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) || w>3840 || h>2160 ||
        !x5::encodeShape(w,h,n,fps,ten,codec==X5_HEVC))return -ENOTSUP;
-    for(size_t i=0;i<n;i++)
+    for(size_t i=0;i<n;i++){
         if(!images[i] || CVPixelBufferGetWidth(images[i])!=w || CVPixelBufferGetHeight(images[i])!=h ||
            CVPixelBufferGetPixelFormatType(images[i])!=fmt)return -EINVAL;
-    Encoder e{out,context,report};
+        if(CVPixelBufferGetPlaneCount(images[i])!=2)return -EINVAL;
+        for(unsigned j=0;j<2;j++)
+            if(!x5_yuv_plane(w,h,ten?10:8,j,CVPixelBufferGetWidthOfPlane(images[i],j),
+                CVPixelBufferGetHeightOfPlane(images[i],j),CVPixelBufferGetBytesPerRowOfPlane(images[i],j)))return -EINVAL;
+    }
+    const CMVideoCodecType kind=codec==X5_HEVC?kCMVideoCodecType_HEVC:kCMVideoCodecType_H264;
+    Encoder e{out,context,report,n,fps,kind};
     VTCompressionSessionRef session=nullptr;
     auto spec=CFDictionaryCreateMutable(nullptr,1,&kCFTypeDictionaryKeyCallBacks,&kCFTypeDictionaryValueCallBacks);
     if(!spec)return -ENOMEM;
@@ -47,6 +64,15 @@ int X5EncodeFrames(CVPixelBufferRef const *images,size_t n,unsigned codec,unsign
     if(rc)return rc;
     rc=VTSessionSetProperty(session,kVTCompressionPropertyKey_AllowFrameReordering,kCFBooleanFalse);
     if(!rc && ten)rc=VTSessionSetProperty(session,kVTCompressionPropertyKey_ProfileLevel,kVTProfileLevel_HEVC_Main10_AutoLevel);
+    if(!rc){
+        int rate=(int)fps;
+        CFNumberRef number=CFNumberCreate(nullptr,kCFNumberIntType,&rate);
+        if(!number)rc=-ENOMEM;
+        else{
+            rc=VTSessionSetProperty(session,kVTCompressionPropertyKey_ExpectedFrameRate,number);
+            CFRelease(number);
+        }
+    }
     if(!rc)rc=VTCompressionSessionPrepareToEncodeFrames(session);
     for(size_t i=0;!rc && i<n;i++){
         rc=VTCompressionSessionEncodeFrame(session,images[i],CMTimeMake(i,fps),CMTimeMake(1,fps),nullptr,nullptr,nullptr);

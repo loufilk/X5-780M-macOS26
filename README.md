@@ -71,3 +71,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R29](docs/R29.md) Treat malformed shader cache records as misses
 * [R30](docs/R30.md) Distinguish VBL timer lateness from callback overruns
 * [R31](docs/R31.md) Carry color metadata and verify decoded NV12 and P010 planes
+* [R32](docs/R32.md) Verify encoder input planes and constant-rate packet timelines

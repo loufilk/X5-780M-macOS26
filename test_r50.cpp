@@ -14,6 +14,7 @@
 #include "X5Spirv.h"
 #include "X5Clock.hpp"
 #include "X5Planes.h"
+#include "X5Recycle.hpp"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -102,6 +103,13 @@ int main(){
         assert(!x5_yuv_plane(3840,2160,10,1,1920,1080,7679));
         assert(!x5_yuv_plane(3840,2160,8,1,1920,1080,SIZE_MAX));
         assert(!x5_yuv_plane(1920,1081,8,0,1920,1081,1920));
+    }
+    {
+        for(unsigned fps=0;fps<=121;++fps){
+            assert(x5::encodeShape(3840,2160,600,fps,true,true)==(fps>=1 && fps<=120));
+            assert(!x5::encodeShape(3840,2160,600,fps,true,false));
+            assert(!x5::encodeShape(1920,1080,601,fps,false,false));
+        }
     }
     return 0;
 }
