@@ -74,3 +74,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R32](docs/R32.md) Verify encoder input planes and constant-rate packet timelines
 * [R33](docs/R33.md) Add a self-contained VideoToolbox encode and decode probe
 * [R34](docs/R34.md) Inspect default CoreAudio input and output without recording
+* [R35](docs/R35.md) Separate MT7922 attachment from interface and address readiness

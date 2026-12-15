@@ -60,6 +60,37 @@ static bool has(io_registry_entry_t e,const char *type){
     IOObjectRelease(it);
     return hit;
 }
+#include "X5Network.h"
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+static unsigned wifiLink(io_registry_entry_t root){
+    io_iterator_t it=IO_OBJECT_NULL;
+    if(IORegistryEntryCreateIterator(root,kIOServicePlane,kIORegistryIterateRecursively,&it))return 0;
+    unsigned result=0;
+    for(io_object_t item;(item=IOIteratorNext(it));){
+        if(IOObjectConformsTo(item,"IONetworkInterface")){
+            id name=CFBridgingRelease(IORegistryEntryCreateCFProperty(item,CFSTR("BSD Name"),NULL,0));
+            struct ifaddrs *head=NULL;
+            if([name isKindOfClass:NSString.class] && !getifaddrs(&head)){
+                for(struct ifaddrs *a=head;a;a=a->ifa_next){
+                    if(!a->ifa_name || !a->ifa_addr ||
+                       strcmp(a->ifa_name,[name UTF8String]) ||
+                       (a->ifa_flags&(IFF_RUNNING|IFF_UP))!=(IFF_RUNNING|IFF_UP))continue;
+                    result|=1;
+                    if(a->ifa_addr->sa_family==AF_INET)
+                        result=x5_address(result,(const uint8_t*)&((struct sockaddr_in*)a->ifa_addr)->sin_addr,4);
+                    if(a->ifa_addr->sa_family==AF_INET6)
+                        result=x5_address(result,(const uint8_t*)&((struct sockaddr_in6*)a->ifa_addr)->sin6_addr,16);
+                }
+                freeifaddrs(head);
+            }
+        }
+        IOObjectRelease(item);
+    }
+    IOObjectRelease(it);
+    return result;
+}
 static unsigned scan(void){
     unsigned state=0;
     io_iterator_t it=IO_OBJECT_NULL;
@@ -71,7 +102,7 @@ static unsigned scan(void){
                 state|=1;
                 if(has(e,"IOPCIEDeviceWrapper"))state|=2;
                 if(has(e,"AirportItlwm"))state|=4;
-                if(has(e,"IONetworkInterface"))state|=8;
+                if(has(e,"IONetworkInterface"))state|=8|(wifiLink(e)<<13);
             }
             if(number(e,CFSTR("layout-id"))==21 && has(e,"AppleHDAController"))state|=256;
         }
@@ -103,7 +134,7 @@ int main(int argc,const char **argv){
     if(argc==2 && !strcmp(argv[1],"--audio")){int in=endpoint(1),out=endpoint(0);return in && out?0:4;}
     if(argc>2 || (argc==2 && strcmp(argv[1],"--watch")))return 2;
     const char *keys[]={"wifi_pci","wifi_wrapper","wifi_driver","wifi_interface","bt_usb","bt_fw_service",
-        "bt_transport","camera_usb","hda_layout21","hda_codec","tpad_acpi","tpad_hid","tpad_multitouch"};
+        "bt_transport","camera_usb","hda_layout21","hda_codec","tpad_acpi","tpad_hid","tpad_multitouch","wifi_running","wifi_ipv4","wifi_global_v6"};
     unsigned prev=UINT32_MAX;
     for(unsigned pass=0;pass<(argc==2?30u:1u);pass++){
         if(pass)sleep(2);

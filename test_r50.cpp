@@ -17,6 +17,7 @@
 #include "X5Recycle.hpp"
 #include "X5TestPattern.h"
 #include "X5Audio.h"
+#include "X5Network.h"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -123,6 +124,12 @@ int main(){
     {
         assert(x5_channels(2,40,8,16) && !x5_channels(3,40,8,16) && !x5_channels(UINT32_MAX,0,8,16));
         assert(x5_audio_rate(48000)==48000 && x5_audio_rate(44099.9)==44100 && x5_audio_rate(-1)==0);
+    }
+    {
+        uint8_t a[16]={169,254};assert(x5_address(1,a,4)==1);
+        a[0]=10;assert(x5_address(1,a,4)==3 && !x5_address(0,a,4));
+        a[0]=0xfe;assert(x5_address(1,a,16)==1);
+        a[0]=0x20;assert(x5_address(1,a,16)==5);
     }
     return 0;
 }
