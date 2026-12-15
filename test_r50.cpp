@@ -7,6 +7,7 @@
 #include <atomic>
 #include "X5Memory.hpp"
 #include "X5Retire.hpp"
+#include "X5Slots.hpp"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -31,6 +32,18 @@ int main(){
         assert(!wait(9) && polls==6);
         healthy=false;assert(!wait(0) && !wait(6));
         assert(!x5::waitRetired(3,[&]{return true;},[]{return 2;},[]{return false;}));
+    }
+    {
+        x5::Slots<4097> slots;
+        for(unsigned i=1;i<=4096;i++){assert(slots.firstFree()==i);slots.set(i,true);}
+        assert(slots.firstFree()==4097 && slots.next(4095)==4096);
+        for(unsigned i=1;i<=4096;i++)if(i%65)slots.set(i,false);
+        unsigned n=0;
+        for(unsigned i=slots.next(0);i<4097;i=slots.next(i))assert(i==65*++n);
+        assert(n==63 && slots.firstFree()==1 && slots.next(UINT32_MAX)==4097);
+        x5::Slots<64> small;
+        for(unsigned i=0;i<=64;i++)small.set(i,true);
+        assert(small.firstFree()==64 && small.next(63)==64);
     }
     return 0;
 }
