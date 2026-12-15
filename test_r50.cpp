@@ -18,6 +18,7 @@
 #include "X5TestPattern.h"
 #include "X5Audio.h"
 #include "X5Network.h"
+#include "X5Resume.hpp"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -130,6 +131,11 @@ int main(){
         a[0]=10;assert(x5_address(1,a,4)==3 && !x5_address(0,a,4));
         a[0]=0xfe;assert(x5_address(1,a,16)==1);
         a[0]=0x20;assert(x5_address(1,a,16)==5);
+    }
+    {
+        x5::Aperture a{0x10000,0x2000};
+        assert(x5::preserved(a,a) && !x5::preserved(a,{a.base+4096,a.length}));
+        assert(!x5::preserved(a,{a.base,4096}) && !x5::preserved({UINT64_MAX,1},{UINT64_MAX,1}));
     }
     return 0;
 }
