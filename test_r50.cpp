@@ -10,6 +10,7 @@
 #include "X5Slots.hpp"
 #include "X5Submission.hpp"
 #include "X5Wave.h"
+#include "X5SurfaceImport.h"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -66,6 +67,14 @@ int main(){
             assert(bool(x5_wave_fit(wave,l,0))==(n && n<=512 && !(n%32)));
         }
         l[0]=32;l[1]=UINT32_MAX;assert(!x5_wave_fit(wave,l,1));
+    }
+    {
+        assert(x5_surface_span(65536,16384000,4096,4096,10240,1600,10240)==16384000);
+        assert(!x5_surface_span(65536,16383999,4096,4096,10240,1600,10240));
+        assert(!x5_surface_span(65536,4096,65536,4096,128,2,64));
+        assert(!x5_surface_span(65536,SIZE_MAX,4096,4096,128,1,128));
+        assert(!x5_surface_span(65536,4096,4096,4096,SIZE_MAX-31,SIZE_MAX,128));
+        assert(x5_promote_surface(1,1,0) && !x5_promote_surface(2,1,0) && !x5_promote_surface(0,1,1));
     }
     return 0;
 }
