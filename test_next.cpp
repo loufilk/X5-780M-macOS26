@@ -105,7 +105,26 @@ static void monitors(){
         bus.change=false;p[149]|=128;bus.seal();assert(!readSink(bus,sink));
     }
 }
+#include "X5Power.h"
+static void power(){
+    for(int n=0;n<=10000;n++){
+        auto p=x5_power(n,10000,0,0,48,50,2,1);
+        assert(p.percent==(n+50)/100 && p.minutes==48 && p.low==(n<=1000));
+    }
+    assert(x5_power(1,0,1,1,-1,12,0,0).percent==-1);
+    assert(x5_power(10,9,0,1,2,5,0,0).charging==-1);
+    assert(x5_power(1,9,1,0,2,5,0,0).minutes==-1);
+    assert(x5_power(1,9,1,1,2,5,0,0).minutes==5);
+    SleepDecision d;
+    for(unsigned i=0;i<10000;i++){
+        d.record(4,25);assert(d.consume() && !d.consume());
+        d.record(4,25);d.reset();assert(!d.consume());
+        d.record(4,25);d.record(1,25);assert(!d.consume());
+        d.record(4,3);assert(!d.consume());
+    }
+}
 int main(){
+    power();
     monitors();
     media();
     resume();

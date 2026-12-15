@@ -14,7 +14,7 @@ Base-SHA256: 6800bf25291fc04fc50688d6f3d23b35ad4484a70fd7771d459b225a98c21706
  #include <IOKit/IOService.h>
  #include <IOKit/IOLib.h>
  #include <IOKit/pwr_mgt/RootDomain.h>
-@@ -23,21 +18,21 @@
+@@ -23,21 +18,24 @@
  struct SleepParams {           // IOPMSystemSleepParameters, version 2
      uint16_t version, reserved1; uint32_t sleepType, sleepFlags, ecWakeEvents, ecWakeTimer, ecPoweroffTimer; uint32_t reserved2[10];
  } __attribute__((packed));
@@ -23,6 +23,8 @@ Base-SHA256: 6800bf25291fc04fc50688d6f3d23b35ad4484a70fd7771d459b225a98c21706
 +static_assert(sizeof(SleepParams)==64,"sleep policy output ABI");
  
 -static int gInstalled, gCalls, gLastType, gLastMode, gAllowS3;
++#include "X5Power.h"
++static x5::SleepDecision x5Decision;
 +static int gInstalled, gCalls, gLastType, gLastMode;
  SYSCTL_INT(_debug, OID_AUTO, wujiesleep_installed, CTLFLAG_RD, &gInstalled, 0, "1 = our sleep policy handler is the system's, -1 = another one was first");
  SYSCTL_INT(_debug, OID_AUTO, wujiesleep_calls, CTLFLAG_RD, &gCalls, 0, "");
@@ -38,10 +40,11 @@ Base-SHA256: 6800bf25291fc04fc50688d6f3d23b35ad4484a70fd7771d459b225a98c21706
 -    params->sleepType = (mode & kHibOn) ? kTypeHibernate : (gAllowS3 ? kTypeNormal : kTypeAborted);
 +    const uint32_t mode = (vars->signature==0x54504c53 && vars->version==2) ? vars->hibernateMode : 0;
 +    params->sleepType = x5::sleepType(vars->signature,vars->version,mode);
++    x5Decision.record(params->sleepType,mode);
      gCalls++; gLastType = (int)params->sleepType; gLastMode = (int)mode;
      return kIOReturnSuccess;
  }
-@@ -47,7 +42,7 @@
+@@ -47,7 +45,7 @@
  // NVRAM hibernation is 0 / Not Found", boot.efi cannot read boot-signature / boot-image-key, logs EB|H:FAIL and resets.
  // boot.efi and OpenCore also accept the same bytes from the NVRAM variable of that name, so once a sleep starts the
  // property is copied to NVRAM and synced (what HibernationFixup does by hooking the kernel; it did not on this macOS).
@@ -50,7 +53,7 @@ Base-SHA256: 6800bf25291fc04fc50688d6f3d23b35ad4484a70fd7771d459b225a98c21706
  SYSCTL_INT(_debug, OID_AUTO, wujiesleep_key_writes, CTLFLAG_RD, &gKeyWrites, 0, "hibernation key copies written to NVRAM");
  // Called from setPowerState(0). The order inside a sleep is: priority notifications -> willNotifyPowerChildren, where
  // IOHibernateSystemSleep() creates the key property -> the root domain's children power down (this service is one) ->
-@@ -55,7 +50,6 @@
+@@ -55,7 +53,6 @@
  // now and the kernel's own sync a moment later flushes this variable too: only setProperty here. An earlier version
  // polled from a thread_call and synced by itself; with it the machine reset or hung while going to sleep.
  static void copyKey(void) {
@@ -58,7 +61,7 @@ Base-SHA256: 6800bf25291fc04fc50688d6f3d23b35ad4484a70fd7771d459b225a98c21706
      IOPMrootDomain *root = IOService::getPMRootDomain();
      OSObject *o = root ? root->copyProperty("IOHibernateRTCVariables") : nullptr;
      OSData *d = OSDynamicCast(OSData, o);
-@@ -69,13 +63,6 @@
+@@ -69,13 +66,6 @@
              if (c) c->release();
              if (k) k->release();
          }
@@ -72,7 +75,7 @@ Base-SHA256: 6800bf25291fc04fc50688d6f3d23b35ad4484a70fd7771d459b225a98c21706
      }
      if (e) e->release();
      if (o) o->release();
-@@ -105,105 +92,9 @@
+@@ -105,105 +95,9 @@
      } else IOLog("WujieSleepPolicy: no embedded controller (PNP0C09) found, nothing re-registered\n");
      if (svc) svc->release();
  }
@@ -179,7 +182,7 @@ Base-SHA256: 6800bf25291fc04fc50688d6f3d23b35ad4484a70fd7771d459b225a98c21706
  class WujieSleepPolicy : public IOService {
      OSDeclareDefaultStructors(WujieSleepPolicy)
  public:
-@@ -213,31 +104,29 @@
+@@ -213,31 +107,29 @@
  OSDefineMetaClassAndStructors(WujieSleepPolicy, IOService)
  
  bool WujieSleepPolicy::start(IOService *provider) {
@@ -224,7 +227,7 @@ Base-SHA256: 6800bf25291fc04fc50688d6f3d23b35ad4484a70fd7771d459b225a98c21706
      static IOPMPowerState states[2] = {
          { kIOPMPowerStateVersion1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
          { kIOPMPowerStateVersion1, kIOPMPowerOn, kIOPMPowerOn, kIOPMPowerOn, 0, 0, 0, 0, 0, 0, 0, 0 } };
-@@ -247,17 +136,20 @@
+@@ -247,17 +139,21 @@
  }
  
  IOReturn WujieSleepPolicy::setPowerState(unsigned long ordinal, IOService *) {
@@ -243,9 +246,10 @@ Base-SHA256: 6800bf25291fc04fc50688d6f3d23b35ad4484a70fd7771d459b225a98c21706
 +    switch(edge.update(ordinal!=0)) {
 +        case x5::PowerEdge::Sleep:
 +            if(gEcCall) thread_call_cancel_wait(gEcCall);
-+            if(gLastType==4 && gLastMode==25) copyKey();
++            if(x5Decision.consume()) copyKey();
 +            break;
 +        case x5::PowerEdge::Wake:
++            x5Decision.reset();
 +            if(gEcCall){
 +                uint64_t deadline;
 +                clock_interval_to_deadline(2000,kMillisecondScale,&deadline);

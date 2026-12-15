@@ -1,7 +1,7 @@
 Base-SHA256: 1ef6aa76a735cf2e216bb8f89785e571a67666e23d9b32dd2d7ea192e4f29598
 --- a/SSDT-BAT-WUJIE.dsl
 +++ b/SSDT-BAT-WUJIE.dsl
-@@ -35,14 +35,15 @@
+@@ -35,20 +35,21 @@
  
      Scope (\_SB.BAT0)
      {
@@ -18,8 +18,17 @@ Base-SHA256: 1ef6aa76a735cf2e216bb8f89785e571a67666e23d9b32dd2d7ea192e4f29598
 +            Local0 = Package (0x0D)
              {
                  One,
-                 0x0C56,
-@@ -57,34 +58,34 @@
+-                0x0C56,
+-                0x0C56,
++                0xFFFFFFFF,
++                0xFFFFFFFF,
+                 Zero,
+-                0x2A30,
++                0xFFFFFFFF,
+                 Zero,
+                 Zero,
+                 0x10,
+@@ -57,34 +58,53 @@
                  "00001",
                  "LiON",
                  "OEM"
@@ -27,8 +36,13 @@ Base-SHA256: 1ef6aa76a735cf2e216bb8f89785e571a67666e23d9b32dd2d7ea192e4f29598
 +            }
              If (ECON)
              {
-                 Acquire (\_SB.MUEX, 0xFFFF)
+-                Acquire (\_SB.MUEX, 0xFFFF)
 -                PAK0 [One] = \_SB.PCI0.SBRG.EC0.XIF1
++                // Return unknown on timeout rather than reading an unlocked EC.
++                If (Acquire (\_SB.MUEX, 0x03E8))
++                {
++                    Return (Local0)
++                }
 +                Local0 [One] = \_SB.PCI0.SBRG.EC0.XIF1
                  If ((\_SB.PCI0.SBRG.EC0.ISDB == One))
                  {
@@ -56,6 +70,21 @@ Base-SHA256: 1ef6aa76a735cf2e216bb8f89785e571a67666e23d9b32dd2d7ea192e4f29598
 +                Local0 [0x04] = B1B2 (\_SB.PCI0.SBRG.EC0.XI40, \_SB.PCI0.SBRG.EC0.XI41)
 +                Local0 [0x07] = B1B2 (\_SB.PCI0.SBRG.EC0.XI70, \_SB.PCI0.SBRG.EC0.XI71)
                  Release (\_SB.MUEX)
++                // Reject disconnected 16-bit EC values and zero capacities.
++                If ((DerefOf (Local0 [One]) == Zero) || (DerefOf (Local0 [One]) == 0xFFFF))
++                {
++                    Local0 [One] = 0xFFFFFFFF
++                }
++                If ((DerefOf (Local0 [0x02]) == Zero) || (DerefOf (Local0 [0x02]) == 0xFFFF))
++                {
++                    Local0 [0x02] = 0xFFFFFFFF
++                }
++                If ((DerefOf (Local0 [0x04]) == Zero) || (DerefOf (Local0 [0x04]) == 0xFFFF))
++                {
++                    Local0 [0x04] = 0xFFFFFFFF
++                }
++                If (DerefOf (Local0 [0x03]) > One) { Local0 [0x03] = Zero }
++                If (DerefOf (Local0 [0x07]) == 0xFFFF) { Local0 [0x07] = Zero }
              }
  
 -            Return (PAK0)
