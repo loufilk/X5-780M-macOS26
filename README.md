@@ -46,3 +46,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R8](docs/R8.md) 电池异常值、休眠决策和热状态诊断
 * [R9](docs/R9.md) 无线、音频、触控板与 USB 设备检查
 * [R10](docs/R10.md) 集成验证与复现说明
+* [R11](docs/R11.md) Windows ASan 最小复现与基线
