@@ -29,8 +29,51 @@ static bool syncSample(CMSampleBufferRef sample){
     if(!info || !CFArrayGetCount(info)) return true;
     return CFDictionaryGetValue(CFArrayGetValueAtIndex(info,0),kCMSampleAttachmentKey_NotSync)!=kCFBooleanTrue;
 }
+#include "X5TestPattern.h"
+enum { batchCount=12 };
+typedef struct { CMSampleBufferRef samples[batchCount]; unsigned n; } Batch;
+static int collect(void *opaque,CMSampleBufferRef sample){
+    Batch *b=opaque;
+    if(!sample || b->n>=batchCount)return -1;
+    b->samples[b->n++]=(CMSampleBufferRef)CFRetain(sample);
+    return 0;
+}
+static int roundtrip(unsigned mode,int strict){
+    CVPixelBufferRef pixels[batchCount]={};
+    const unsigned ten=mode==2;
+    const OSType format=ten?kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange:kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+    Batch batch={};X5EncodeReport enc={0,-1};X5VideoReport dec={0,0,0,-1};
+    Probe result={0,14695981039346656037ull};
+    int rc=0;
+    NSDictionary *options=@{(__bridge NSString*)kCVPixelBufferIOSurfacePropertiesKey:@{}};
+    for(unsigned i=0;i<batchCount && !rc;i++){
+        rc=CVPixelBufferCreate(NULL,640,360,format,(__bridge CFDictionaryRef)options,&pixels[i]);
+        if(rc)break;
+        rc=CVPixelBufferLockBaseAddress(pixels[i],0);
+        if(rc)break;
+        for(unsigned p=0;p<2;p++)
+            if(!x5_pattern(CVPixelBufferGetBaseAddressOfPlane(pixels[i],p),
+                CVPixelBufferGetBytesPerRowOfPlane(pixels[i],p),CVPixelBufferGetHeightOfPlane(pixels[i],p),i,ten,p))rc=-1;
+        if(CVPixelBufferUnlockBaseAddress(pixels[i],0))rc=-1;
+    }
+    if(!rc)rc=X5EncodeFrames(pixels,batchCount,mode?X5_HEVC:X5_H264,30,strict,collect,&batch,&enc);
+    if(!rc && batch.n==batchCount)rc=X5DecodeGOP(batch.samples,batch.n,X5_SYSTEM,frame,&result,&dec);
+    if(!rc && (result.count!=batchCount || (strict && (enc.vtHardware!=1 || dec.vtHardware!=1))))rc=-1;
+    for(unsigned i=0;i<batchCount;i++){
+        if(pixels[i])CVPixelBufferRelease(pixels[i]);
+        if(batch.samples[i])CFRelease(batch.samples[i]);
+    }
+    printf("{\"codec\":\"%s\",\"packets\":%u,\"frames\":%u,\"encode_hw\":%d,\"decode_hw\":%d,\"rc\":%d}\n",
+        mode==2?"hevc10":mode?"hevc":"h264",enc.packets,result.count,enc.vtHardware,dec.vtHardware,rc);
+    return rc;
+}
 int main(int argc,const char **argv){
     @autoreleasepool {
+        if(argc==2 && (!strcmp(argv[1],"--roundtrip") || !strcmp(argv[1],"--roundtrip-hardware"))){
+            int failed=0;
+            for(unsigned mode=0;mode<3;mode++)failed|=roundtrip(mode,!strcmp(argv[1],"--roundtrip-hardware"))!=0;
+            return failed?5:0;
+        }
         if(argc<2 || argc>3 || (argc==3 && strcmp(argv[2],"--prefer-vcn") && strcmp(argv[2],"--require-vcn"))){
             fprintf(stderr,"usage: X5Movie local-video [--prefer-vcn | --require-vcn]\n");return 2;
         }

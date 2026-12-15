@@ -15,6 +15,7 @@
 #include "X5Clock.hpp"
 #include "X5Planes.h"
 #include "X5Recycle.hpp"
+#include "X5TestPattern.h"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -110,6 +111,13 @@ int main(){
             assert(!x5::encodeShape(3840,2160,600,fps,true,false));
             assert(!x5::encodeShape(1920,1080,601,fps,false,false));
         }
+    }
+    {
+        static uint16_t pixels[360][672];
+        assert(x5_pattern(pixels,1344,360,0,1,0));
+        assert(pixels[0][0]==8192 && pixels[359][80]==53760 && !pixels[359][640]);
+        assert(x5_pattern(pixels,1344,180,1,1,1) && pixels[0][10]==32768);
+        assert(!x5_pattern(pixels,1279,360,1,1,0));
     }
     return 0;
 }
