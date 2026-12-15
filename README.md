@@ -88,3 +88,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R46](docs/R46.md) Measure framebuffer scheduling deltas without resetting counters
 * [R47](docs/R47.md) Check compute results and requested wave sizes on Windows Vulkan
 * [R48](docs/R48.md) Compare Vulkan dynamic rendering with the Metal readback pattern
+* [R49](docs/R49.md) Draw coordinate patterns across a Vulkan pipeline cache reload

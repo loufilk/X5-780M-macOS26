@@ -13,6 +13,8 @@ static void require(bool ok,const char *why){if(!ok)throw std::runtime_error(why
 struct Trial {
     static constexpr unsigned words=8192,width=256,height=144,bytes=width*height*4;
     static_assert(bytes>=words*8);
+    VkShaderModule vert{},frag{};
+    VkPipelineCache cache{};
     VkImage image{};VkImageView view{};VkDeviceMemory pixels{};
     VkInstance inst{};VkPhysicalDevice dev{};VkDevice d{};VkQueue queue{};
     VkCommandPool pool{};VkCommandBuffer cb{};VkFence fence{};
@@ -32,6 +34,9 @@ struct Trial {
             vkDestroyImage(d,image,nullptr);
             vkFreeMemory(d,pixels,nullptr);
             vkDestroyShaderModule(d,shader,nullptr);
+            vkDestroyShaderModule(d,vert,nullptr);
+            vkDestroyShaderModule(d,frag,nullptr);
+            vkDestroyPipelineCache(d,cache,nullptr);
             vkDestroyPipelineLayout(d,layout,nullptr);
             vkDestroyDescriptorPool(d,descriptors,nullptr);
             vkDestroyDescriptorSetLayout(d,desc,nullptr);
@@ -121,9 +126,62 @@ struct Trial {
         vi.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
         OK(vkCreateImageView(d,&vi,nullptr,&view));
     }
+    void reload(){
+        size_t n=0;OK(vkGetPipelineCacheData(d,cache,&n,nullptr));
+        require(n>=32 && n<=32*1024*1024,"cache bounds");
+        std::vector<uint8_t> data(n);OK(vkGetPipelineCacheData(d,cache,&n,data.data()));
+        require(n>=32 && n<=data.size() && x5_word(data.data(),0)==32 &&
+            x5_word(data.data(),1)==VK_PIPELINE_CACHE_HEADER_VERSION_ONE &&
+            x5_word(data.data(),2)==props.vendorID && x5_word(data.data(),3)==props.deviceID &&
+            !memcmp(data.data()+16,props.pipelineCacheUUID,VK_UUID_SIZE),"cache identity");
+        VkPipelineCacheCreateInfo ci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+        ci.initialDataSize=n;ci.pInitialData=data.data();
+        VkPipelineCache fresh{};OK(vkCreatePipelineCache(d,&ci,nullptr,&fresh));
+        vkDestroyPipelineCache(d,cache,nullptr);cache=fresh;
+    }
+    void pipeline(){
+        VkPipelineShaderStageCreateInfo stages[2]{};
+        for(unsigned i=0;i<2;i++){
+            stages[i].sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+            stages[i].stage=i?VK_SHADER_STAGE_FRAGMENT_BIT:VK_SHADER_STAGE_VERTEX_BIT;
+            stages[i].module=i?frag:vert;stages[i].pName="main";
+        }
+        VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+        ia.topology=VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        VkViewport vp{0,0,float(width),float(height),0,1};VkRect2D sc{{0,0},{width,height}};
+        VkPipelineViewportStateCreateInfo viewports{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+        viewports.viewportCount=1;viewports.pViewports=&vp;viewports.scissorCount=1;viewports.pScissors=&sc;
+        VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        rs.polygonMode=VK_POLYGON_MODE_FILL;rs.lineWidth=1;rs.cullMode=VK_CULL_MODE_NONE;
+        VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        ms.rasterizationSamples=VK_SAMPLE_COUNT_1_BIT;
+        VkPipelineColorBlendAttachmentState color{};color.colorWriteMask=15;
+        VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        blend.attachmentCount=1;blend.pAttachments=&color;
+        VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+        rendering.colorAttachmentCount=1;rendering.pColorAttachmentFormats=&fmt;
+        VkGraphicsPipelineCreateInfo pi{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,&rendering};
+        pi.stageCount=2;pi.pStages=stages;pi.pVertexInputState=&vi;pi.pInputAssemblyState=&ia;
+        pi.pViewportState=&viewports;pi.pRasterizationState=&rs;pi.pMultisampleState=&ms;
+        pi.pColorBlendState=&blend;pi.layout=layout;
+        OK(vkCreateGraphicsPipelines(d,cache,1,&pi,nullptr,&pipe));
+    }
+    void pattern(unsigned frame){
+        const auto *p=static_cast<const uint8_t*>(ptr);
+        for(unsigned y=0;y<height;y++)for(unsigned x=0;x<width;x++,p+=4){
+            require(p[0]==uint8_t((x^y)+13*frame) && p[1]==uint8_t(y+31*frame) &&
+                p[2]==uint8_t(x+17*frame) && p[3]==255,"draw mismatch");
+        }
+    }
     void offscreen(){
         target();
-        for(unsigned i=0;i<16;i++){
+        for(unsigned i=0;i<32;i++){
+            if(i==16)pipeline();
+            if(i==24){
+                vkDestroyPipeline(d,pipe,nullptr);pipe=VK_NULL_HANDLE;
+                reload();pipeline();
+            }
             begin();
             VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
             b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
@@ -140,6 +198,11 @@ struct Trial {
             VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
             ri.renderArea.extent={width,height};ri.layerCount=1;ri.colorAttachmentCount=1;ri.pColorAttachments=&color;
             vkCmdBeginRendering(cb,&ri);
+            if(i>=16){
+                vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,pipe);
+                vkCmdPushConstants(cb,layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(i),&i);
+                vkCmdDraw(cb,3,1,0,0);
+            }
             vkCmdEndRendering(cb);
             b.oldLayout=b.newLayout;b.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
             b.srcAccessMask=b.dstAccessMask;b.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
@@ -149,7 +212,8 @@ struct Trial {
             copy.imageExtent={width,height,1};
             vkCmdCopyImageToBuffer(cb,image,b.newLayout,buffer,1,&copy);
             finish(VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
-            require(x5_pixels(static_cast<const uint8_t*>(ptr),bytes,width,height,width*4,red),"pixel mismatch");
+            if(i>=16)pattern(i);
+            else require(x5_pixels(static_cast<const uint8_t*>(ptr),bytes,width,height,width*4,red),"pixel mismatch");
         }
     }
     void prepare(){
@@ -166,13 +230,20 @@ struct Trial {
         write.dstSet=set;write.descriptorCount=1;write.descriptorType=binding.descriptorType;write.pBufferInfo=&info;
         vkUpdateDescriptorSets(d,1,&write,0,nullptr);
         VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT,0,4};
+        pl.pushConstantRangeCount=1;pl.pPushConstantRanges=&range;
         pl.setLayoutCount=1;pl.pSetLayouts=&desc;OK(vkCreatePipelineLayout(d,&pl,nullptr,&layout));
-        std::ifstream file("probe.spv",std::ios::binary|std::ios::ate);
+        load("comp.spv",shader);load("vert.spv",vert);load("frag.spv",frag);
+        VkPipelineCacheCreateInfo infoCache{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+        OK(vkCreatePipelineCache(d,&infoCache,nullptr,&cache));
+    }
+    void load(const char *path,VkShaderModule &output){
+        std::ifstream file(path,std::ios::binary|std::ios::ate);
         std::streamoff len=file.tellg();require(len>0 && len<=65536 && len%4==0,"shader length");
         std::vector<uint32_t> spv(len/4);file.seekg(0);file.read(reinterpret_cast<char*>(spv.data()),len);
         require(file.good() && x5_spirv_cacheable(spv.data(),len),"SPIR-V input");
         VkShaderModuleCreateInfo sm{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};sm.pCode=spv.data();sm.codeSize=len;
-        OK(vkCreateShaderModule(d,&sm,nullptr,&shader));
+        OK(vkCreateShaderModule(d,&sm,nullptr,&output));
     }
     void begin(){
         memset(ptr,0xa5,bytes);
@@ -196,7 +267,7 @@ struct Trial {
         ci.layout=layout;ci.stage.sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         ci.stage.stage=VK_SHADER_STAGE_COMPUTE_BIT;ci.stage.module=shader;ci.stage.pName="main";
         if(wave){ci.stage.pNext=&size;ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;}
-        OK(vkCreateComputePipelines(d,VK_NULL_HANDLE,1,&ci,nullptr,&pipe));
+        OK(vkCreateComputePipelines(d,cache,1,&ci,nullptr,&pipe));
         begin();vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipe);
         vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_COMPUTE,layout,0,1,&set,0,nullptr);
         vkCmdDispatch(cb,words/128,1,1);finish(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
@@ -213,6 +284,6 @@ int main(){
         Trial t;t.init();t.prepare();
         unsigned a=t.compute(0),b=t.compute(32),c=t.compute(64);
         t.offscreen();
-        std::printf("{\"clear_pixels\":%u,\"words\":%u,\"auto\":%u,\"wave32\":%u,\"wave64\":%u}\n",t.width*t.height*16,t.words,a,b,c);
+        std::printf("{\"cache_imports\":1,\"draw_pixels\":%u,\"clear_pixels\":%u,\"words\":%u,\"auto\":%u,\"wave32\":%u,\"wave64\":%u}\n",t.width*t.height*16,t.width*t.height*16,t.words,a,b,c);
     }catch(const std::exception &e){std::fprintf(stderr,"%s\n",e.what());return 1;}
 }
