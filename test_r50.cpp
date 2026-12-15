@@ -20,6 +20,7 @@
 #include "X5Network.h"
 #include "X5Resume.hpp"
 #include "X5Recovery.hpp"
+#include "X5Power.h"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -164,6 +165,13 @@ int main(){
             assert(!x5::replay(layout,layout,queues,1,plan,17,device));
             assert(!queues.ready() && device.aborted==1 && device.index==i+1);
         }
+    }
+    {
+        X5Trend trend{};
+        assert(x5_trend(&trend,x5_power(10,100,0,0,5,0,2,0))==5);
+        assert(!x5_trend(&trend,x5_power(-1,100,-1,-1,-1,-1,-1,0)));
+        assert(x5_trend(&trend,x5_power(14,100,1,1,5,5,2,0))==16);
+        assert(x5_trend(&trend,x5_power(15,100,1,1,5,5,1,0))==10);
     }
     return 0;
 }

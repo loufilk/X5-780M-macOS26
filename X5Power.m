@@ -10,7 +10,9 @@ static int number(id obj){
     long long n=[obj longLongValue];
     return n<0 || n>INT_MAX?-1:(int)n;
 }
-int main(void){
+#include <unistd.h>
+#include <string.h>
+static int sample(X5Trend *trend,unsigned sampleNo){
     @autoreleasepool{
         CFTypeRef snapshot=IOPSCopyPowerSourcesInfo();
         if(!snapshot)return 2;
@@ -25,9 +27,10 @@ int main(void){
             X5Power p=x5_power(number(d[@kIOPSCurrentCapacityKey]),number(d[@kIOPSMaxCapacityKey]),ac,
                 number(d[@kIOPSIsChargingKey]),number(d[@kIOPSTimeToEmptyKey]),number(d[@kIOPSTimeToFullChargeKey]),
                 (int)os.thermalState,(int)os.lowPowerModeEnabled);
-            printf("{\"percent\":%d,\"minutes\":%d,\"charging\":%d,\"external\":%d,"
+            const unsigned events=x5_trend(trend,p);
+            printf("{\"sample\":%u,\"changes\":%u,\"percent\":%d,\"minutes\":%d,\"charging\":%d,\"external\":%d,"
                    "\"atOrBelowTenPercent\":%d,\"thermalState\":%d,\"lowPowerMode\":%d}\n",
-                   p.percent,p.minutes,p.charging,p.external,p.low,p.thermal,p.lowPower);
+                   sampleNo,events,p.percent,p.minutes,p.charging,p.external,p.low,p.thermal,p.lowPower);
             rc=p.percent<0?4:0;
             break;
         }
@@ -35,4 +38,17 @@ int main(void){
         CFRelease(snapshot);
         return rc;
     }
+}
+
+int main(int argc,const char **argv){
+    if(argc>2 || (argc==2 && strcmp(argv[1],"--watch")))return 1;
+    X5Trend t={};
+    int failed=0;
+    for(unsigned i=0;i<(argc==2?30u:1u);i++){
+        if(i)sleep(2);
+        int rc=sample(&t,i);
+        if(rc){failed=rc;if(argc==2)fprintf(stderr,"power sample %u unavailable (%d)\\n",i,rc);}
+        fflush(stdout);
+    }
+    return failed;
 }

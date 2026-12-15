@@ -20,6 +20,28 @@ static inline X5Power x5_power(int now,int full,int ac,int charging,int empty,in
     if(minutes>0 && minutes<65535)p.minutes=minutes;
     return p;
 }
+typedef struct { int valid,low,hot,ac; } X5Trend;
+// Edge bitmask: battery low/recovered, high thermal/recovered, AC transition.
+// Unknown samples cannot clear an alert. A five-point deadband prevents chatter.
+static inline unsigned x5_trend(X5Trend *t,X5Power p){
+    if(!t)return 0;
+    unsigned flags=0;
+    if(p.percent>=0 && p.percent<=100){
+        int low=p.low==1 || (t->low && p.percent<15);
+        if(low!=t->low)flags|=low?1:2;
+        t->low=low;
+    }
+    if(p.thermal>=0 && p.thermal<=3){
+        int hot=p.thermal>=2;
+        if(hot!=t->hot)flags|=hot?4:8;
+        t->hot=hot;
+    }
+    if(p.external==0 || p.external==1){
+        if(t->valid && p.external!=t->ac)flags|=16;
+        t->valid=1;t->ac=p.external;
+    }
+    return flags;
+}
 #ifdef __cplusplus
 namespace x5 {
 // Only a fresh policy response can arm a transition. A wake or a duplicate
