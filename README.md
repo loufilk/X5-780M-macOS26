@@ -61,3 +61,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R19](docs/R19.md) Phoenix compute ordering and delayed framebuffer metadata
 * [R20](docs/R20.md) R20 离线集成验证与社区复现
 * [R21](docs/R21.md) Account for wired buffers across GPU clients
+* [R22](docs/R22.md) Use a deadline for buffer retirement and stop on lost VM health

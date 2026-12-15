@@ -6,6 +6,7 @@
 #include <thread>
 #include <atomic>
 #include "X5Memory.hpp"
+#include "X5Retire.hpp"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -20,6 +21,16 @@ int main(){
         }});
         for(auto &job:jobs)job.join();
         assert(pool.used==0 && pool.left(123)==123);
+    }
+    {
+        uint64_t done=1;bool healthy=true;int polls=0;
+        auto wait=[&](uint64_t ticket){return x5::waitRetired(ticket,[&]{return healthy;},
+            [&]{return done;},[&]{++done;return ++polls<5;});};
+        assert(wait(1) && !polls);
+        assert(wait(6) && polls==5);
+        assert(!wait(9) && polls==6);
+        healthy=false;assert(!wait(0) && !wait(6));
+        assert(!x5::waitRetired(3,[&]{return true;},[]{return 2;},[]{return false;}));
     }
     return 0;
 }
