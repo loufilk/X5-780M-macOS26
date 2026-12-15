@@ -43,9 +43,12 @@ def verify(b,r):
     need('host checks passed' in r['policy'] and '912 callbacks' in r['r3'],'missing host tests')
     need((b/'r3-tests.log').read_text().count('cancellation OK')==3,'cancellation')
     need([r['video']['cli'][t]['frames_simulated'] for t in ('h264','main','main10')]==[360,48,48],'video')
+    asan=(b/'asan-combined.log').read_text()
+    need(asan.count("cancellation OK")==3 and "912 callbacks" in asan and "boundary=" in asan and
+         "ERROR: AddressSanitizer" not in asan,"combined ASan")
     isolated=json.loads((b/'isolated.json').read_text())
     need([t['stream'] for t in isolated]==[1,2,3] and all(t['passed'] and not t['exit'] for t in isolated),'isolated regressions')
-    return {'isolated_asan_passes':3,'build':c['build'],'imports':counts,'resolved':sum(counts.values()),'dependencies':dependencies,
+    return {'combined_asan_passes':1,'isolated_asan_passes':3,'build':c['build'],'imports':counts,'resolved':sum(counts.values()),'dependencies':dependencies,
         'objects':len(r['objects']),'tamper_checks':12,'metal_warnings':sum(r['userland']['metal_warnings'].values()),
         'simulated_callbacks':912,'actual_macOS_execution':False}
 def main(b):

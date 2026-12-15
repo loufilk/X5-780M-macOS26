@@ -1,3 +1,4 @@
+#include "X5Asan.h"
 #include "X5Recovery.hpp"
 #include "X5Cache.h"
 #include "X5Recycle.hpp"
@@ -135,6 +136,7 @@ static void usb(){
     }
 }
 int main(){
+    if(!x5_test_boundary())return 9;
     usb();
     power();
     monitors();

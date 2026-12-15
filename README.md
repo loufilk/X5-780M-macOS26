@@ -47,3 +47,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R9](docs/R9.md) 无线、音频、触控板与 USB 设备检查
 * [R10](docs/R10.md) 集成验证与复现说明
 * [R11](docs/R11.md) Windows ASan 最小复现与基线
+* [R12](docs/R12.md) Windows ASan 的进程边界保护

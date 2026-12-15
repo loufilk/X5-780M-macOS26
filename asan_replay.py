@@ -9,7 +9,7 @@ def summarize(data,rc,video):
         for lo,hi,name in re.findall(r'\[(0x\w+), (0x\w+)\].*?\|\| (\w+)',lines):
             if int(lo,16)<=int(fault[1],16)<=int(hi,16):zone=name
     completed=('912 callbacks' in lines and lines.count('cancellation OK')==3) if video else 'allocation checksum' in lines
-    return {'exit':rc,'completed':completed,'reported_address_range':zone,'ok':not rc and completed}
+    return {'exit':rc,'completed':completed,'reported_address_range':zone,'padding_recorded':'boundary=' in lines,'ok':not rc and completed}
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--runs',type=int,default=3)

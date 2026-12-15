@@ -1,3 +1,4 @@
+#include "X5Asan.h"
 #include "X5Queues.hpp"
 #include "X5Ddc.hpp"
 #include "X5Frame.hpp"
@@ -156,6 +157,7 @@ struct Receiver {
     }
 };
 int main(int argc,char **argv){
+    if(!x5_test_boundary())return 9;
     if(argc==2){
 #ifdef _WIN32
         if(_setmode(_fileno(stdin),_O_BINARY)<0) return 2;

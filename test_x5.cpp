@@ -1,3 +1,4 @@
+#include "X5Asan.h"
 #include "X5Layout.h"
 #include "X5Head.hpp"
 #include "X5Lease.hpp"
@@ -295,6 +296,7 @@ static void head(){
     CHECK(!x5::pitchValue(UINT32_MAX,7680,1920,pitch));
 }
 int main(){
+    if(!x5_test_boundary())return 9;
     regions(); lease(); head();
     layout(); display(); routing(); devices();
     std::printf("X5 native host checks passed: %u (synthetic, no hardware)\n",checks);
