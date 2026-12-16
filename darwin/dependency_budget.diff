@@ -1,0 +1,31 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG Darwin transport. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -681,10 +681,22 @@
+    r = acd_sync_cs_bind(dev->sync, &plan);
+    if (!r)
+       r = acd_sync_cs_batch(dev->sync, plan.signals, plan.n_signals, 0, engine);
+-   for (uint32_t i = 0; i < plan.n_waits && !r; i++)
+-      r = acd_sync_cs_wait_item(dev->sync, &plan.waits[i], ACD_CS_DEP_TIMEOUT_NS, engine);
+-   if (!r && plan.n_waits)
+-      r = acd_sync_cs_bind(dev->sync, &plan);
++   /* All dependencies share one elapsed-time budget, including preemption
++    * and final identity checks. Never multiply the cap by the chunk count. */
++   if (!r && plan.n_waits) {
++      const uint64_t begin = acd_kext_now_ns(dev->core->kext);
++      for (uint32_t i = 0; i < plan.n_waits && !r; i++) {
++         const uint64_t elapsed = acd_kext_now_ns(dev->core->kext) - begin;
++         if (elapsed >= ACD_CS_DEP_TIMEOUT_NS)
++            r = -ETIME;
++         else
++            r = acd_sync_cs_wait_item(dev->sync, &plan.waits[i], ACD_CS_DEP_TIMEOUT_NS - elapsed, engine);
++      }
++      if (!r)
++         r = acd_sync_cs_bind(dev->sync, &plan);
++      if (!r && acd_kext_now_ns(dev->core->kext) - begin >= ACD_CS_DEP_TIMEOUT_NS)
++         r = -ETIME;
++   }
+ 
+    uint64_t seq = 0;
+    if (!r)

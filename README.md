@@ -371,3 +371,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R322](docs/R322.md) Support pending Vulkan waits without forcing GPU completion
 * [R323](docs/R323.md) Keep waits bound to the original sync object across unlocks
 * [R324](docs/R324.md) Preserve dependency and signal identities across Darwin submission
+* [R325](docs/R325.md) Share one submission deadline across all RADV dependencies

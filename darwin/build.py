@@ -11,7 +11,7 @@ def extra(tree):
         header=tree/'src/amd/common/darwin'/name
         with header.open('xb') as f:
             f.write((HERE.parent/name).read_bytes().replace(b'\r\n',b'\n'))
-    for name in ('cpu','aco','ownership','board','lifetime','sync','submit','contract','startup','display','progress','lost','rings','ordering','dependencies','no_replay','signals','watermark','allocation','host_import','mapping','cpumap','hello_width','sentinel','context_reply','service_selection','binding','device_binding','atomic_payloads','available','incarnation','cs_identity'):
+    for name in ('cpu','aco','ownership','board','lifetime','sync','submit','contract','startup','display','progress','lost','rings','ordering','dependencies','no_replay','signals','watermark','allocation','host_import','mapping','cpumap','hello_width','sentinel','context_reply','service_selection','binding','device_binding','atomic_payloads','available','incarnation','cs_identity','dependency_budget'):
         delta=HERE/(name+'.diff')
         subprocess.run(['git','-c','core.autocrlf=false','apply','--whitespace=nowarn','-'],
             cwd=tree,input=delta.read_bytes().replace(b'\r\n',b'\n'),
