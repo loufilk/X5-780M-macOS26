@@ -9,6 +9,7 @@ struct MesHost {
     Memory regs{0x10000*4};
     unsigned fault=0,bursts=0,registers=0;
     unsigned packets=0,probes=0,adoptions=0,writes=0,closed=0;
+    unsigned invalidFrames=0;
     IOAccelPhxNativeClient reader;
     unsigned vramReads=0,tableReads=0;
     explicit MesHost(PhxBringup &g):gpu(g),reader(g){reader.privileged=true;}
@@ -172,6 +173,34 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
     if(sel==X5_SEL_MES_DATA){
         assert(n==2 && in[0]==X5_MES_V1 && length>0 && length<=1024 && !out && !size);
         auto &h=*activeHost;
+        if(!h.fault && in[1]>=0x2510000 && in[1]<0x2510800 && length==512){
+            uint32_t payload[128]{};
+            memcpy(payload,data,length);
+            const unsigned before=h.gpu.x5Mes.schedule.stage;
+            auto &v=*h.gpu.fbAper;
+            for(unsigned b=0;b<4096;++b){
+                auto &word=payload[b/32];
+                word^=1u<<(b%32);
+                assert(h.gpu.mesUpload(&h,in[1],payload,512)==kIOReturnBadArgument);
+                word^=1u<<(b%32);
+                assert(!h.gpu.gpuLock->held && h.gpu.x5Mes.schedule.stage==before);
+                assert(v.at(in[1]+4*(b/32))==0);
+                ++h.invalidFrames;
+            }
+        }
+        if(!h.fault && in[1]==0x2511010 && length==8){
+            auto &v=*h.gpu.fbAper;
+            const unsigned before=h.gpu.x5Mes.schedule.stage;
+            for(unsigned j=0;j<134;++j){
+                unsigned controls[]={4,5,8,9,16,17};
+                auto &word=v.at(j<128?0x2510000+h.packets*512+j*4:0x2511000+4*controls[j-128]);
+                word^=1;
+                assert(h.gpu.mesUpload(&h,in[1],data,8)==kIOReturnBadArgument);
+                word^=1;
+                assert(h.gpu.x5Mes.schedule.stage==before && read64(v,0x2511010)==128*h.packets);
+                ++h.invalidFrames;
+            }
+        }
         auto r=h.gpu.mesUpload(&h,in[1],data,uint32_t(length));
         if(r)fprintf(stderr,"MES write rejected offset %llu size %u\\n",
                      (unsigned long long)in[1],unsigned(length));

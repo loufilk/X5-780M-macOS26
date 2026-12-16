@@ -96,6 +96,8 @@ int main(int argc,char **argv){
     }
     assert(startMes(test)==0);
     test.verify();
+    assert(g.x5Mes.schedule.stage==17 && test.invalidFrames==16920);
+    fprintf(stderr,"16920 invalid scheduler inputs and publication races rejected\n");
     assert(g.vmidAlloc()==1);
     submission(g);
     assert(test.writes==77735 && test.bursts>256 && test.bursts<600);

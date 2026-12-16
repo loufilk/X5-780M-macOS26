@@ -1,5 +1,6 @@
 #pragma once
 #include "X5Mes.h"
+#include "X5Schedule.hpp"
 namespace x5 {
 // A single X5 start owns both queue probes. Losing the connection mid-start
 // leaves the hardware state unknown until a fresh lifecycle reset.
@@ -15,6 +16,7 @@ class MesOwner {
         return (k&1)?0:k;
     }
 public:
+    Schedule schedule{};
     unsigned state()const{
         auto v=load();
         return !v?X5_IDLE:v==done?X5_COMPLETE:v==stopped?X5_INTERRUPTED:X5_RESERVED;
@@ -31,7 +33,7 @@ public:
         auto v=load();
         if(v && !(v&1))replace(v,done);
     }
-    void reset(){__atomic_store_n(&token,uintptr_t(0),__ATOMIC_RELEASE);}
+    void reset(){schedule={};__atomic_store_n(&token,uintptr_t(0),__ATOMIC_RELEASE);}
 };
 
 // Each mutating call is serialized by the owning user client's lock. The
