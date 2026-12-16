@@ -1,0 +1,197 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_drm.h
++++ b/src/amd/common/darwin/ac_darwin_drm.h
+@@ -79,6 +79,9 @@
+  * dependency requires hardware retirement before posting the consumer. */
+ int acd_sync_cs_wait_ready(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t timeout_ns, uint32_t engine);
+ /* CS path: attaches the returned seqno to (handle, point); point 0 = binary payload. */
++struct acd_cs_sync;
++int acd_sync_cs_batch(struct util_sync_provider *p, const struct acd_cs_sync *items, uint32_t count,
++                      uint64_t seq, uint32_t engine);
+ int acd_sync_cs_attach(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t seq, uint32_t engine);
+ 
+ struct amdgpu_device;
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -672,6 +672,7 @@
+       return -EINVAL;
+    }
+    const uint32_t engine = plan.ibs[0].ip_type;
++   r = acd_sync_cs_batch(dev->sync, plan.signals, plan.n_signals, 0, engine);
+    for (uint32_t i = 0; i < plan.n_waits && !r; i++)
+       r = acd_sync_cs_wait_ready(dev->sync, plan.waits[i].handle, plan.waits[i].point, ACD_CS_DEP_TIMEOUT_NS, engine);
+ 
+@@ -679,8 +680,8 @@
+    if (!r)
+       r = acd_kext_submit(dev->core->kext, &plan, &seq);
+    /* SYNCOBJ_OUT / TIMELINE_SIGNAL: attach the returned seqno to each (handle, point). */
+-   for (uint32_t i = 0; i < plan.n_signals && !r; i++)
+-      r = acd_sync_cs_attach(dev->sync, plan.signals[i].handle, plan.signals[i].point, seq, engine);
++   if (!r)
++      r = acd_sync_cs_batch(dev->sync, plan.signals, plan.n_signals, seq, engine);
+ 
+    acd_cs_plan_fini(&plan);
+    if (r)
+--- a/src/amd/common/darwin/ac_darwin_sync.c
++++ b/src/amd/common/darwin/ac_darwin_sync.c
+@@ -22,6 +22,7 @@
+ 
+ #include "drm-uapi/drm.h"
+ #include "ac_darwin_drm.h"
++#include "ac_darwin_kext.h"
+ #include "util/u_sync_provider.h"
+ 
+ /* Longest slice of one backend wait: a CPU signal or a new attach is noticed within it. */
+@@ -40,7 +41,7 @@
+    uint64_t bin_seq;   /* binary payload pending on this kernel seqno (0 = none) */
+    uint64_t point;     /* highest signalled timeline point (CPU, or retired seqno folded in) */
+    struct acd_tl_entry *tl; /* timeline points pending on kernel seqnos */
+-   uint32_t tl_n, tl_cap;
++   uint32_t tl_n, tl_cap, x5_need;
+ };
+ 
+ /* State shared by a provider and its clones (vk_device owns a clone; the handle space is common). */
+@@ -405,6 +406,31 @@
+    return 0;
+ }
+ 
++/* Caller holds the sync mutex. Grow before changing a signal payload. */
++static bool
++x5_capacity(struct acd_syncobj *o, uint32_t extra)
++{
++   if (extra > UINT32_MAX - o->tl_n)
++      return false;
++   uint32_t need = o->tl_n + extra;
++   if (need <= o->tl_cap)
++      return true;
++   uint32_t cap = o->tl_cap ? o->tl_cap : 8;
++   while (cap < need && cap <= UINT32_MAX / 2)
++      cap *= 2;
++   if (cap < need)
++      cap = need;
++   size_t bytes;
++   if (__builtin_mul_overflow((size_t)cap, sizeof(*o->tl), &bytes))
++      return false;
++   struct acd_tl_entry *list = realloc(o->tl, bytes);
++   if (!list)
++      return false;
++   o->tl = list;
++   o->tl_cap = cap;
++   return true;
++}
++
+ /* Called with the provider lock after point_state selected a pending seq. */
+ static uint32_t
+ x5_engine(const struct acd_syncobj *o, uint64_t point, uint64_t seq)
+@@ -442,15 +468,9 @@
+          if (dst_point > dst->point)
+             dst->point = dst_point;
+       } else {
+-         if (dst->tl_n == dst->tl_cap) {
+-            uint32_t ncap = dst->tl_cap ? dst->tl_cap * 2 : 8;
+-            struct acd_tl_entry *t = realloc(dst->tl, ncap * sizeof(*t));
+-            if (!t) {
+-               pthread_mutex_unlock(&s->mtx);
+-               return SYNC_FAIL(ENOMEM);
+-            }
+-            dst->tl = t;
+-            dst->tl_cap = ncap;
++         if (!x5_capacity(dst, 1)) {
++            pthread_mutex_unlock(&s->mtx);
++            return SYNC_FAIL(ENOMEM);
+          }
+          dst->tl[dst->tl_n++] = (struct acd_tl_entry){.point = dst_point, .seq = seq, .engine = engine};
+       }
+@@ -550,38 +570,61 @@
+ }
+ 
+ int
++acd_sync_cs_batch(struct util_sync_provider *p, const struct acd_cs_sync *items,
++                  uint32_t count, uint64_t seq, uint32_t engine)
++{
++   if ((!items && count) || engine > AMDGPU_HW_IP_COMPUTE)
++      return -EINVAL;
++   if (!count)
++      return 0;
++   struct acd_sync *s = to_sync(p);
++   pthread_mutex_lock(&s->mtx);
++   int r = 0;
++   for (uint32_t i = 0; i < count; i++) {
++      struct acd_syncobj *o = lookup(s, items[i].handle);
++      if (!o) {
++         r = -EINVAL;
++         goto out;
++      }
++      o->x5_need = 0;
++   }
++   for (uint32_t i = 0; i < count; i++)
++      if (items[i].point)
++         lookup(s, items[i].handle)->x5_need++;
++   for (uint32_t i = 0; i < count; i++) {
++      struct acd_syncobj *o = lookup(s, items[i].handle);
++      if (o->x5_need) {
++         fold(s, o);
++         if (!x5_capacity(o, o->x5_need)) {
++            r = -ENOMEM;
++            goto out;
++         }
++         o->x5_need = 0;
++      }
++   }
++   if (!seq)
++      goto out; /* preflight only. Recheck after posting without holding the lock across IOKit. */
++   for (uint32_t i = 0; i < count; i++) {
++      struct acd_syncobj *o = lookup(s, items[i].handle);
++      if (!items[i].point) {
++         o->bin_cpu = false;
++         o->bin_seq = seq;
++         o->bin_engine = engine;
++      } else {
++         o->tl[o->tl_n++] = (struct acd_tl_entry){.point = items[i].point, .seq = seq, .engine = engine};
++      }
++   }
++   pthread_cond_broadcast(&s->cond);
++out:
++   pthread_mutex_unlock(&s->mtx);
++   return r;
++}
++
++int
+ acd_sync_cs_attach(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t seq, uint32_t engine)
+ {
+-   if (!seq || engine > AMDGPU_HW_IP_COMPUTE)
+-      return -EINVAL;
+-   struct acd_sync *s = to_sync(p);
+-   pthread_mutex_lock(&s->mtx);
+-   struct acd_syncobj *o = lookup(s, handle);
+-   if (!o) {
+-      pthread_mutex_unlock(&s->mtx);
+-      return -EINVAL;
+-   }
+-   if (point == 0) {
+-      o->bin_cpu = false;
+-      o->bin_seq = seq;
+-      o->bin_engine = engine;
+-   } else {
+-      fold(s, o);
+-      if (o->tl_n == o->tl_cap) {
+-         uint32_t ncap = o->tl_cap ? o->tl_cap * 2 : 8;
+-         struct acd_tl_entry *t = realloc(o->tl, ncap * sizeof(*t));
+-         if (!t) {
+-            pthread_mutex_unlock(&s->mtx);
+-            return -ENOMEM;
+-         }
+-         o->tl = t;
+-         o->tl_cap = ncap;
+-      }
+-      o->tl[o->tl_n++] = (struct acd_tl_entry){.point = point, .seq = seq, .engine = engine};
+-   }
+-   pthread_cond_broadcast(&s->cond);
+-   pthread_mutex_unlock(&s->mtx);
+-   return 0;
++   const struct acd_cs_sync item = {.handle = handle, .point = point, .timeline = point != 0};
++   return seq ? acd_sync_cs_batch(p, &item, 1, seq, engine) : -EINVAL;
+ }
+ 
+ static struct util_sync_provider *
