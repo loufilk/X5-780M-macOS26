@@ -88,3 +88,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R50](docs/R50.md) Share the draw oracle across Vulkan and Metal and verify the R50 build
 * [R51](docs/R51.md) Pin the exact Mesa source used for Phoenix
 * [R52](docs/R52.md) Lock all 17 backend patches and 37 source transitions
+* [R53](docs/R53.md) Reconstruct the complete RADV Darwin tree
