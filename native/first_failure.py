@@ -63,7 +63,15 @@ def diagnose(f,s,identity,*,legacy=False):
     known=status!=0
     if known:
         demand(io==IO_ERROR and 1<=command<=20 and identity['epoch']<=0x7fffff,'unbound PSP status')
-    if not failure:
+    tmr={}
+    if 'requested_bytes' in s:
+        requested=uint(s['requested_bytes'])
+        demand(not legacy and command==1 and io==0xe00002c7 and identity['epoch']<=0x7fffffff
+               and requested!=64<<20 and not known, 'unbound TMR size')
+        tmr['requested_bytes']=requested
+    if tmr:
+        reason='tmr-size'
+    elif not failure:
         demand(not io,'finish cannot have a transport failure')
         operation,reason='finish','close-or-provider'
     elif known:
@@ -74,10 +82,10 @@ def diagnose(f,s,identity,*,legacy=False):
         reason=s['reason']
         demand(reason=='reply-size' or (reason=='validation' and operation!='stage'),'invalid local reason')
     context={} if legacy else dict(identity,calls=n)
-    exact(s,dict(context,mode='firmware-stop',operation=operation,reason=reason,psp_command=command,payload=payload,
+    exact(s,dict(context,**tmr,mode='firmware-stop',operation=operation,reason=reason,psp_command=command,payload=payload,
                  chunks=chunks,loads=loads,io_result=io,status_known=known,psp_status=status,retry=False))
     # A four-step failure transcript is never a successful hardware session.
-    return dict(context_checked=not legacy,outcome='reported-failure',operation=operation,reason=reason,failed_call=failure or None,
+    return dict(**tmr,context_checked=not legacy,outcome='reported-failure',operation=operation,reason=reason,failed_call=failure or None,
                 last_call=n,psp_command=command or None,payload=payload or None,
                 known_status=hex(status) if known and not legacy else None,completed_chunks=chunks,completed_loads=loads,
                 hardware_verified=False,successful_session=False,probes_launched=False)

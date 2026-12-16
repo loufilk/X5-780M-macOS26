@@ -25,6 +25,9 @@ def run():
             raise ValueError('incomplete connection coverage')
         if result.stdout.count('15 typed PSP status checks passed')!=1:
             raise ValueError('incomplete PSP registry checks')
+        if result.stdout.count('15 typed TMR size checks passed')!=1:
+            raise ValueError('incomplete TMR mismatch registry checks')
+        print('15 typed TMR size checks passed')
         print('15 typed PSP status checks passed')
         print('Eight connection, identity and live layout cases')
         print('21 single close and provider rediscovery cases passed')

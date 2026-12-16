@@ -1,10 +1,11 @@
 // The device and its return codes are synthetic. No system firmware calls.
 #include "StartupFixture.hpp"
-constexpr uint32_t kIOReturnIOError=0xe00002ca, kIOReturnTimeout=0xe00002d6;
+constexpr uint32_t kIOReturnIOError=0xe00002ca, kIOReturnTimeout=0xe00002d6, kIOReturnUnsupported=0xe00002c7;
 #include "BootReport.hpp"
 struct Provider {
     uint64_t entry=1001;
     struct { uint64_t parent=1004; } initial;
+    bool tmrMismatch(uint32_t &bytes)const{bytes=32u<<20;return true;}
     uint32_t rejection(unsigned command) const {return command ? 0xffff0006u:0;}
 };
 int main(){
@@ -29,6 +30,14 @@ int main(){
             assert(r.failed==i && r.calls==i && host.calls==i);
             assert(reportFirmware(dev,r,false)==6);
         }
+    }
+    {
+        Host mismatch{0,7,0};
+        mismatch.injected=kIOReturnUnsupported;
+        mismatch.input=&images;
+        Receipt stopped{};
+        assert(!BootClient(mismatch,stopped).start(images,9) && stopped.command==1);
+        assert(reportFirmware(dev,stopped,false)==6);
     }
     Host host{};
     host.input=&images;

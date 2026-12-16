@@ -127,6 +127,21 @@ int main(){
         clean();
     }
     puts("15 typed PSP status checks passed");
+    for(unsigned i=0;i<=14;++i){
+        regStage=1;
+        {
+            x5client::Device d;
+            assert(d.connect(X5_COLD,true));
+            regStage=i==1?1:4;
+            if(i==2)++d.epoch;
+            if(i>=3){ordinal=reads+(i<=8?25:26);mutation=(i-3)%6+1;}
+            uint32_t size=77;
+            assert(d.tmrMismatch(size)==(i==0));
+            assert(size==(i?77u:0x02000000u));
+        }
+        clean();
+    }
+    puts("15 typed TMR size checks passed");
     unsigned failures=0;
     X5Status a{};
     for(regStage=0;regStage<=3;regStage++){

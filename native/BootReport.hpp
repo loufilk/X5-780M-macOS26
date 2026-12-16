@@ -16,17 +16,22 @@ int reportFirmware(Provider &dev, const Receipt &r, bool ok) {
     if (!ok) {
         // Never inspect IOConnectCallMethod output on a failed transport.
         const uint32_t status=r.transport==uint32_t(kIOReturnIOError)?dev.rejection(r.command):0;
-        const char *reason=r.acknowledged?"close-or-provider":status?"psp-rejection":
+        uint32_t bytes=0;
+        const bool different=r.command==1 && r.transport==uint32_t(kIOReturnUnsupported) &&
+                             dev.tmrMismatch(bytes);
+        const char *reason=r.acknowledged?"close-or-provider":different?"tmr-size":status?"psp-rejection":
             r.transport==uint32_t(kIOReturnTimeout)?"timeout":r.transport?"io-error":
             r.malformed?"reply-size":"validation";
         fprintf(stderr,"{\"mode\":\"firmware-stop\",\"operation\":\"%s\",\"reason\":\"%s\","
                 "\"service\":%llu,\"parent\":%llu,\"epoch\":%llu,\"calls\":%u,"
                 "\"psp_command\":%u,\"payload\":%u,\"chunks\":%u,\"loads\":%u,"
-                "\"io_result\":%u,\"status_known\":%s,\"psp_status\":%u,\"retry\":false}\n",
+                "\"io_result\":%u,\"status_known\":%s,\"psp_status\":%u,\"retry\":false",
                 r.acknowledged?"finish":r.operation,reason,
                 (unsigned long long)dev.entry,(unsigned long long)dev.initial.parent,
                 (unsigned long long)r.epoch,r.calls,r.command,r.payload,r.chunks,r.loads,
                 r.transport,status?"true":"false",status);
+        if(different)fprintf(stderr,",\"requested_bytes\":%u",bytes);
+        fputs("}\n",stderr);
     }
     return ok ? 0 : 6;
 }

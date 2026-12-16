@@ -64,6 +64,7 @@ static CFTypeRef IORegistryEntryCreateCFProperty(unsigned entry,CFStringRef key,
         {"phx-fb-size",kNumber,256<<20},{"phx-fb-aper-len",kNumber,256<<20},
         {"phx-x5-topology-assumed",kBoolean,0},{"phx-x5-online",kBoolean,regStage!=0},
         {"phx-x5-wake-held",kBoolean,0},{"phx-debug",kBoolean,1},{"phx-x5-queues-ready",kBoolean,ready},
+        {"phx-x5-tmr-stop",kNumber,INT64_C(0x102000000)},
         {"phx-x5-psp-stop",kNumber,INT64_C(0x102ffff0006)},
         {"phx-topology-cu",kNumber,12},{"phx-topology-rb-mask",kNumber,13}
     };

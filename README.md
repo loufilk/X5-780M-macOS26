@@ -356,3 +356,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R307](docs/R307.md) Validate the live aperture on both sides of PSP ring creation
 * [R308](docs/R308.md) Reject stale PSP completions after a framebuffer remap
 * [R309](docs/R309.md) Keep a wake-scoped record of mismatched TMR requirements
+* [R310](docs/R310.md) Report a verified TMR size conflict separately from a PSP rejection

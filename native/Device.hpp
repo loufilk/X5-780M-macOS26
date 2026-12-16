@@ -20,8 +20,8 @@ struct Device {
     }
     // Called only on a failed command while the same service and port
     // are still held. Ignore a missing, stale or changing diagnostic.
-    uint32_t rejection(unsigned ordinal) const {
-        if(!port || !service || !ordinal || ordinal>20 || initial.phase!=X5_COLD ||
+    uint64_t failureSample(CFStringRef field) const {
+        if(!port || !service || initial.phase!=X5_COLD ||
            !initial.debug || !epoch)return 0;
         X5Status a{},b{};
         uint64_t first=0,second=0;
@@ -29,10 +29,16 @@ struct Device {
            a.epoch!=epoch || !a.online || a.held || !a.debug || a.ready ||
            a.boot!=X5_RESERVED || a.mes!=X5_IDLE || a.startup!=1 ||
            a.command!=initial.command || a.flush!=initial.flush || !x5_same(a.layout,initial.layout) ||
-           !x5_number(service,CFSTR("phx-x5-psp-stop"),&first) ||
-           !x5_number(service,CFSTR("phx-x5-psp-stop"),&second) || first!=second ||
+           !x5_number(service,field,&first) || !x5_number(service,field,&second) || first!=second ||
            !x5_registry_read(service,&b) || !x5_equal_status(&a,&b))return 0;
-        return x5::pspFailure(first,epoch,ordinal);
+        return first;
+    }
+    uint32_t rejection(unsigned ordinal) const {
+        if(!ordinal || ordinal>20)return 0;
+        return x5::pspFailure(failureSample(CFSTR("phx-x5-psp-stop")),epoch,ordinal);
+    }
+    bool tmrMismatch(uint32_t &size) const {
+        return x5::tmrMismatch(failureSample(CFSTR("phx-x5-tmr-stop")),epoch,size);
     }
     bool phaseOf(io_service_t selected,unsigned expected) const {
         X5Status now{};
