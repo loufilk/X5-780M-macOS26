@@ -25,12 +25,12 @@ def main():
     extract(a.archive,tree)
     apply(tree,a.cobalt,a.phoenix)
     extra(tree)
-    for patch in ['windows','fixture','observe','engines','bridge','bridge_wait']:
+    for patch in ['windows','fixture','observe','engines','bridge','bridge_wait','strict']:
         subprocess.run(['git','-c','core.autocrlf=false','apply','--whitespace=nowarn','-'],
                        cwd=tree,input=(HERE/(patch+'.diff')).read_bytes().replace(b'\r\n',b'\n'),
                        env=dict(os.environ,GIT_CEILING_DIRECTORIES=str(out)),check=True)
     b=out/'b'
-    args=[v for v in OPTIONS if not v.startswith(('-Dcpp_link_args','-Dwerror'))]
+    args=[v for v in OPTIONS if not v.startswith('-Dcpp_link_args')]
     subprocess.run(['meson','setup',b,tree,*args],cwd=out,check=True)
     subprocess.run(['ninja','-C',b,'-j',str(a.j)],cwd=out,check=True)
     dll=b/'src/amd/vulkan/vulkan_radeon.dll'

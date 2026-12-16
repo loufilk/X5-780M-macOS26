@@ -209,3 +209,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R171](docs/R171.md) Keep asynchronous Metal staging alive when completion is uncertain
 * [R172](docs/R172.md) Serialize all driver queue calls and require fallback image completion
 * [R173](docs/R173.md) Test exact plugin clear and sparse queue failure paths
+* [R174](docs/R174.md) Enable warnings as errors for the complete Windows RADV test build
