@@ -11,6 +11,7 @@ struct MesHost {
     unsigned packets=0,probes=0,adoptions=0,writes=0,closed=0;
     unsigned timeChecks=0;
     unsigned proofSamples=0,scratchSamples=0;
+    unsigned invalidClears=0;
     unsigned invalidFrames=0,fenceSamples=0,statusSamples=0;
     IOAccelPhxNativeClient reader;
     unsigned vramReads=0,tableReads=0;
@@ -232,6 +233,22 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
                 assert(!h.gpu.gpuLock->held && h.gpu.x5Mes.schedule.stage==before);
                 assert(v.at(in[1]+4*(b/32))==0);
                 ++h.invalidFrames;
+            }
+        }
+        if(!h.fault && in[1]==0x2511040 && length==16){
+            auto &v=*h.gpu.fbAper;
+            const auto before=h.gpu.x5Mes.schedule.stage;
+            assert(before==5+3*h.packets);
+            for(unsigned offset:{16,20,32,36,64,68}){
+                auto &word=v.at(0x2511000+offset);
+                for(unsigned b=0;b<32;b++){
+                    const auto saved=word^(1u<<b);
+                    word=saved;
+                    assert(upload(data,16)==kIOReturnBadArgument && word==saved);
+                    assert(!h.gpu.gpuLock->held && h.gpu.x5Mes.schedule.stage==before);
+                    word^=1u<<b;
+                    ++h.invalidClears;
+                }
             }
         }
         if(!h.fault && in[1]==0x2511010 && length==8){

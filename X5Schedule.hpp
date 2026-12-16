@@ -39,6 +39,20 @@ struct Schedule {
         }
         p[64]=0x400b1;put(p,66,shadow+32);p[68]=index+1;
     }
+    // Do not let the next status clear destroy the previous command's only
+    // remaining acknowledgment. Check the full 64-bit shadow, fence and status.
+    bool acknowledged(const volatile uint32_t *vram,unsigned count) const {
+        if(!vram || count>4 || stage!=5+3*count)return false;
+        const auto *w=vram+wb/4;
+        auto valid=[&](){
+            return w[4]==count*128 && !w[5] && w[8]==count && !w[9] &&
+                w[16]==unsigned(count!=0) && !w[17];
+        };
+        __asm__ __volatile__("mfence" ::: "memory");
+        if(!valid())return false;
+        __asm__ __volatile__("mfence" ::: "memory");
+        return valid();
+    }
     bool upload(uint64_t off,const uint32_t *data,uint32_t bytes,uint64_t mc,
                 const volatile uint32_t *vram,unsigned adopted){
         if(!data || !vram || !mc || mc>=(1ull<<48) || stage>=17 ||
@@ -50,7 +64,8 @@ struct Schedule {
             const unsigned n=(stage-5)/3, phase=(stage-5)%3;
             const uint64_t at=ring+n*512;
             if(phase==0){
-                if(off!=wb+64 || bytes!=16 || data[0] || data[1] || data[2] || data[3])return false;
+                if(off!=wb+64 || bytes!=16 || data[0] || data[1] || data[2] || data[3] ||
+                   !acknowledged(vram,n))return false;
             }else{
                 uint32_t expected[128]{};
                 request(expected,mc,n);

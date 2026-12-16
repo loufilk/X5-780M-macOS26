@@ -125,7 +125,8 @@ int main(int argc,char **argv){
     }
     assert(startMes(test)==0);
     test.verify();
-    assert(test.timeChecks==18);
+    assert(test.timeChecks==18 && test.invalidClears==768);
+    fprintf(stderr,"768 premature or incoherent status clears rejected\n");
     assert(g.x5Mes.schedule.stage==17 && test.invalidFrames==16920);
     fprintf(stderr,"16920 invalid scheduler inputs and publication races rejected\n");
     assert(g.vmidAlloc()==1);
