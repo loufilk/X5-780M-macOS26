@@ -50,10 +50,10 @@ static uint64_t post(PhxBringup &g,bool gfx,const uint64_t *va,const uint32_t *d
     const auto expect=g.gSeq+1;
     const auto tail=q.tail;
     uint64_t seq=0;
-    assert(g.gpuSubmit(91,gfx,va,dw,n,&seq)==kIOReturnSuccess);
+    assert(g.gpuSubmit(1,gfx,va,dw,n,&seq)==kIOReturnSuccess);
     assert(!g.gpuLock->held && g.flushes==flushed+2 && seq==expect && g.x5Last[gfx]==seq);
     assert(g.hwv[0].lastSeq==seq && q.tail==tail+1 && q.fseq[tail%64]==seq);
-    assert(q.fend[tail%64]==q.wptr && q.fvmid[tail%64]==8 && q.fbinding[tail%64]==17);
+    assert(q.fend[tail%64]==q.wptr && q.fvmid[tail%64]==8 && q.fbinding[tail%64]==g.hwv[0].binding);
     uint64_t pos=start;
     auto check=[&](uint32_t word){
         assert(g.fbAper->at(q.ringOff+4*(pos%q.ringDw))==word);
@@ -83,7 +83,7 @@ static void badBuffers(PhxBringup &g,bool gfx){
     uint32_t dw[2]={1,16};
     auto bad=[&](uint64_t addr,uint32_t size,uint32_t n=2){
         va[1]=addr;dw[1]=size;
-        assert(g.gpuSubmit(91,gfx,va,dw,n,&seq)==kIOReturnBadArgument);
+        assert(g.gpuSubmit(1,gfx,va,dw,n,&seq)==kIOReturnBadArgument);
         assert(seq==42 && g.gSeq==issued && q.wptr==before.wptr && q.tail==before.tail);
         assert(flushed==g.flushes && door==read64(g.db,q.dbByte) && !g.gpuLock->held);
     };
@@ -135,6 +135,7 @@ static void queues(PhxBringup &g,unsigned index){
     adopt(g,index,index==1);
     adopt(g,!index);
     assert(g.gpuReady() && g.x5Topology.enabled_rb_pipes_mask==13);
+    assert(g.vmidAlloc()==1);
     badBuffers(g,true);badBuffers(g,false);
     submission(g);
     foreignFence(g,true);foreignFence(g,false);

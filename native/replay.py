@@ -15,9 +15,10 @@ PORT+=['rawFence', 'queueFence', 'adoptQueue']
 PORT+=['ringPut', 'gpuSubmit', 'gpuRetired', 'gpuRetiredLocked']
 
 PORT+=['mesState','mesUpload']
+PORT+=['ptTable','ptTablePhys','vmPte','vmFlushTlb','vmidAlloc','vmBind','vmidFree','vmMap','vmUnmap']
 CLIENT=['ibCovered','doSubmit','retireFences','doWaitSeq']
 def method(text,key,owner="PhxBringup"):
-    pattern=r'^(?:IOReturn|void|bool|uint32_t|uint64_t) '+owner+'::'+key+r'\([^;{]*?\)(?: const)? \{.*?^\}'
+    pattern=r'^(?:IOReturn|void|bool|uint32_t|uint64_t|uint64_t \*) ?'+owner+'::'+key+r'\([^;{]*?\)(?: const)? \{.*?^\}'
     matches=re.findall(pattern,text,re.M|re.S)
     check(len(matches)==1,'kernel method '+key)
     return matches[0]
@@ -31,6 +32,13 @@ def prepare(base,tmp):
         out.write_bytes(data)
     source=base/'src/phxbringup/PhxBringup.cpp'
     text=patch_data('gpu',source.name,source.read_bytes()).decode()
+    first=text.index('    static constexpr uint32_t kPtChunkBytes')
+    last=text.index('    uint64_t *ptTable(',first)
+    fields=text[first:last].replace('    uint32_t vmBind(uint32_t handle);','')
+    (tmp/'VmFields.inc').write_text(fields,encoding='utf8',newline='\n')
+    begin=text.index('static constexpr uint32_t kFirstUserVmid')
+    end=text.index('static inline void flushLine',begin)
+    (tmp/'VmConstants.inc').write_text(text[begin:end],encoding='utf8',newline='\n')
     methods=[method(text,key) for key in PORT]
     frame=re.search(r'^struct PhxGfxRbFrame \{.*?^static_assert\(sizeof\(PhxGfxRbFrame\).*?;',text,re.M|re.S)
     check(frame,'missing PSP frame')

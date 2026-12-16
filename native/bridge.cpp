@@ -18,7 +18,7 @@ struct StandIn {
         host.verify();
         fprintf(stderr,"X5 kernel startup %u dwords %u uploads %u registers\n",
                 host.writes,host.bursts,host.registers);
-        assert(gpu.gpuReady() && gpu.gSeq==0);
+        assert(gpu.gpuReady() && gpu.gSeq==0 && gpu.vmidAlloc()==1);
     }
 };
 static StandIn &standIn(){static StandIn s;return s;}

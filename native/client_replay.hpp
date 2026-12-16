@@ -5,12 +5,6 @@
 #include "ClientFunctions.inc"
 static constexpr uint64_t kVaMask=(1ull<<48)-1;
 static constexpr int kMaxMaps=4096;
-class IOMemoryDescriptor {
-public:
-    unsigned refs=1;
-    void retain(){++refs;}
-    void release(){assert(refs>1);--refs;}
-};
 static void *IOMallocZero(size_t n){return calloc(1,n);}
 static void IOFree(void *p,size_t){free(p);}
 struct IOAccelPhxNativeClient {
@@ -26,7 +20,7 @@ struct IOAccelPhxNativeClient {
     uint64_t x5Opened,emitted=0,lastSeq=0,x5Submits[2]{};
     IOLock mutex;
     IOLock *lock=&mutex;
-    uint32_t vmid=91;
+    uint32_t vmid=1;
     IOMemoryDescriptor mem;
     struct Bo {uint8_t *kva;uint64_t size;IOMemoryDescriptor *md;};
     uint32_t fenceHandle=1;

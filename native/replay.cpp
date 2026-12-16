@@ -20,11 +20,12 @@
 #include "Frame.inc"
 static uint64_t mach_absolute_time(){return 1;}
 static bool x5Wait(uint64_t started,uint64_t=0){assert(started==1);return false;}
-static constexpr uint32_t kFirstUserVmid=8,kNumUserVmids=8;
+#include "vm_memory.hpp"
+#include "VmConstants.inc"
 template<typename... A> static void IOLog(A...){}
 enum IOReturn {kIOReturnSuccess,kIOReturnNotReady,kIOReturnBadArgument,kIOReturnNotPermitted,
     kIOReturnExclusiveAccess,kIOReturnTimeout,kIOReturnIOError,kIOReturnUnsupported,kIOReturnBusy,
-    kIOReturnNotFound,kIOReturnNoResources,kIOReturnNoMemory,kIOReturnNotOpen};
+    kIOReturnNotFound,kIOReturnNoResources,kIOReturnNoMemory,kIOReturnNotOpen,kIOReturnVMError};
 struct IOExternalMethodArguments {
     uint32_t scalarInputCount{},scalarOutputCount{},structureInputSize{},structureOutputSize{};
     const void *structureInput{},*structureInputDescriptor{},*structureOutputDescriptor{};
@@ -52,7 +53,7 @@ struct PhxBringup {
     using GpuQueue=PhxGpuQueue;
     GpuQueue gq[2]{};
     uint64_t gSeq=0,x5Last[2]{};
-    bool x5DmaSeen=false,queuePublished=false,hangCall=true,healthy=true;
+    bool x5DmaSeen=false,queuePublished=false,hangCall=true,vmFaulted=false;
     phx_topology x5Topology{};
     Memory db{4096};
     Memory *doorbellMap=&db;
@@ -60,12 +61,15 @@ struct PhxBringup {
     IOLock *gpuLock=&gpu;
     uint32_t scratch[2]{},rb=0x20,gb=0x242;
     bool isSleeping=false;
-    struct {uint64_t lastSeq=0,binding=17;} hwv[kNumUserVmids];
-    bool vmCtx(uint32_t handle) const{return handle==91;}
-    uint32_t vmBind(uint32_t handle) const{assert(vmCtx(handle) && gpuLock->held);return 8;}
+#include "VmFields.inc"
+    ~PhxBringup(){for(auto &c:vm)for(auto *p:c.chunk)if(p)p->release();}
+    bool isStopped()const{return false;}
+    uint32_t ack=0;
+    bool dropFlush=false;
+    Memory ctxRegs{0x3000*4};
     bool debugEnabled()const{return false;}
     bool x5Live(uint64_t t)const{return x5Queues.current(t);}
-    bool vmHealthy()const{return healthy;}
+    bool vmHealthy()const{return !vmFaulted;}
     bool gpuReady() const{return x5Start.ready() && x5Queues.ready();}
     IOLock mailbox;
     IOLock *smuLock=&mailbox;
@@ -98,6 +102,7 @@ struct PhxBringup {
     uint32_t rreg(uint32_t reg)const{
         if(gpuLock->held){
             switch(reg){
+            case kRegInvEng17Ack:return ack;
             case 0xc040:case 0xc041:return scratch[reg-0xc040];
             case 0x1260+0x13dd:return rb;
             case 0x1260+0x13de:return gb;
@@ -115,6 +120,12 @@ struct PhxBringup {
         }
     }
     void wreg(uint32_t reg,uint32_t val){
+        if(gpuLock->held){
+            assert(reg>=0x28e8 && reg<=0x29b2);
+            ctxRegs.at(reg*4)=val;
+            if(reg==kRegInvEng17Req)ack=dropFlush?UINT32_MAX:val&0xffff;
+            return;
+        }
         assert(smuLock->held);
         switch(reg){
         case PHX_PSP_C2PMSG_69:assert(val==uint32_t(ringMc));break;
@@ -168,6 +179,7 @@ struct PhxBringup {
 #include "Port.inc"
 #include "queue_replay.hpp"
 #include "client_replay.hpp"
+#include "vm_replay.hpp"
 
 using Inputs=std::vector<uint8_t>[18];
 static IOReturn stage(PhxBringup &gpu,Inputs &bytes,unsigned i){
@@ -277,6 +289,7 @@ int main(){
         assert(!g.mesState(&g,0,state) && x5_mes_state(state,1,X5_COMPLETE,3));
         assert(g.mesState(&g,1,state)==kIOReturnNotReady);
         clientTest(g,i);
+        vmTest(g);
     }
     puts("Posted and inspected both kernel PM4 routes, wrap and out-of-order retirement");
     puts("Both queue adoption orders passed, 20 invalid proof and topology cases rejected");
