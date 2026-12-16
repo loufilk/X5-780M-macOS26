@@ -3,6 +3,7 @@
 // These digests describe only the deterministic X5 Mesa fixture. Never
 // compare real kernel addresses to test addresses or export the raw buffers.
 #include "Transfer.hpp"
+#include "X5Edge.h"
 namespace edgepackets {
 using namespace x5transfer;
 constexpr Pin pinned[]={
@@ -25,6 +26,64 @@ constexpr Pin pinned[]={
 struct Work {
     const uint8_t *head=nullptr,*body=nullptr;
     uint32_t bytes=0;
+    unsigned launches=0,positions=0;
+    // Interpret just the register sequence emitted by this reviewed fixture.
+    // Verify workgroup extents, nominal pitch and unique 3D coverage separately
+    // from the packet digest; no shader is executed.
+    bool coverage(unsigned which){
+        if(!body || which>=X5_EDGE_N || !bytes || bytes%4 || bytes>3264)return false;
+        launches=positions=0;
+        uint8_t seen[32*18*10]={};
+        const auto &s=x5_edge_shapes[which];
+        const unsigned expected[X5_EDGE_N]={27,12,1,8,12,18};
+        const unsigned n=bytes/4;
+        uint32_t local[3]={},first[3]={},count[3]={};
+        unsigned phase=0;
+        for(unsigned k=0;k<n;){
+            uint32_t op=word(body,k);
+            unsigned length=op==0x80000000?1:2+((op>>16)&0x3fff);
+            if((op>>30)<2 || length>n-k)return false;
+            if(op==0xc0037600 && word(body,k+1)==0x207){
+                if(phase)return false;
+                for(unsigned i=0;i<3;i++)local[i]=word(body,k+2+i);
+            }else if(op==0xc0097600 && word(body,k+1)==0x241){
+                if(phase || word(body,k+9) || word(body,k+10))return false;
+                uint32_t packed=0;
+                for(unsigned i=0;i<3;i++){
+                    if(word(body,k+6+i)!=s.grid[i])return false;
+                    first[i]=word(body,k+2+i);
+                    packed|=(s.local[i]-1)<<(10*i);
+                }
+                if(word(body,k+5)!=packed)return false;
+                phase=1;
+            }else if(op==0xc0037600 && word(body,k+1)==0x24a){
+                if(phase!=1)return false;
+                for(unsigned i=0;i<3;i++)count[i]=word(body,k+2+i);
+                phase=2;
+            }else if(op==0xc0031502){
+                if(phase!=2 || (word(body,k+4)&~0x8000u)!=0x2045)return false;
+                uint32_t start[3],end[3];
+                for(unsigned i=0;i<3;i++){
+                    if(!count[i] || count[i]>2 || count[i]!=word(body,k+1+i) ||
+                       first[i]>(s.grid[i]-1)/s.local[i])return false;
+                    start[i]=first[i]*s.local[i];
+                    unsigned remain=s.grid[i]-start[i];
+                    if(local[i]!=(s.local[i]<remain?s.local[i]:remain))return false;
+                    end[i]=start[i]+count[i]*local[i];
+                    if(end[i]>s.grid[i])return false;
+                }
+                for(unsigned z=start[2];z<end[2];++z)
+                for(unsigned y=start[1];y<end[1];++y)
+                for(unsigned x=start[0];x<end[0];++x){
+                    if(seen[x+32*(y+18*z)]++)return false;
+                    ++positions;
+                }
+                phase=0;++launches;
+            }else if(phase)return false;
+            k+=length;
+        }
+        return !phase && launches==expected[which] && positions==s.grid[0]*s.grid[1]*s.grid[2];
+    }
     bool check(const Views &v,const phxn_cs_ib pair[2],bool gfx,uint64_t sequence){
         if(!pair || sequence>=6)return false;
         unsigned base=gfx?0:7;
@@ -39,7 +98,7 @@ struct Work {
             if(!linked || !sha256(init,linked) || word(linked,205)!=0x80)return false;
         }else if(word(head,4)!=0xc0017600 || word(head,5)!=0x20d || word(head,6)!=0x80)return false;
         bytes=b.bytes;
-        return true;
+        return coverage(unsigned(sequence));
     }
 };
 }

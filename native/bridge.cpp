@@ -140,6 +140,7 @@ uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigne
     edgepackets::Work work;
     const x5transfer::Views source{rows,count,views};
     if(!work.check(source,pair,gfx,prior))return 0;
+    fprintf(stderr,"X5 edge decoded %u launches %u positions\n",work.launches,work.positions);
     fprintf(stderr,"X5 checked edge IB %u bytes\n",work.bytes);
 #else
     x5transfer::Plan plan;
