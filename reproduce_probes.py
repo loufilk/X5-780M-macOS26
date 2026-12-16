@@ -28,7 +28,7 @@ def main():
         if (magic,cpu,kind)!=(0xfeedfacf,0x1000007,2):raise ValueError('Mach-O architecture or type')
         imports=set(run(env.get('LLVM_NM','llvm-nm'),'-ju','X5Devices').splitlines())
         required={'_MTLCopyAllDevices','_IORegistryEntryIDMatching','_AudioObjectGetPropertyData',
-                  '_CMVideoFormatDescriptionGetDimensions','_sysctlbyname','_getifaddrs'}
+                  '_CMVideoFormatDescriptionGetDimensions','_sysctlbyname','_getifaddrs','_dladdr','_dlopen','_dlsym','_class_getImageName'}
         if required-imports:raise ValueError('missing imports '+repr(sorted(required-imports)))
-        print('X5Devices x86_64 macOS 26 linked, six probe imports verified. No runtime or MSL compilation.')
+        print('X5Devices x86_64 macOS 26 linked, ten probe imports verified. No runtime or MSL compilation.')
 if __name__=='__main__':main()

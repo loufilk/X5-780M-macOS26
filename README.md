@@ -128,3 +128,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R90](docs/R90.md) Run the same Metal source offscreen through Windows Vulkan
 * [R91](docs/R91.md) Validate both words from every Metal compute thread
 * [R92](docs/R92.md) Link a native Metal compute readback mode
+* [R93](docs/R93.md) Check the loaded RADV image around a native Metal trial

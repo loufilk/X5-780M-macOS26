@@ -210,7 +210,28 @@ static int x5Compute(id<MTLDevice> gpu){
     printf("{\"metal_compute\":8192,\"metal_simd\":%u}\n",(unsigned)width);
     return 0;
 }
-static int graphics(bool draw,bool compute){
+#include <dlfcn.h>
+#include <limits.h>
+#include <objc/runtime.h>
+#include "X5Provider.h"
+static bool x5Provider(id<MTLDevice> gpu){
+    char plugin[PATH_MAX],expected[PATH_MAX],image[PATH_MAX];
+    const char *owner=class_getImageName(object_getClass(gpu));
+    if(!owner || !realpath(owner,plugin) || !x5_sibling(plugin,expected,sizeof expected))return false;
+    if(!realpath(expected,image) || strcmp(image,expected))return false;
+    void *lib=dlopen(expected,RTLD_NOLOAD|RTLD_NOW|RTLD_LOCAL|RTLD_FIRST);
+    if(!lib)return false;
+    void *symbol=dlsym(lib,"x5_radv_contract_v1");
+    Dl_info info={0};
+    typedef uint64_t (*Contract)(void);
+    bool matched=symbol && dladdr(symbol,&info) && info.dli_fname &&
+        realpath(info.dli_fname,image) && !strcmp(expected,image) && ((Contract)symbol)()==X5_RADV_COOKIE;
+    dlclose(lib);
+    return matched;
+}
+static int x5Render(id<MTLDevice> gpu,bool draw);
+typedef enum { X5Clear,X5Draw,X5Compute,X5Native } X5ModeProbe;
+static int graphics(X5ModeProbe mode){
     id<MTLDevice> gpu=nil;
     for(id<MTLDevice> dev in MTLCopyAllDevices()){
         if(!x5Physical(dev.registryID))continue;
@@ -218,7 +239,20 @@ static int graphics(bool draw,bool compute){
         gpu=dev;
     }
     if(!gpu)return 6;
-    if(compute)return x5Compute(gpu);
+    if(mode==X5Compute)return x5Compute(gpu);
+    if(mode!=X5Native)return x5Render(gpu,mode==X5Draw);
+    // Check the already loaded sibling before and after using the same device.
+    id<MTLCommandQueue> bootstrap=[gpu newCommandQueue];
+    if(!bootstrap || !x5Provider(gpu))return 21;
+    int rc=x5Compute(gpu);
+    if(!rc)rc=x5Render(gpu,false);
+    if(!rc)rc=x5Render(gpu,true);
+    if(rc)return rc;
+    if(!x5Provider(gpu))return 21;
+    puts("{\"target\":\"X5HP4NAG\",\"paired_radv\":true}");
+    return 0;
+}
+static int x5Render(id<MTLDevice> gpu,bool draw){
     id<MTLRenderPipelineState> pipeline=draw?x5Pipeline(gpu):nil;
     if(draw && !pipeline)return 15;
     enum {width=256,height=144,pitch=width*4,bytes=pitch*height};
@@ -349,9 +383,10 @@ static unsigned scan(void){
 int main(int argc,const char **argv){
     if(argc==2 && !strcmp(argv[1],"--audio")){int in=endpoint(1),out=endpoint(0);return in && out?0:4;}
     if(argc==2 && !strcmp(argv[1],"--camera")){@autoreleasepool{return cameras();}}
-    if(argc==2 && !strcmp(argv[1],"--graphics")){@autoreleasepool{return graphics(false,false);}}
-    if(argc==2 && !strcmp(argv[1],"--compute")){@autoreleasepool{return graphics(false,true);}}
-    if(argc==2 && !strcmp(argv[1],"--draw")){@autoreleasepool{return graphics(true,false);}}
+    if(argc==2 && !strcmp(argv[1],"--graphics")){@autoreleasepool{return graphics(X5Clear);}}
+    if(argc==2 && !strcmp(argv[1],"--compute")){@autoreleasepool{return graphics(X5Compute);}}
+    if(argc==2 && !strcmp(argv[1],"--draw")){@autoreleasepool{return graphics(X5Draw);}}
+    if(argc==2 && !strcmp(argv[1],"--native")){@autoreleasepool{return graphics(X5Native);}}
     if(argc==2 && !strcmp(argv[1],"--timing"))return schedule();
     if(argc>2 || (argc==2 && strcmp(argv[1],"--watch")))return 2;
     const char *keys[]={"wifi_pci","wifi_wrapper","wifi_driver","wifi_interface","bt_usb","bt_fw_service",
