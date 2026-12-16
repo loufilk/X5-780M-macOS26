@@ -271,3 +271,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R230](docs/R230.md) Run both queue clients through the Phoenix BO and mapping handlers
 * [R231](docs/R231.md) Remove formatted logging from Metal command allocation failure
 * [R232](docs/R232.md) Require clean command allocation counters for a native Metal pass
+* [R233](docs/R233.md) Reject incomplete Metal draw and upload batches before submission

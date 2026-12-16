@@ -88,7 +88,7 @@ static uint64_t clock_gettime_nsec_np(int which){
 #endif
 #include "MetalSubmit.inc"
 #ifdef X5_UNIT
-enum Fault {OK,ENCODE,MAIN_END,CREATE,PRE_END,SUBMIT,LATE,STALL,LOST,NO_WITNESS};
+enum Fault {OK,ENCODE,SKIPPED,OPEN_PASS,MAIN_END,CREATE,PRE_ERROR,PRE_SKIPPED,PRE_PASS,PRE_END,SUBMIT,LATE,STALL,LOST,NO_WITNESS};
 static enum Fault fault;
 static unsigned destroyed,published,dropped,waits;
 static const VkCommandBuffer primary=(VkCommandBuffer)(uintptr_t)1;
@@ -98,6 +98,10 @@ static void stage(void){
     assert(g_pre_cur);
     g_pre_cur->begun=g_pre_cur->n=g_pre_cur->nhold=1;
     g_pre_cur->cb.cb=upload;
+    g_pre_cur->cb.encoding_error=fault==PRE_ERROR;
+    g_pre_cur->cb.skipped=fault==PRE_SKIPPED;
+    g_pre_cur->cb.in_rp=fault==PRE_PASS;
+    if(fault==PRE_ERROR)g_pre_cur->n=0;
     g_pre_cur->hold[0]=(void *)(uintptr_t)4;
 }
 static void drop(void *h){assert(h==(void *)(uintptr_t)4);++dropped;}
@@ -137,6 +141,7 @@ static void exercise(enum Fault mode){
     fault=mode;g_state=1;witness=7;verdict=mode==NO_WITNESS?-1:1;
     retired=destroyed=published=dropped=waits=0;
     now=0;nvk_cmdbuf cb={0};cb.cb=primary;cb.encoding_error=mode==ENCODE;
+    cb.skipped=mode==SKIPPED;cb.in_rp=mode==OPEN_PASS;
     nvmtl_inflight pending;
     int result=nvmtl_vk_submit_begin_at(&cb,&pending,"replay");
     if(!result)result=nvmtl_vk_submit_finish(&pending);
@@ -146,8 +151,8 @@ static void exercise(enum Fault mode){
         assert(result==0 && retired==2 && published==1 && dropped==1 && destroyed==1 && g_state==1);
         assert(waits==(mode==LATE?2u:1u));
     }else if(mode<=PRE_END){
-        assert(result==-1 && !published && retired==1u+(mode==PRE_END) && g_state==1);
-        assert(dropped==(unsigned)(mode==PRE_END) && destroyed==dropped && !waits);
+        assert(result==-1 && !published && retired==1u+(mode>=PRE_ERROR) && g_state==1);
+        assert(dropped==(unsigned)(mode>=PRE_ERROR) && destroyed==dropped && !waits);
     }else{
         assert(result==-2 && published==1 && !retired && !destroyed && !dropped && g_state<0);
         if(mode==STALL)assert(waits==5 && now==50000000000ull);
@@ -176,13 +181,13 @@ int main(void){
     pvkCmdPipelineBarrier=barrier;pvkQueueSubmit=send_work;pvkWaitForFences=finish;
     nvmtl_pre_submit_hook=stage;nvmtl_pre_release_hook=drop;
     for(int i=0;i<=NO_WITNESS;i++)exercise((enum Fault)i);
-    assert(g_cmd_submitted==5 && g_pre_fail==1);
+    assert(g_cmd_submitted==5 && g_pre_fail==4 && g_cmd_abandoned==7);
     async_case(OK);async_case(LOST);async_case(STALL);
     auxiliary();
     refusal_cases();
     allocation_cases();
     puts("Async upload lifetime checks passed");
-    puts("Ten Metal queue outcomes checked with simulated Vulkan responses");
+    puts("Fifteen Metal queue outcomes checked with simulated Vulkan responses");
 }
 #else
 #include "command_pool.h"
