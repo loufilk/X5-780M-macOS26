@@ -10,6 +10,8 @@
 #include "X5Pci.hpp"
 #include "X5Regions.h"
 #include "X5Queues.hpp"
+#include "X5MesOwner.hpp"
+#include "X5Lease.hpp"
 using UInt8=uint8_t;
 using IOReturn=int;
 enum { kIOReturnSuccess=0,kIOPCIConfigCommand=4,kIOPCIConfigBaseAddress0=16,
@@ -23,6 +25,9 @@ template<class... T> static void IOLog(T...){}
 struct Scenario {
     bool off{},badParent{},inactive{},blackout{},badPm{},noTimer{};
     unsigned live{},nlock{},badLock{},reads{},badRead{},configWrites{},published{},events{},pm{};
+    uint64_t now=0;
+    uint32_t flush=0x1000;
+    unsigned fenceReads=0;
     int badMap=-1,badVirtual=-1,badResource=-1;
 };
 static Scenario sim;
@@ -41,6 +46,12 @@ static Lock *IORWLockAlloc(){return IOLockAlloc();}
 static void IORWLockFree(Lock *l){IOLockFree(l);}
 static void IORWLockWrite(Lock *l){assert(!l->held);l->held=true;}
 static void IORWLockUnlock(Lock *l){assert(l->held);l->held=false;}
+static void IOLockLock(Lock *l){IORWLockWrite(l);}
+static void IOLockUnlock(Lock *l){IORWLockUnlock(l);}
+static uint64_t mach_absolute_time(){return sim.now;}
+static void absolutetime_to_nanoseconds(uint64_t now,uint64_t *ns){*ns=now;}
+static void IOSleep(unsigned ms){sim.now+=ms*1000000ull;}
+#define bzero(ptr,len) memset(ptr,0,len)
 using thread_call_t=bool *;
 static bool *thread_call_allocate(void (*)(void *,void *),void *){
     if(sim.noTimer)return nullptr;

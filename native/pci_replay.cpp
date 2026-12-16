@@ -9,6 +9,13 @@ struct PhxBringup:IOService {
     bool debug{},x5VideoAllowed{},isSleeping{},stopped{},hangStop{},x5DmaSeen{};
     uint32_t hdpFlushDword{};
     x5::Queues x5Queues;
+    x5::BootSession x5Fw;
+    x5::MesOwner x5Mes;
+    x5::VideoLease x5Lease;
+    uint64_t ringMc{},gSeq{},x5Last[2]{};
+    bool vmFaulted{};
+    bool vmHealthy()const{return !vmFaulted;}
+    IOReturn setPowerState(unsigned long,IOService *);
     thread_call_t hangCall{};
     IOBufferMemoryDescriptor *sysBuf{};
     struct VmCtx {IOBufferMemoryDescriptor *chunk[2]{};unsigned hw{};} vm[2]{};
@@ -16,7 +23,12 @@ struct PhxBringup:IOService {
     struct Queue {bool ready;uint64_t fence;} gq[2]{};
     static void hangTick(void *,void *){assert(false);}
     bool isStopped() const{return stopped;}
-    void clearRing(){setProperty("phx-x5-startup",0ull,32);}
+    uint64_t rawFence(const Queue &q)const{
+        assert(gpuLock->held && lifecycleLock->held && isSleeping);
+        ++sim.fenceReads;
+        return q.fence;
+    }
+    void clearRing(){ringMc=0;setProperty("phx-x5-startup",0ull,32);}
     uint32_t rreg(uint32_t k)const{
         assert(mmio && fbAper && doorbellMap && pci && !pci->isInactive() && (pci->cmd&2));
         assert((k+1ull)*4<=mmio->getLength());
@@ -25,7 +37,7 @@ struct PhxBringup:IOService {
         case PHX_MMMC_VM_FB_LOCATION_BASE:return 0x800;
         case PHX_MMMC_VM_FB_LOCATION_TOP:return 0x80f;
         case PHX_MMMC_VM_FB_OFFSET:return 0x200;
-        case PHX_NBIO_REMAP_HDP_MEM_FLUSH_CNTL:return 0x1000;
+        case PHX_NBIO_REMAP_HDP_MEM_FLUSH_CNTL:return sim.flush;
         default:assert(false);return UINT32_MAX;
         }
     }
@@ -79,7 +91,62 @@ static void pin_test(bool allocated){
     service.free();dev.balanced();assert(!sim.live);
     sim={};
 }
+static void sleep_case(unsigned mode){
+    IOPCIDevice dev;PhxBringup d;
+    assert(d.start(&dev));
+    assert(d.x5Lease.claim(&dev));
+    d.gSeq=3;
+    for(unsigned i=0;i<2;i++){
+        assert(d.x5Queues.accept(i));
+        d.gq[i].ready=true;d.gq[i].fence=d.x5Last[i]=i+2;
+    }
+    d.props["phx-x5-queues-ready"]=1;
+    if(mode==1)d.gq[0].fence=1;
+    if(mode==2)d.gq[1].fence=UINT64_MAX;
+    if(mode==3)dev.cmd=2;
+    if(mode==4)d.ringMc=1;
+    if(mode==5 || mode==6){
+        assert(d.x5Mes.begin(&dev));
+        if(mode==6)d.x5Mes.release(&dev);
+    }
+    assert(!d.setPowerState(0,&dev) && d.isSleeping && !*d.hangCall);
+    assert(!d.x5Lease.held(&dev) && !d.x5Queues.bits() && !d.props.at("phx-x5-queues-ready"));
+    assert(!d.setPowerState(0,&dev) && !d.x5Queues.current(1));
+    const bool failed=mode>=1 && mode<=6;
+    assert(d.vmFaulted==failed && d.x5Queues.epoch()==(failed?0:2));
+    assert(d.props.at("phx-x5-drain-failed")==failed);
+    if(mode==1 || mode==2){
+        assert(sim.now==20000000 && d.props.at("phx-x5-drain-pending")==mode);
+    }else if(failed)assert(!sim.fenceReads);
+    if(mode==7)sim.inactive=true;
+    if(mode==8)dev.rev=0;
+    if(mode==9)dev.cmd=0xffff;
+    if(mode>=10 && mode<=12)dev.resources[mode-10].base+=4096;
+    if(mode>=13 && mode<=17)sim.badRead=sim.reads+mode-12;
+    if(mode==18)sim.flush=0;
+    if(mode==19)sim.flush=3;
+    if(mode==20)sim.flush=0x80000;
+    if(mode==21)sim.flush=0x2000;
+    unsigned before=sim.reads;
+    assert(!d.setPowerState(1,&dev));
+    if(mode && mode<=12)assert(sim.reads==before);
+    if(mode && mode!=21){
+        assert(d.isSleeping && d.props.at("phx-x5-wake-held") && !*d.hangCall);
+        assert(!d.x5Queues.current(2));
+        sim.inactive=false;dev.rev=0xba;dev.cmd=6;
+        for(int i=0;i<3;i++)dev.resources[i].base=dev.maps[i].base;
+        sim.flush=0x1000;sim.badRead=0;
+        assert(!d.setPowerState(1,&dev));
+    }
+    assert(d.isSleeping==failed && *d.hangCall==!failed && d.x5Queues.current(2)==!failed);
+    assert(!d.x5Queues.ready() && sim.events==(failed?1u:2u));
+    assert(d.hdpFlushDword==(mode==21?0x800u:0x400u));
+    d.stop(&dev);d.free();dev.balanced();assert(!sim.live && !sim.pm);
+    sim={};
+}
 int main(){
+    for(unsigned mode=0;mode<22;++mode)sleep_case(mode);
+    puts("22 PM transitions including both engine timeouts, retry and held wake");
     pin_test(false);pin_test(true);
     puts("PSP and page table holds retained across stop");
     IOPCIDevice d;
@@ -112,6 +179,7 @@ int main(){
     }
     // All three snapshots must agree before changing the PCI command word.
     for(unsigned i=1;i<=9;i++){sim.badRead=i;attempt(d);}
+    for(unsigned i=13;i<=14;i++){sim.badRead=i;attempt(d,false,nullptr,2);}
     sim.noTimer=true;attempt(d);
     sim.blackout=true;attempt(d,false,nullptr,1);
     for(unsigned i=10;i<=12;i++){sim.badRead=i;attempt(d,false,nullptr,2);}
