@@ -404,3 +404,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R355](docs/R355.md) Link two native 3D readback modes directly to the paired Darwin ICD
 * [R356](docs/R356.md) Check both RADV edge command lists after the kernel page walk
 * [R357](docs/R357.md) Check every recorded PM4 grid for gaps and overlapping edge regions
+* [R358](docs/R358.md) Bind each edge pipeline to its actual mapped ACO program bytes

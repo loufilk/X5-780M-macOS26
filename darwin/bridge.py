@@ -57,6 +57,7 @@ def bridge(work,include,base,archive,views=False,model=False,edges=False):
                 check(re.findall(r'X5 pinned grids (\d+)',log)==['2','1']*((gfx+compute)//2),
                       'command and program coverage')
             if exe.stem=='edge_trial':
+                check(re.findall(r'X5 edge program bindings (\d+)',log)==['8','8','1','1','2','4'],'edge ACO bindings')
                 observed=re.findall(r'X5 edge decoded (\d+) launches (\d+) positions',log)
                 check([(int(n),int(p)) for n,p in observed]==[(27,4743),(12,2093),(1,3),(8,864),(12,918),(18,1020)],
                       'unexpected edge PM4 coverage')
@@ -100,7 +101,7 @@ def bridge(work,include,base,archive,views=False,model=False,edges=False):
             common=case(shader,{},6,0,expected)
             dedicated=case(shader,{'X5_TEST_COMPUTE':'1'},0,6,expected)
             return dict(hardware=False,untouched=True,edge=proof['edge'],submits=12,
-                        dispatches=156,positions=19282,results=dict(common=common,dedicated=dedicated))
+                        dispatches=156,positions=19282,programs=21,bindings=48,results=dict(common=common,dedicated=dedicated))
         queue=build(ROOT/'native/queue.cpp',inspect)
         untouched='target regions remained untouched'
         def marker(rounds):
