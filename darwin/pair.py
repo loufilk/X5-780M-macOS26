@@ -1,0 +1,44 @@
+"""Inspect a staged Darwin Metal and RADV pair offline. No dynamic loading."""
+from pathlib import Path
+from stage import inspect
+from pages import verify
+from source import check,digest
+from icd import output
+import json,sys,re
+MAC='NVMTLDriver.bundle/Contents/MacOS/'
+PLUGIN=MAC+'NVMTLDriver'
+PROBE='X5Devices'
+XLATE=MAC+'libnvmtl_translate.dylib'
+LIBRARY='ae0fa012a5b0917ebcfee17a5c5d467e94c8f0dea7c62d45c58e033abc6eab58'
+def local(root,rel):
+    path=root/rel
+    check(path.is_file() and path.resolve()==path,'missing or redirected '+rel)
+    return path
+def pair(runtime,work):
+    root=runtime.resolve(strict=True)
+    src=work/'b/src/amd/vulkan/libvulkan_radeon.dylib'
+    for name in ('radeon_icd.json','libvulkan_radeon.dylib'):local(root,'nvmtl/'+name)
+    driver=inspect(root/'nvmtl')
+    recorded=json.loads((work/'icd.json').read_text())
+    check(driver['sha256']==digest(src)==recorded['sha256'],'different RADV build')
+    check(all(driver[k]==v for k,v in recorded.items()),'ICD audit changed')
+    result={'driver':driver}
+    for role,name,kind in [('plugin',PLUGIN,8),('probe',PROBE,2)]:
+        file=local(root,name)
+        raw=file.read_bytes()
+        pages=verify(raw,kind)
+        imports=set(output('llvm-nm','-ju',file).splitlines())
+        check({'_dlopen','_dlsym','_dladdr','_realpath$DARWIN_EXTSN'}<=imports,'image identity imports')
+        for marker in (b'x5_radv_contract_v1',b'/nvmtl/libvulkan_radeon.dylib',b'/'+PLUGIN.encode()):
+            check(marker in raw,'missing sibling binding')
+        if kind==8:
+            check(b'vk_icdGetInstanceProcAddr' in raw and b'X5: incompatible RADV' in raw,'plugin gate')
+            check('_OBJC_CLASS_$_NVMTLDevice' in output('llvm-nm','-gjU',file).splitlines(),'Metal class')
+        else:
+            check({'_MTLCopyAllDevices','_class_getImageName','_CC_SHA256'}<=imports,'probe identity')
+            # clang can emit the two vector comparison constants in reverse order.
+            pin=bytes.fromhex(LIBRARY)
+            check(pin[:16] in raw and pin[16:] in raw and b'--precompiled' in raw,'library pin')
+        result[role]=dict(pages=pages,sha256=digest(file))
+    return result
+if __name__=='__main__':print(json.dumps(pair(*(Path(x) for x in sys.argv[1:])),indent=2))
