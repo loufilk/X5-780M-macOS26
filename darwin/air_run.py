@@ -29,6 +29,7 @@ def trial(tmp,plugin=None,proof=None):
         check(re.findall(r'X5 NVMTL readbacks (\d+)',p.stderr)==(['32'] if plugin else []),'plugin readback routing')
         check(re.findall(r'X5 NVMTL transfers (\d+)',p.stderr)==(['32'] if plugin else []),'plugin transfer routing')
         check(re.findall(r'X5 NVMTL dispatches (\d+)',p.stderr)==(['3'] if plugin else []),'plugin dispatch routing')
+        check(re.findall(r'X5 NVMTL regions (\d+)',p.stderr)==(['16'] if plugin else []),'plugin region routing')
         expected=('35','33','2') if options else ('35','34','1')
         check(pools==([expected] if plugin else []),'unexpected command pool lifetime')
         calls=[int(n) for n in re.findall(r'X5 NVMTL queue (\d+)',p.stderr)]
@@ -43,7 +44,7 @@ def trial(tmp,plugin=None,proof=None):
         # Reuse one compiled shader set for both execution paths.
         direct=trial(tmp,None,proof)
         check(result==direct['result'] and dual==direct['dedicated'],'plugin versus direct mismatch')
-    return dict(backend='Windows Vulkan',plugin_submits=70 if plugin else 0,
+    return dict(backend='Windows Vulkan',plugin_regions=32 if plugin else 0,plugin_submits=70 if plugin else 0,
                 plugin_pools=dict(allocated_buffers=70,pool_reuses=67,pools_destroyed=3) if plugin else None,direct_control=bool(plugin),
                 translation=proof,result=result,dedicated=dual)
 if __name__=='__main__':

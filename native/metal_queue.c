@@ -282,7 +282,7 @@ static unsigned allocated,reuses,drained,clips,draws,copies,rounds,computes;
 // Adapt only the checked uniform compute kernel. Reject malformed parameters before dispatch.
 static PFN_vkCmdPushConstants realPush;
 static PFN_vkCmdDispatch realDispatch;
-static uint32_t nextGroup,queuedBase;
+static uint32_t nextGroup,queuedBase,regionCount;
 static int pendingRegion;
 static VKAPI_ATTR void VKAPI_CALL push_region(VkCommandBuffer cb,VkPipelineLayout layout,VkShaderStageFlags stage,
                                               uint32_t off,uint32_t size,const void *data){
@@ -297,7 +297,7 @@ static VKAPI_ATTR void VKAPI_CALL dispatch_region(VkCommandBuffer cb,uint32_t x,
     if(cb!=enc.cb || enc.encoding_error || !pendingRegion || queuedBase!=nextGroup || nextGroup>=64 ||
        !x || x>64-nextGroup || y!=1 || z!=1){enc.encoding_error=1;return;}
     pendingRegion=0;nextGroup+=x;
-    realDispatch(cb,x,y,z);
+    realDispatch(cb,x,y,z);++regionCount;
 }
 int x5_plugin_dispatch(VkCommandBuffer cb,VkPipeline pipe,VkPipelineLayout layout,VkDescriptorSet first,
                        VkDescriptorSet second,const VkPhysicalDeviceLimits *limits,uint32_t words,int air){
@@ -309,6 +309,10 @@ int x5_plugin_dispatch(VkCommandBuffer cb,VkPipeline pipe,VkPipelineLayout layou
     memset(variant,0,sizeof variant);
     g_lim=*limits;
     if(air){
+        // Emulate tighter device limits. Three workloads split into 1, 5 and 10 non-overlapping dispatches.
+        const uint32_t cap[3]={64,13,7};
+        if(computes>=3)return -1;
+        g_lim.maxComputeWorkGroupCount[0]=cap[computes];
         pendingRegion=0;nextGroup=0;
         realPush=pvkCmdPushConstants;realDispatch=pvkCmdDispatch;
         pvkCmdPushConstants=push_region;pvkCmdDispatch=dispatch_region;
@@ -316,7 +320,8 @@ int x5_plugin_dispatch(VkCommandBuffer cb,VkPipeline pipe,VkPipelineLayout layou
     nvmtl_vk_cmd_dispatch_threads(&enc,&p,grid,local);
     if(air){
         pvkCmdPushConstants=realPush;pvkCmdDispatch=realDispatch;
-        if(nextGroup!=64 || pendingRegion)enc.encoding_error=1;
+        const uint32_t expected[3]={1,6,16};
+        if(nextGroup!=64 || pendingRegion || regionCount!=expected[computes])enc.encoding_error=1;
     }
     snapshots[0]=snapshots[1]=VK_NULL_HANDLE;
     if(enc.encoding_error || enc.nobind || enc.skipped || memcmp(local,variant,sizeof variant))return -1;
@@ -404,6 +409,7 @@ int x5_plugin_close(void){
     fprintf(stderr,"X5 NVMTL readbacks %u\n",copies);
     fprintf(stderr,"X5 NVMTL transfers %u\n",rounds);
     fprintf(stderr,"X5 NVMTL dispatches %u\n",computes);
+    fprintf(stderr,"X5 NVMTL regions %u\n",regionCount);
     if(computes!=3 || clips!=16 || draws!=16 || copies!=32 || rounds!=32)return -1;
     drain();
     if(enc.cb || enc.pool || retired!=35 || allocated!=retired || g_cmd_begun!=retired ||

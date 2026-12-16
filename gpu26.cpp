@@ -483,6 +483,8 @@ struct Trial {
         vkDestroyPipeline(d,pipe,nullptr);pipe=VK_NULL_HANDLE;
         return wave;
 #endif
+        auto *padding=static_cast<const uint8_t*>(ptr);
+        for(unsigned i=words*8;i<total;i++)require(padding[i]==0xa5,"compute guard modified");
         auto *data=static_cast<const uint32_t*>(ptr);unsigned reported=data[1];
         if(translated)require(reported==32,"Metal SIMD width");
         else require((reported==32 || reported==64) && (!wave || reported==wave),"subgroup size");

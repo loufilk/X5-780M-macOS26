@@ -70,11 +70,11 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         if hardware:
             run('darwin/reference',['--run-vulkan',include],['verified 2113536 words'])
             capture=run('darwin/air_run',['--run-vulkan','--plugin-base',base],structured=True)
-            check(capture['plugin_submits']==70 and capture['result']==capture['dedicated'] and
+            check(capture['plugin_regions']==32 and capture['plugin_submits']==70 and capture['result']==capture['dedicated'] and
                   capture['direct_control'] and all(capture['translation'][k]==pair['translation'][k]
                   for k in ('source','vert','frag','comp')),'hardware/reference mismatch')
             check(capture['plugin_pools']==bridge['plugin_pools'],'reference pool coverage')
-            reference=dict(driver='Windows Vulkan',plugin_pools=capture['plugin_pools'],plugin_submits=70,soak_words=2113536,per_mode=capture['result'])
+            reference=dict(driver='Windows Vulkan',plugin_regions=capture['plugin_regions'],plugin_pools=capture['plugin_pools'],plugin_submits=70,soak_words=2113536,per_mode=capture['result'])
         return dict(schema=2,macos_executed=False,metal_tools=tools,isa=isa,driver=driver['sha256'],plugin=pair['plugin']['sha256'],
                     exports=driver['exports'],metal_entries=sum(pair['dispatch']['by_scope'].values()),
                     mock=dict(totals=totals,routes=routes,plugin_pools=bridge['plugin_pools'],plugin_submits=70,aco_records=len(shader['aco']),
