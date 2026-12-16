@@ -45,6 +45,9 @@ struct StandIn {
     }
     ~StandIn(){
         synchronize(nullptr,0);
+        uint32_t result=0;
+        for(unsigned id=1;id<=PHXN_MAX_CTX;++id)
+            if(client.ctx[id])assert(!client.context(PHX_AMDGPU_CTX_OP_FREE_CTX,id,result));
         assert(maps && maps==unmaps && gpu.vmidFree(1,client.lastSeq));
         fprintf(stderr,"X5 page walk %llu maps %llu unmaps %llu IB pages\\n",
                 (unsigned long long)maps,(unsigned long long)unmaps,(unsigned long long)pages);
@@ -72,7 +75,15 @@ uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigne
     phxn_cs_in h{};
     memcpy(&h,data,sizeof h);
     if(!h.ctx_id || h.ctx_id>PHXN_MAX_CTX)return 0;
-    c.ctx[h.ctx_id]=true;
+    if(!c.ctx[h.ctx_id]){
+        // The ICD fixture emits sequential context IDs. Reproduce that
+        // allocation with the actual user-client method, including gaps.
+        uint32_t id=0;
+        do{
+            if(c.context(PHX_AMDGPU_CTX_OP_ALLOC_CTX,0,id)!=kIOReturnSuccess || !id || id>h.ctx_id)
+                return 0;
+        }while(id!=h.ctx_id);
+    }
     s.synchronize(rows,count);
     c.fenceHandle=h.fence_handle;
     c.fence.kva=memory;

@@ -66,6 +66,19 @@ struct IOAccelPhxNativeClient {
     IOReturn doSubmit(IOExternalMethodArguments *);
     IOReturn doWaitSeq(IOExternalMethodArguments *);
     IOReturn doX5Progress(IOExternalMethodArguments *);
+    IOReturn doCtx(IOExternalMethodArguments *);
+    IOReturn context(uint32_t op,uint32_t id,uint32_t &value){
+        const phxn_ctx in{op,0,id,0};
+        phxn_ctx out{};
+        IOExternalMethodArguments a{};
+        a.structureInput=&in;a.structureInputSize=sizeof(in);
+        a.structureOutput=&out;a.structureOutputSize=sizeof(out);
+        IOLockLock(lock);
+        const auto r=doCtx(&a);
+        IOLockUnlock(lock);
+        if(!r)value=out.op;
+        return r;
+    }
     IOReturn progress(uint64_t out[X5_PROGRESS_LEN],uint64_t ver=X5_PROGRESS_V1){
         IOExternalMethodArguments args{};
         args.scalarInputCount=1;args.scalarInput=&ver;
@@ -112,7 +125,14 @@ static void clientTest(PhxBringup &g,bool gfx){
     for(auto &ib:packet.ib)ib={0,0,0xffff800000000ff0ull,32,uint32_t(!gfx),0,0};
     auto issue=[&](){return c.submit(&packet,sizeof packet,seq);};
     assert(issue()==kIOReturnNotFound);
-    c.ctx[1]=true;
+    uint32_t id=0;
+    assert(!c.context(PHX_AMDGPU_CTX_OP_ALLOC_CTX,0,id) && id==1);
+    for(unsigned i=2;i<=PHXN_MAX_CTX;++i)
+        assert(!c.context(PHX_AMDGPU_CTX_OP_ALLOC_CTX,0,id) && id==i);
+    assert(c.context(PHX_AMDGPU_CTX_OP_ALLOC_CTX,0,id)==kIOReturnNoResources);
+    for(unsigned i=2;i<=PHXN_MAX_CTX;++i)
+        assert(!c.context(PHX_AMDGPU_CTX_OP_FREE_CTX,i,id));
+    assert(c.context(PHX_AMDGPU_CTX_OP_FREE_CTX,0,id)==kIOReturnNotFound);
     constexpr uint64_t va=0x800000000000ull;
     const auto exec=PHX_AMDGPU_VM_PAGE_EXECUTABLE;
     IOAccelPhxNativeClient::Map first{true,2,va,4096,0,exec},second{true,3,va+4096,4096,0,0};
@@ -155,6 +175,9 @@ static void clientTest(PhxBringup &g,bool gfx){
     assert(c.mem.refs==1 && !c.pendingFences.head && fence[1]==seq && fence[0]==12);
     assert(!c.bind(first,false) && !c.bind(second,false));
     assert(!*g.vmPte(g.vm[0],va,false) && !*g.vmPte(g.vm[0],va+4096,false));
+    assert(!c.context(PHX_AMDGPU_CTX_OP_FREE_CTX,1,id));
+    assert(c.context(PHX_AMDGPU_CTX_OP_FREE_CTX,1,id)==kIOReturnNotFound);
+    assert(!c.context(PHX_AMDGPU_CTX_OP_ALLOC_CTX,0,id) && id==1);
     ++c.x5Opened;
     assert(c.wait(seq,out)==kIOReturnNotReady);
     assert(c.progress(progress)==kIOReturnNotReady);
