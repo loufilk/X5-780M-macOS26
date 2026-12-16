@@ -444,3 +444,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R395](docs/R395.md) Cross-link the indirect producer and consumer in the native Metal probe
 * [R396](docs/R396.md) Bind both RADV handoffs and the Metal indirect probe to one Darwin session
 * [R397](docs/R397.md) Revalidate PCI mappings and HDP remapping across cold GPU ownership
+* [R398](docs/R398.md) Verify indirect addresses and ACO code inside both RADV packet streams

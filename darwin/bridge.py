@@ -57,7 +57,12 @@ def bridge(work,include,base,archive,views=False,model=False,edges=False,relay=F
                 check(re.findall(r'X5 pinned grids (\d+)',log)==['2','1']*((gfx+compute)//2),
                       'command and program coverage')
             if exe.stem=='relay_trial':
+                results=[tuple(map(int,m)) for m in re.findall(r'X5 relay bindings (\d+) rejected (\d+)',log)]
+                check([n for n,_ in results]==[1,8,1,8,1,1,1,1,1,2,1,4],'unverified relay bindings')
                 order=[1,0] if 'X5_RELAY_REVERSE' in options else [0,1]
+                per_launch=32 if order[0] else 30
+                check(all(f==(6+per_launch*n if i%2 else 30) for i,(n,f) in enumerate(results)),
+                      'indirect PM4 and shader mutation coverage')
                 check([e[1] for e in events]==order*6 and all(e[2]==2 for e in events),'producer/consumer order')
                 check(all(any(t==n and end==n for t,end in waits) for n in range(2,13,2)),'missing consumer completion')
                 check('"untouched":true' in log and '"hardware":false' in log,'relay fixture must not execute')
@@ -91,7 +96,10 @@ def bridge(work,include,base,archive,views=False,model=False,edges=False,relay=F
             check(len(walk)==1,'missing page-table teardown')
             maps,unmaps,pages=map(int,walk[0])
             check(maps and maps==unmaps and pages>=sum(e[2] for e in events),'incomplete address validation')
-            return dict(graphics=gfx,compute=compute,waits=len(waits),maps=maps,pages=pages,writes=bursts+regs,ibs=sum(e[2] for e in events),user_fences=sum(e[3] for e in events))
+            inspected={}
+            if exe.stem=='relay_trial':
+                inspected=dict(bindings=sum(n for n,_ in results),rejected=sum(f for _,f in results))
+            return dict(**inspected,graphics=gfx,compute=compute,waits=len(waits),maps=maps,pages=pages,writes=bursts+regs,ibs=sum(e[2] for e in events),user_fences=sum(e[3] for e in events))
         if views:
             env.update(X5_TRANSFER_VIEWS='1')
         inspect=['-DX5_TRANSFER_INSPECT','-lbcrypt'] if views else []
@@ -100,12 +108,15 @@ def bridge(work,include,base,archive,views=False,model=False,edges=False,relay=F
             check(not views and not edges,'choose a single bridge case')
             from shaderpack import pack
             proof=pack(tmp,True)
-            shader=build(ROOT/'native/relay_trial.cpp',['-DX5_DIRECT','-DX5_MOCK'])
+            env['X5_TRANSFER_VIEWS']='1'
+            shader=build(ROOT/'native/relay_trial.cpp',['-DX5_DIRECT','-DX5_MOCK',
+                         '-DX5_TRANSFER_INSPECT','-DX5_RELAY_INSPECT','-lbcrypt'])
             expected='"relays":6,"indirect":24'
             forward=case(shader,{'X5_TEST_COMPUTE':'1'},6,6,expected)
             reverse=case(shader,{'X5_TEST_COMPUTE':'1','X5_RELAY_REVERSE':'1'},6,6,expected)
             return dict(hardware=False,untouched=True,edge=proof['edge'],relay=proof['relay'],
-                        submits=24,indirect=48,results=dict(graphics=forward,compute=reverse))
+                        submits=24,indirect=48,bindings=forward['bindings']+reverse['bindings'],
+                        rejected=forward['rejected']+reverse['rejected'],results=dict(graphics=forward,compute=reverse))
         if edges:
             check(not views,'choose a single bridge case')
             env['X5_TRANSFER_VIEWS']='1'

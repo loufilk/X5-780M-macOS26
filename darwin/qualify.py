@@ -103,7 +103,8 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         check(not relay['hardware'] and relay['untouched'] and relay['edge']==grids['edge'] and
               relay['relay']==edge['proof']['relay']==pair['translation']['relay'] and
               edge['proof']['relay_source']==pair['translation']['relay_source'] and
-              relay['submits']==24 and relay['indirect']==48,'indirect relay identity')
+              relay['submits']==24 and relay['indirect']==48 and
+              relay['bindings']==60 and relay['rejected']==1920,'indirect relay identity')
         for direction in ('graphics','compute'):
             row=relay['results'][direction]
             check(row['graphics']==row['compute']==6 and row['user_fences']==12 and row['ibs']==24 and

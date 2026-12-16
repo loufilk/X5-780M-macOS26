@@ -9,11 +9,20 @@
 #include "../gpu26.cpp"
 #include "RelayTrial.hpp"
 #ifdef X5_MOCK
+#ifdef X5_RELAY_INSPECT
+extern "C" void x5_bind_target(void *);
+#endif
 int wmain(int argc,wchar_t **argv){
     try{
         RelayTrial t;t.open(argc,argv);t.setup();t.link();
+#ifdef X5_RELAY_INSPECT
+        x5_bind_target(t.ptr);
+#endif
         bool compute=getenv("X5_RELAY_REVERSE")!=nullptr;
         for(unsigned i=0;i<X5_EDGE_N;i++)t.relay(i,compute);
+#ifdef X5_RELAY_INSPECT
+        x5_bind_target(nullptr);
+#endif
         require(t.recorded==6 && t.produced==6 && t.made==24 && t.commands==24,"incomplete mock relay");
         std::printf("{\"hardware\":false,\"untouched\":true,\"relays\":6,\"indirect\":24}\n");
 #else
