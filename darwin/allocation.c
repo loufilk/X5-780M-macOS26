@@ -73,11 +73,39 @@ static void imports(struct acd_kext *k){
     assert(acd_kext_bo_import_host(k,(void *)(UINTPTR_MAX-4095),8192,&out)==-EINVAL);
     puts("Validated pinned and generic host import responses, rejected nine inconsistencies");
 }
+static unsigned mode, releases;
+static int map(void *p,uint32_t h,void **out,size_t *n){
+    assert(h==7);
+    *out=mode==1?NULL:mode==4?(void *)(UINTPTR_MAX-4095):(void *)(uintptr_t)0x200000000ull;
+    *n=mode==2?0:mode==3?8193:8192;
+    return mode==5?ACD_KR_NOT_READY:0;
+}
+static int unmap(void *p,uint32_t h,void *address){
+    assert(h==7 && address);
+    releases++;
+    return 0;
+}
+static void maps(struct acd_kext *k){
+    size_t n=0;
+    void *p=NULL;
+    assert(!acd_kext_bo_map(k,7,&p,&n) && n==8192 && (uintptr_t)p==0x200000000ull);
+    assert(!acd_kext_bo_unmap(k,7,p) && releases==1);
+    for(mode=1;mode<=5;++mode){
+        n=31;p=(void *)(uintptr_t)17;
+        assert(acd_kext_bo_map(k,7,&p,&n)<0 && n==31 && (uintptr_t)p==17);
+    }
+    assert(releases==4);
+    assert(acd_kext_bo_map(k,0,&p,&n)==-EINVAL);
+    assert(acd_kext_bo_map(k,N48N_MAX_BOS,&p,&n)==-EINVAL);
+    assert(acd_kext_bo_map(k,7,&p,NULL)==-EINVAL);
+    puts("Five failed mapping outcomes preserve caller storage and balance accepted maps");
+}
 int main(void){
-    const struct acd_kext_ops ops={.call=call};
+    const struct acd_kext_ops ops={.call=call,.map=map,.unmap=unmap};
     struct acd_kext *k=acd_kext_create(&ops,NULL);
     assert(k);
     allocations(k);
     imports(k);
+    maps(k);
     acd_kext_destroy(k);
 }

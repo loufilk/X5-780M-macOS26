@@ -1,0 +1,30 @@
+SPDX-License-Identifier: MIT
+Downstream X5 compatibility delta. Keep source notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -370,9 +370,22 @@
+ int
+ acd_kext_bo_map(struct acd_kext *k, uint32_t handle, void **addr, size_t *size)
+ {
+-   int kr = k->ops.map(k->ctx, handle, addr, size);
+-   /* the map path is not a selector: use sel 0xffffffff in the unknown-code log line */
+-   return acd_kr_to_errno(0xffffffffu, kr);
++   if (!k || !handle || handle >= N48N_MAX_BOS || !addr || !size || !k->ops.map || !k->ops.unmap)
++      return -EINVAL;
++   void *mapping = NULL;
++   size_t bytes = 0;
++   int kr = k->ops.map(k->ctx, handle, &mapping, &bytes);
++   int r = acd_kr_to_errno(0xffffffffu, kr);
++   if (r)
++      return r;
++   if (!mapping || !bytes || (bytes & 4095) || bytes > UINTPTR_MAX - (uintptr_t)mapping) {
++      if (mapping)
++         k->ops.unmap(k->ctx, handle, mapping);
++      return -EIO;
++   }
++   *addr = mapping;
++   *size = bytes;
++   return 0;
+ }
+ 
+ int
