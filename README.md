@@ -313,3 +313,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R272](docs/R272.md) Bind native Metal probes and the plugin to the same physical PCI parent
 * [R273](docs/R273.md) Reject mixed GPU identities across all seven Darwin receipts
 * [R274](docs/R274.md) Revalidate ownership across both direct ring address windows
+* [R275](docs/R275.md) Package all four startup clients with verified Mach-O page hashes

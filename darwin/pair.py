@@ -56,5 +56,20 @@ def pair(runtime,work):
             pin=bytes.fromhex(LIBRARY)
             check(pin[:16] in raw and pin[16:] in raw and b'--precompiled' in raw,'library pin')
         result[role]=dict(pages=pages,sha256=digest(file))
+    if (root/'Startup').exists():
+        startup={}
+        for name,key in (('X5Preflight',b'--registry'),('X5Boot',b'--initialize-x5'),
+                         ('X5Mes',b'x5-start'),('X5Ring',b'--repeat-x5')):
+            file=local(root,'Startup/'+name)
+            raw=file.read_bytes()
+            pages=verify(raw,2)
+            symbols=set(output('llvm-nm','-ju',file).splitlines())
+            check(key in raw and '_IORegistryEntryGetParentEntry' in symbols and
+                  '_IORegistryEntryGetRegistryEntryID' in symbols,'startup identity '+name)
+            writable=any(s.startswith(('_IOConnect','_IOServiceOpen','_IORegistryEntrySet')) for s in symbols)
+            check(writable==(name!='X5Preflight'),'startup access '+name)
+            startup[name]=dict(sha256=digest(file),pages=pages)
+        check(len({entry['sha256'] for entry in startup.values()})==4,'duplicate startup program')
+        result['startup']=startup
     return result
 if __name__=='__main__':print(json.dumps(pair(*(Path(x) for x in sys.argv[1:])),indent=2))

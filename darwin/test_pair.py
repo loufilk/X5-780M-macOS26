@@ -42,6 +42,8 @@ def test(rt,work,base):
         if 'render' in expected:
             check('render' in baseline and expected['translation']['library']==LIBRARY,'missing paired render probe')
             tools.append(('X5Render',2))
+        check(set(baseline['startup'])=={'X5Preflight','X5Boot','X5Mes','X5Ring'},'startup toolset')
+        tools.extend(('Startup/'+k,2) for k in baseline['startup'])
         for rel,kind in tools:
             buf=bytearray((rt/rel).read_bytes())
             for index in (0,4096,len(buf)//2,len(buf)-64):
@@ -62,6 +64,6 @@ def test(rt,work,base):
                 reject(verify_resources,copy)
                 f.seek(0);f.write(byte)
         verify_resources(copy)
-    check(tests==239+4*int("render" in expected),'coverage')
+    check(tests==255+4*int("render" in expected),'coverage')
     print('rejected',tests,'dispatch, code page and resource mutations')
 if __name__=='__main__':test(*(Path(p).resolve() for p in sys.argv[1:]))

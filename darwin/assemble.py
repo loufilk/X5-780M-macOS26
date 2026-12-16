@@ -46,7 +46,10 @@ def assemble(work,base,sdk,include,dest,archive=None,metal=False,translated=Fals
         if translated:
             from render_probe import build as link_render
             extra['translation']=link_render(rt,sdk,include)['translation']
+        # Run as a separate compiler process to avoid importing unrelated ABI helpers.
+        run(sys.executable,'-B',ROOT/'native/build_startup.py',base,sdk,rt/'Startup')
         result=pair(rt,work)
+        check(len(result.get('startup',{}))==4,'missing staged startup programs')
         result.update(extra)
         from abi import abi
         result['abi']=abi(base,work,sdk)

@@ -41,7 +41,7 @@ def link(base, sdk, dest, name):
                 "-O2", "-I"+str(ROOT), "-I"+str(inc), "-c", HERE/(name+".cpp"), "-o", "client.o")
         run(env.get("LD64","ld64.lld.exe" if os.name=="nt" else "ld64.lld"), "-arch", "x86_64", "-platform_version", "macos", "26.0", "26.1",
             "-syslibroot", sdk, "-L"+str(sdk/"usr/lib"), "-F"+str(sdk/"System/Library/Frameworks"),
-            "-framework", "IOKit", "-framework", "CoreFoundation", "-lSystem", "client.o", "-o", name)
+            "-framework", "IOKit", "-framework", "CoreFoundation", "-lSystem", "-adhoc_codesign","client.o", "-o", name)
         exe = folder/name
         magic, arch, _, kind = struct.unpack_from("<4I", exe.read_bytes())
         if (magic, arch, kind) != (0xfeedfacf, 0x1000007, 2):

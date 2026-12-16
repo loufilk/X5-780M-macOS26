@@ -40,7 +40,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('darwin/transport',[darwin/'mesa',base],['134 checks, 0 failures','8192 timeline','3300 sequence',
                                                       '25 split interruption','257 split sizes','20 malformed allocation fields',
                                                       '64 context IDs accepted','CPU cache balanced','Hello refused 8','30 direct and proxy','Mesa binding pin refused'])
-        run('darwin/test_pair',[runtime,darwin,base],['rejected 243'])
+        run('darwin/test_pair',[runtime,darwin,base],['rejected 259'])
         run('native/test_results',[runtime/'pair.json'],['rejected 1099 malformed transcripts'])
         run('darwin/test_icd',[darwin],['rejected 15'])
         run('darwin/test_air',markers=['rejected 16'])
