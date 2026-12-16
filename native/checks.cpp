@@ -4,6 +4,7 @@
 #include <cstring>
 #include "X5Boot.hpp"
 #include "X5Payloads.hpp"
+#include "X5Progress.h"
 int main(){
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
@@ -52,6 +53,20 @@ int main(){
             assert(!x5_mes_proof(q,8,9,0,0xdeadbeef,data));
         }
         assert(!x5_mes_proof(2,8,8,0,0xdeadbeef,0x6f7a6f7a));
+    }
+    {
+        uint64_t a[]={X5_PROGRESS_V1,2,11,11,2,3,3,1};
+        uint64_t b[]={X5_PROGRESS_V1,2,25,25,3,4,3,1};
+        for(unsigned m=1;m<=3;m++)assert(x5_progress_proves(a,b,m));
+        assert(!x5_progress_proves(a,b,0) && !x5_progress_proves(a,b,4));
+        for(unsigned n=0;n<8;n++){
+            auto save=b[n];b[n]=0;assert(!x5_progress_proves(a,b,3));b[n]=save;
+        }
+        b[4]=2;assert(x5_progress_proves(a,b,1) && !x5_progress_proves(a,b,2));
+        b[2]=b[3]=12;b[4]=3;assert(!x5_progress_proves(a,b,1));
+        b[4]=UINT64_MAX;assert(!x5_progress_valid(b));
+        b[4]=2;b[5]=3;assert(!x5_progress_proves(a,b,3));
+        assert(!x5_progress_valid(nullptr));
     }
     puts("X5 host checks passed");
 }
