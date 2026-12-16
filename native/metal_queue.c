@@ -134,7 +134,7 @@ static uint64_t clock_gettime_nsec_np(int which){
 #endif
 #include "MetalSubmit.inc"
 #ifdef X5_UNIT
-enum Fault {OK,ENCODE,SKIPPED,OPEN_PASS,MAIN_END,END_LOST,CREATE,FENCE_EMPTY,FENCE_LOST,PRE_ERROR,PRE_SKIPPED,PRE_PASS,PRE_END,SUBMIT,LATE,STALL,LOST,NO_WITNESS,POOL_EMPTY,CMD_EMPTY,CREATE_LOST,CMD_LOST,BEGIN_LOST};
+enum Fault {OK,ENCODE,SKIPPED,OPEN_PASS,MAIN_END,END_LOST,CREATE,FENCE_EMPTY,FENCE_LOST,PRE_ERROR,PRE_SKIPPED,PRE_PASS,PRE_END,SUBMIT,LATE,STALL,LOST,NO_WITNESS,POOL_EMPTY,CMD_EMPTY,CREATE_LOST,CMD_LOST,BEGIN_LOST,FROZEN,BACKWARD,EARLY,PREEMPT};
 static enum Fault fault;
 static unsigned destroyed,published,dropped,waits;
 static const VkCommandBuffer primary=(VkCommandBuffer)(uintptr_t)1;
@@ -182,7 +182,12 @@ static VKAPI_ATTR VkResult VKAPI_CALL send_work(VkQueue q,uint32_t n,const VkSub
 }
 static VKAPI_ATTR VkResult VKAPI_CALL finish(VkDevice d,uint32_t n,const VkFence *f,VkBool32 all,uint64_t ns){
     assert(d==g_dev && n==1 && *f==marker && all && ns>0 && ns<=10000000000ull);
-    ++waits;now+=ns;
+    ++waits;
+    if(fault==FROZEN){assert(waits<=5);return VK_TIMEOUT;}
+    if(fault==BACKWARD){assert(waits==1);now=0;return VK_TIMEOUT;}
+    if(fault==PREEMPT){assert(waits==1);now+=51000000000ull;return VK_TIMEOUT;}
+    if(fault==EARLY && waits==1)return VK_TIMEOUT;
+    now+=ns;
     if(fault==LOST)return VK_ERROR_DEVICE_LOST;
     if(fault==STALL || (fault==LATE && waits==1))return VK_TIMEOUT;
     return VK_SUCCESS;
@@ -220,7 +225,8 @@ static void compete(void){
 static void exercise(enum Fault mode){
     fault=mode;g_state=1;witness=7;verdict=mode==NO_WITNESS?-1:1;
     retired=destroyed=published=dropped=waits=0;
-    now=0;nvk_cmdbuf cb={0};cb.cb=primary;cb.encoding_error=mode==ENCODE;
+    now=mode==BACKWARD?1000:0;
+    nvk_cmdbuf cb={0};cb.cb=primary;cb.encoding_error=mode==ENCODE;
     cb.skipped=mode==SKIPPED;cb.in_rp=mode==OPEN_PASS;
     nvmtl_inflight pending;
     int result=nvmtl_vk_submit_begin_at(&cb,&pending,"replay");
@@ -229,9 +235,9 @@ static void exercise(enum Fault mode){
     assert(nvmtl_vk_submit_finish(&pending)==-2 && waits==previous);
     assert(!pthread_mutex_trylock(&nvmtl_submit_mutex));
     pthread_mutex_unlock(&nvmtl_submit_mutex);
-    if(mode==OK || mode==LATE){
+    if(mode==OK || mode==LATE || mode==EARLY){
         assert(result==0 && retired==2 && published==1 && dropped==1 && destroyed==1 && g_state==1);
-        assert(waits==(mode==LATE?2u:1u));
+        assert(waits==(mode==OK?1u:2u));
     }else if(mode<=PRE_END){
         assert(result==-1 && !published && retired==1u+(mode>=PRE_ERROR) && g_state==((mode==END_LOST || mode==FENCE_LOST)?-1:1));
         assert(dropped==(unsigned)(mode>=PRE_ERROR) && destroyed==dropped && !waits);
@@ -269,6 +275,15 @@ int main(void){
     nvmtl_pre_submit_hook=stage;nvmtl_pre_release_hook=drop;
     for(int i=0;i<=NO_WITNESS;i++)exercise((enum Fault)i);
     assert(g_cmd_submitted==5 && g_pre_fail==4 && g_cmd_abandoned==12);
+    const uint64_t baseline=g_submit_wait_ns;
+    g_slow_submit_ms=0;
+    exercise(FROZEN);assert(waits==5);
+    exercise(BACKWARD);assert(waits==1);
+    assert(!g_slow_submit_ms && g_submit_wait_ns==baseline);
+    exercise(EARLY);assert(waits==2 && g_slow_submit_ms==10000);
+    exercise(PREEMPT);assert(waits==1 && g_slow_submit_ms==51000);
+    exercise(OK);assert(g_slow_submit_ms==51000 && g_submit_wait_ns==baseline+71000000000ull);
+    puts("Metal fence clock checks passed for frozen, backward, early and preempted waits");
     compete();
     async_case(OK);async_case(LOST);async_case(STALL);
     meter_cases();
