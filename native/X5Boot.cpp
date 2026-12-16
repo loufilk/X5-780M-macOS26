@@ -94,9 +94,12 @@ int main(int argc, const char **argv){
                 r.transport==uint32_t(kIOReturnTimeout)?"timeout":r.transport?"io-error":
                 r.malformed?"reply-size":"validation";
             fprintf(stderr,"{\"mode\":\"firmware-stop\",\"operation\":\"%s\",\"reason\":\"%s\","
+                    "\"service\":%llu,\"parent\":%llu,\"epoch\":%llu,\"calls\":%u,"
                     "\"psp_command\":%u,\"payload\":%u,\"chunks\":%u,\"loads\":%u,"
                     "\"io_result\":%u,\"status_known\":%s,\"psp_status\":%u,\"retry\":false}\n",
-                    r.acknowledged?"finish":r.operation,reason,r.command,r.payload,r.chunks,r.loads,
+                    r.acknowledged?"finish":r.operation,reason,
+                    (unsigned long long)dev.entry,(unsigned long long)dev.initial.parent,
+                    (unsigned long long)r.epoch,r.calls,r.command,r.payload,r.chunks,r.loads,
                     r.transport,status?"true":"false",status);
         }
         return ok ? 0 : 6;
