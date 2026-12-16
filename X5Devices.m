@@ -357,7 +357,59 @@ static void *x5Attach(id<MTLDevice> gpu){
     return handle;
 }
 static int x5Render(id<MTLDevice> gpu,bool draw);
-typedef enum { X5Clear,X5Draw,X5Compute,X5Native } X5ModeProbe;
+#include "X5BlitTrial.h"
+static int x5BlitTrial(id<MTLDevice> gpu){
+    const MTLPixelFormat formats[4]={MTLPixelFormatRGBA8Unorm,MTLPixelFormatBC7_RGBAUnorm,
+        MTLPixelFormatDepth32Float_Stencil8,MTLPixelFormatDepth32Float_Stencil8};
+    id<MTLCommandQueue> q=[gpu newCommandQueue];
+    if(!q)return 7;
+    unsigned payload=0;
+    for(unsigned n=0;n<4;n++)@autoreleasepool{
+        const X5BlitCase test=x5_blit_case(n);
+        MTLTextureDescriptor *d=[MTLTextureDescriptor new];
+        d.textureType=n?MTLTextureType2DArray:MTLTextureType3D;
+        d.pixelFormat=formats[n];
+        d.storageMode=MTLStorageModePrivate;
+        d.usage=MTLTextureUsageShaderRead;
+        d.width=27;d.height=23;d.depth=n?1:9;d.arrayLength=n?4:1;d.mipmapLevelCount=2;
+        id<MTLTexture> t=[gpu newTextureWithDescriptor:d];
+        id<MTLBuffer> b=[gpu newBufferWithLength:X5_BLIT_LENGTH options:MTLResourceStorageModeShared];
+        if(!t || t.width!=27 || t.height!=23 || t.depth!=d.depth || t.arrayLength!=d.arrayLength ||
+           t.pixelFormat!=formats[n] || t.textureType!=d.textureType || t.mipmapLevelCount!=2 ||
+           !b.contents || b.length!=X5_BLIT_LENGTH)return 29;
+        payload+=x5_blit_pattern(b.contents,b.length,n,0);
+        const MTLBlitOption opt=n==2?MTLBlitOptionDepthFromDepthStencil:
+            n==3?MTLBlitOptionStencilFromDepthStencil:MTLBlitOptionNone;
+        id<MTLCommandBuffer> cb=[q commandBuffer];
+        id<MTLBlitCommandEncoder> enc=[cb blitCommandEncoder];
+        if(!enc)return 8;
+        const NSUInteger input=test.inRows*test.inPitch,output=test.outRows*test.outPitch;
+        const MTLSize size=MTLSizeMake(13,11,n?1:3);
+        const MTLOrigin origin=MTLOriginMake(0,0,n?0:1);
+        // One volume request or three array slices. Use separate source and
+        // destination pitches so the reverse transfer cannot reuse the upload.
+        for(unsigned z=0;z<(n?3u:1u);z++)
+            [enc copyFromBuffer:b sourceOffset:X5_BLIT_INPUT+z*input sourceBytesPerRow:test.inPitch
+                sourceBytesPerImage:n?0:input sourceSize:size toTexture:t destinationSlice:n?z+1:0
+                destinationLevel:1 destinationOrigin:origin options:opt];
+        for(unsigned z=0;z<(n?3u:1u);z++)
+            [enc copyFromTexture:t sourceSlice:n?z+1:0 sourceLevel:1 sourceOrigin:origin sourceSize:size
+                toBuffer:b destinationOffset:X5_BLIT_OUTPUT+z*output destinationBytesPerRow:test.outPitch
+                destinationBytesPerImage:n?0:output options:opt];
+        [enc endEncoding];
+        const int rc=x5Complete(cb);
+        if(rc)return rc;
+        if(!x5_blit_matches(b.contents,b.length,n)){
+            fprintf(stderr,"Metal blit case %u failed byte comparison\n",n);
+            return 30;
+        }
+    }
+    if(payload!=4437 || x5Verified!=4)return 31;
+    printf("{\"target\":\"X5HP4NAG\",\"metal_planes\":4,\"payload\":%u,\"preserved\":%u}\n",
+        payload,4*X5_BLIT_LENGTH-payload);
+    return 0;
+}
+typedef enum { X5Clear,X5Draw,X5Compute,X5Native,X5Volumes } X5ModeProbe;
 static int graphics(X5ModeProbe mode){
     id<MTLDevice> gpu=nil;
     for(id<MTLDevice> dev in MTLCopyAllDevices()){
@@ -367,15 +419,16 @@ static int graphics(X5ModeProbe mode){
     }
     if(!gpu)return 6;
     if(mode==X5Compute)return x5Compute(gpu);
-    if(mode!=X5Native)return x5Render(gpu,mode==X5Draw);
+    if(mode!=X5Native && mode!=X5Volumes)return x5Render(gpu,mode==X5Draw);
     // Check the already loaded sibling before and after using the same device.
     id<MTLCommandQueue> bootstrap=[gpu newCommandQueue];
     if(!bootstrap || !x5Provider(gpu))return 21;
     void *handle=x5Attach(gpu);
     if(!handle)return 22;
-    int rc=x5Compute(gpu);
-    if(!rc)rc=x5Render(gpu,false);
-    if(!rc)rc=x5Render(gpu,true);
+    const bool volume=mode==X5Volumes;
+    int rc=volume?x5BlitTrial(gpu):x5Compute(gpu);
+    if(!rc && !volume)rc=x5Render(gpu,false);
+    if(!rc && !volume)rc=x5Render(gpu,true);
     if(!x5NoRefusals(x5Failures) && !rc)rc=25;
     uint64_t current[X5_BIND_LEN]={0};
     if(!rc && (!x5Identity || x5Identity(current,X5_BIND_LEN) || !x5_binding_same(x5Pinned,current) ||
@@ -383,7 +436,7 @@ static int graphics(X5ModeProbe mode){
     x5Meter=NULL;x5Read=NULL;x5Failures=NULL;x5Identity=NULL;
     dlclose(handle);
     if(rc)return rc;
-    if(!x5Provider(gpu) || x5Verified!=33)return 21;
+    if(!x5Provider(gpu) || x5Verified!=(volume?4u:33u))return 21;
     uint64_t accepted=x5Recent.submitted-x5Origin.submitted;
     if(accepted<x5Verified || accepted>x5Last[X5_P_GFX]-x5First[X5_P_GFX])return 24;
     printf("{\"target\":\"X5HP4NAG\",\"paired_radv\":true,\"verified_buffers\":%u,"
@@ -547,6 +600,7 @@ int main(int argc,const char **argv){
         x5Precompiled=true;
         return graphics(X5Native);
     }}
+    if(argc==2 && !strcmp(argv[1],"--metal-volume")){@autoreleasepool{return graphics(X5Volumes);}}
     if(argc==2 && !strcmp(argv[1],"--native")){@autoreleasepool{return graphics(X5Native);}}
     if(argc==2 && !strcmp(argv[1],"--timing"))return schedule();
     if(argc>2 || (argc==2 && strcmp(argv[1],"--watch")))return 2;

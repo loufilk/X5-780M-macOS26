@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "Volume.h"
+#include "X5BlitTrial.h"
 #ifdef X5_PLANE_PLUGIN
 #ifndef X5_REFERENCE
 #error Windows hardware control only
@@ -80,6 +81,9 @@ static int run(VkPhysicalDevice p,VkDevice d,VkQueue queue,uint32_t q,PFN_vkGetD
             }
             payload+=spec.active;
         }
+        uint8_t metal[X5_BLIT_LENGTH];
+        static_assert(sizeof expected==sizeof metal);
+        if(x5_blit_pattern(metal,sizeof metal,test,0)!=payload || memcmp(metal,expected,sizeof metal))return 7;
         memcpy(mapped,expected,sizeof expected);
         for(unsigned z=0;z<3;++z)for(unsigned y=0;y<spec.rows;++y)
             memcpy(expected+X5_DST+(z*spec.dstRows+y)*spec.dstPitch,
@@ -151,6 +155,7 @@ static int run(VkPhysicalDevice p,VkDevice d,VkQueue queue,uint32_t q,PFN_vkGetD
                 return 7;
             }
         }
+        if(!x5_blit_matches(static_cast<const uint8_t *>(mapped),sizeof expected,test))return 7;
         counts.payload+=payload;
         counts.preserved+=sizeof expected-payload;
         return 0;

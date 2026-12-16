@@ -15,6 +15,7 @@
 #include "X5Metal.h"
 #include "X5Pci.hpp"
 #include "X5Registry.h"
+#include "X5BlitTrial.h"
 int main(){
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
@@ -419,6 +420,24 @@ int main(){
         edge.volume=0;edge.offset=0;assert(!x5_copy_plan(edge,2,0,16,&plan));
         assert(slicesChecked==12870);
         puts("12870 complete slice layouts and truncated last rows checked");
+    }
+    {
+        uint8_t b[X5_BLIT_LENGTH];
+        assert(!x5_blit_pattern(b,sizeof b,4,1) && !x5_blit_pattern(b,sizeof b-1,0,1));
+        assert(!x5_blit_matches(nullptr,sizeof b,0) && !x5_blit_matches(b,sizeof b,4));
+        unsigned active=0;
+        for(unsigned n=0;n<4;++n){
+            assert(x5_blit_pattern(b,sizeof b,n,0) && !x5_blit_matches(b,sizeof b,n));
+            active+=x5_blit_pattern(b,sizeof b,n,1);
+            assert(x5_blit_matches(b,sizeof b,n) && !x5_blit_matches(b,sizeof b-1,n));
+            for(unsigned i=0;i<sizeof b;++i){
+                b[i]^=1;
+                assert(!x5_blit_matches(b,sizeof b,n));
+                b[i]^=1;
+            }
+        }
+        assert(active==4437);
+        puts("65536 Metal plane byte faults rejected");
     }
     puts("X5 host checks passed");
 }

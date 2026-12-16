@@ -414,7 +414,8 @@ int x5_plugin_planes(VkCommandBuffer cb,VkImage target,VkBuffer storage,unsigned
     i.img=(void *)target;i.w=27;i.h=23;i.fmt=p.format;i.bpp=p.aspect==1?p.bytes:8;
     i.bw=i.bh=p.block;i.mtl_type=p.volume?7:3;i.layers=p.volume?9:4;i.mips=2;i.samples=1;
     nvk_buffer b={0};b.buf=(void *)storage;b.size=X5_PLANE_BUFFER;
-    const uint64_t opt=x5_nv_option(&i,p.aspect==1?0:p.aspect,2,4);
+    // Metal depth and stencil options are bits 0 and 1. Vulkan uses 1 and 2.
+    const uint64_t opt=x5_nv_option(&i,p.aspect>>1,1,2);
     if(opt==UINT64_MAX)return -1;
     const uint64_t saved=x5_nv_swap(opt);
     int rc=0;
