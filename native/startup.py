@@ -19,11 +19,16 @@ def host(archive, base):
             flags.extend(["-fsanitize=address,undefined", "-fno-sanitize-recover=all"])
         libs = ["-lbcrypt"] if os.name == "nt" else ([] if sys.platform == "darwin" else ["-lcrypto"])
         flags.append("-I"+str(stage_abi(base,Path(d))))
-        for source in ["test_images", "test_startup", "test_pattern"]:
+        for source in ["test_images", "test_startup", "test_pattern", "test_boot_report"]:
             exe = Path(d) / (source + (".exe" if os.name == "nt" else ""))
             subprocess.run([env.get("CXX", "clang++"), *flags, HERE/(source+".cpp"),
                             *libs, "-o", exe], cwd=d, env=env, check=True, timeout=100)
-            subprocess.run([exe], input=data, cwd=d, env=env, check=True, timeout=60)
+            if source == "test_boot_report":
+                from test_first_failure import check_reports
+                report = subprocess.run([exe], input=data, cwd=d, env=env, capture_output=True, check=True, timeout=90)
+                check_reports(report.stdout, report.stderr)
+            else:
+                subprocess.run([exe], input=data, cwd=d, env=env, check=True, timeout=60)
 
 if __name__ == "__main__":
     host(Path(sys.argv[1]), Path(sys.argv[2]))

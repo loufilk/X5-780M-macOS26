@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include "Device.hpp"
+#include "BootReport.hpp"
 #include "X5Idle.h"
 #include "Digest.hpp"
 using namespace x5client;
@@ -81,28 +82,7 @@ int main(int argc, const char **argv){
         if (!dev.connect(X5_COLD,true) || !dev.stable(0)) return 4;
         Receipt r{};
         const bool ok = BootClient(dev,r).start(images,dev.epoch) && dev.finish(X5_FIRMWARE);
-        printf("{\"mode\":\"firmware\",\"service\":%llu,\"parent\":%llu,\"epoch\":%llu,\"ok\":%s,\"calls\":%u,"
-               "\"failed_call\":%u,\"last_selector\":%u,\"io_result\":%u,"
-               "\"chunks\":%u,\"bytes\":%u,\"loads\":%u,\"driver_if\":%u,\"pmfw\":%u}\n",
-               (unsigned long long)dev.entry,(unsigned long long)dev.initial.parent,
-               (unsigned long long)r.epoch, ok ? "true" : "false", r.calls, r.failed,
-               r.last, r.transport, r.chunks, r.bytes, r.loads, r.driver, r.pmfw);
-        if (!ok) {
-            // Never inspect IOConnectCallMethod output on a failed transport.
-            const uint32_t status=r.transport==uint32_t(kIOReturnIOError)?dev.rejection(r.command):0;
-            const char *reason=r.acknowledged?"close-or-provider":status?"psp-rejection":
-                r.transport==uint32_t(kIOReturnTimeout)?"timeout":r.transport?"io-error":
-                r.malformed?"reply-size":"validation";
-            fprintf(stderr,"{\"mode\":\"firmware-stop\",\"operation\":\"%s\",\"reason\":\"%s\","
-                    "\"service\":%llu,\"parent\":%llu,\"epoch\":%llu,\"calls\":%u,"
-                    "\"psp_command\":%u,\"payload\":%u,\"chunks\":%u,\"loads\":%u,"
-                    "\"io_result\":%u,\"status_known\":%s,\"psp_status\":%u,\"retry\":false}\n",
-                    r.acknowledged?"finish":r.operation,reason,
-                    (unsigned long long)dev.entry,(unsigned long long)dev.initial.parent,
-                    (unsigned long long)r.epoch,r.calls,r.command,r.payload,r.chunks,r.loads,
-                    r.transport,status?"true":"false",status);
-        }
-        return ok ? 0 : 6;
+        return reportFirmware(dev,r,ok);
     }
     fputs("X5Boot --verify DIRECTORY | --probe\n", stderr);
     return 2;
