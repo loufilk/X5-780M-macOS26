@@ -1,0 +1,32 @@
+"""Submit the pinned translated shaders to the complete Windows RADV fixture."""
+from pathlib import Path
+import os,json,shutil,subprocess,sys,tempfile
+from source import check,digest
+from shaderpack import pack,ROOT
+
+def submit(work,include,tmp,options=None):
+    dll=work/'b/src/amd/vulkan/vulkan_radeon.dll'
+    check(os.name=='nt' and dll.resolve().is_relative_to(work) and digest(dll)==(work/'mock.sha256').read_text().strip(),
+          'requires the same trusted local test ICD')
+    env={k:v for k,v in os.environ.items() if not k.upper().startswith(('RADV_','MESA_','X5_','VK_','AMD_'))}
+    env.update(TEMP=str(tmp),TMP=str(tmp),TMPDIR=str(tmp),MESA_SHADER_CACHE_DISABLE='true',MESA_SHADER_CACHE_DIR=str(tmp),
+               XDG_CACHE_HOME=str(tmp),RADV_DARWIN_MOCK='1',RADV_DARWIN_MOCK_PROFILE='x5-test',
+               ASAN_OPTIONS='detect_leaks=0')
+    flags=['-fsanitize=address,undefined','-fno-sanitize-recover=all'] if os.getenv('X5_SANITIZE')=='1' else []
+    exe=tmp/'shader.exe'
+    subprocess.run(['clang++','-std=c++17','-O1','-Wall','-Wextra','-Werror','-Wno-missing-field-initializers',
+                    *flags,'-DX5_DIRECT','-DX5_MOCK','-municode','-I'+str(include),'-I'+str(ROOT),'-I'+str(tmp),
+                    ROOT/'gpu26.cpp','-o',exe],cwd=tmp,env=env,check=True,timeout=90)
+    p=subprocess.run([exe,dll,Path(shutil.which('clang++')).resolve().parent],env={**env,**(options or {})},cwd=tmp,
+                     timeout=40,capture_output=True,text=True,encoding='utf8',errors='replace')
+    check(p.returncode==0 and 'mock client closed: 35 submits, 35 seqs' in p.stderr and
+          'AddressSanitizer' not in p.stderr and 'runtime error:' not in p.stderr,p.stderr[-1600:])
+    record=json.loads(p.stdout)
+    check(record==dict(hardware=False,submissions=35,dispatches=3,clears=16,draws=16,untouched=True),'unexpected work')
+    return record
+
+def trial(work,include):
+    with tempfile.TemporaryDirectory(dir=work) as name:
+        tmp=Path(name)
+        return dict(translation=pack(tmp),result=submit(work,include,tmp))
+if __name__=='__main__':print(json.dumps(trial(*(Path(x).resolve() for x in sys.argv[1:]))))

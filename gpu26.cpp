@@ -1,4 +1,8 @@
-// Offscreen reference on a stock driver. No surfaces, presentation or kernel access.
+// Offscreen reference. X5_DIRECT binds only a paired ICD and checked shaders.
+#ifdef X5_DIRECT
+#define VK_NO_PROTOTYPES
+#define X5_AIR
+#endif
 #include <vulkan/vulkan.h>
 #include <array>
 #include <vector>
@@ -10,7 +14,12 @@
 #include "X5Wave.h"
 #define OK(expr) do{ VkResult rc=(expr); if(rc!=VK_SUCCESS){std::fprintf(stderr,"VkResult %d\n",int(rc));throw std::runtime_error(#expr);} }while(0)
 static void require(bool ok,const char *why){if(!ok)throw std::runtime_error(why);}
+#ifdef X5_DIRECT
+#include "native/Dispatch.hpp"
+struct Trial : Direct {
+#else
 struct Trial {
+#endif
 #ifdef X5_AIR
     static constexpr bool translated=true;
 #else
@@ -30,6 +39,13 @@ struct Trial {
     VkPhysicalDeviceProperties props{};
     bool control=false;
     ~Trial(){
+#ifdef X5_DIRECT
+        if(d && !attached){
+            if(vkDestroyDevice)vkDestroyDevice(d,nullptr);
+            d=nullptr;
+        }
+        if(!vkDestroyInstance)return;
+#endif
         if(d){
             vkDeviceWaitIdle(d);
             vkDestroyFence(d,fence,nullptr);
@@ -64,6 +80,9 @@ struct Trial {
         ai.pApplicationName="X5 reference";ai.apiVersion=VK_API_VERSION_1_3;
         VkInstanceCreateInfo ii{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};ii.pApplicationInfo=&ai;
         OK(vkCreateInstance(&ii,nullptr,&inst));
+#ifdef X5_DIRECT
+        bind_instance(inst);
+#endif
         uint32_t n=0;OK(vkEnumeratePhysicalDevices(inst,&n,nullptr));require(n>0,"missing GPU");
         std::vector<VkPhysicalDevice> g(n);OK(vkEnumeratePhysicalDevices(inst,&n,g.data()));
         for(auto x:g){
@@ -96,7 +115,11 @@ struct Trial {
         di.pQueueCreateInfos=&qi;render.pNext=control?&f:nullptr;di.pNext=&render;
         VkPhysicalDeviceFeatures enabled{};
         if(translated){require(features.features.robustBufferAccess,"robust storage");enabled.robustBufferAccess=VK_TRUE;di.pEnabledFeatures=&enabled;}
-        OK(vkCreateDevice(dev,&di,nullptr,&d));vkGetDeviceQueue(d,q,0,&queue);
+        OK(vkCreateDevice(dev,&di,nullptr,&d));
+#ifdef X5_DIRECT
+        bind_device(d);
+#endif
+        vkGetDeviceQueue(d,q,0,&queue);
         VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pi.queueFamilyIndex=q;pi.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
         OK(vkCreateCommandPool(d,&pi,nullptr,&pool));
@@ -212,6 +235,9 @@ struct Trial {
             copy.imageExtent={width,height,1};
             vkCmdCopyImageToBuffer(cb,image,b.newLayout,buffer,1,&copy);
             finish(VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
+#ifdef X5_MOCK
+            unchanged();++recorded;continue;
+#endif
             if(i>=16)require(x5_pattern(static_cast<const uint8_t*>(ptr),bytes,width,height,width*4,i),"draw mismatch");
             else require(x5_pixels(static_cast<const uint8_t*>(ptr),bytes,width,height,width*4,red),"pixel mismatch");
         }
@@ -238,13 +264,27 @@ struct Trial {
         OK(vkCreatePipelineCache(d,&infoCache,nullptr,&cache));
     }
     void load(const char *path,VkShaderModule &output){
+#ifdef X5_DIRECT
+        size_t len=0;
+        const uint32_t *code=x5shaders::find(path,len);
+        require(code && x5_spirv_cacheable(code,len),"embedded shader");
+#else
         std::ifstream file(path,std::ios::binary|std::ios::ate);
         std::streamoff len=file.tellg();require(len>0 && len<=65536 && len%4==0,"shader length");
         std::vector<uint32_t> spv(len/4);file.seekg(0);file.read(reinterpret_cast<char*>(spv.data()),len);
         require(file.good() && x5_spirv_cacheable(spv.data(),len),"SPIR-V input");
-        VkShaderModuleCreateInfo sm{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};sm.pCode=spv.data();sm.codeSize=len;
+        const uint32_t *code=spv.data();
+#endif
+        VkShaderModuleCreateInfo sm{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};sm.pCode=code;sm.codeSize=len;
         OK(vkCreateShaderModule(d,&sm,nullptr,&output));
     }
+#ifdef X5_MOCK
+    unsigned recorded=0;
+    void unchanged() const {
+        const auto *p=static_cast<const volatile uint8_t*>(ptr);
+        for(unsigned i=0;i<bytes;i++)require(p[i]==0xa5,"mock modified GPU target");
+    }
+#endif
     void begin(){
         memset(ptr,0xa5,bytes);
         OK(vkResetFences(d,1,&fence));OK(vkResetCommandBuffer(cb,0));
@@ -279,6 +319,11 @@ struct Trial {
         const uint32_t zero[16]={};
         if(translated)vkCmdPushConstants(cb,layout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof zero,zero);
         vkCmdDispatch(cb,words/128,1,1);finish(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
+#ifdef X5_MOCK
+        unchanged();++recorded;
+        vkDestroyPipeline(d,pipe,nullptr);pipe=VK_NULL_HANDLE;
+        return wave;
+#endif
         auto *data=static_cast<const uint32_t*>(ptr);unsigned reported=data[1];
         if(translated)require(reported==32,"Metal SIMD width");
         else require((reported==32 || reported==64) && (!wave || reported==wave),"subgroup size");
@@ -288,11 +333,24 @@ struct Trial {
         return reported;
     }
 };
+#ifdef X5_MOCK
+int wmain(int argc,wchar_t **argv){
+#else
 int main(){
+#endif
     try{
-        Trial t;t.init();t.prepare();
+        Trial t;
+#ifdef X5_MOCK
+        t.open(argc,argv);
+#endif
+        t.init();t.prepare();
         unsigned a=t.compute(0),b=t.compute(32),c=t.compute(64);
         t.offscreen();
+#ifdef X5_MOCK
+        require(t.recorded==35 && b==32 && c==64,"record count");
+        std::printf("{\"hardware\":false,\"submissions\":35,\"dispatches\":3,\"clears\":16,\"draws\":16,\"untouched\":true}\n");
+        return 0;
+#endif
         if(Trial::translated){
             std::printf("{\"cache_imports\":1,\"draw_pixels\":%u,\"clear_pixels\":%u,\"words\":%u,\"metal_simd\":%u,\"requested32_passed\":%s,\"requested64_passed\":%s}\n",t.width*t.height*16,t.width*t.height*16,t.words,a,b?"true":"false",c?"true":"false");
             return 0;
