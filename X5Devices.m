@@ -90,16 +90,16 @@ static unsigned number(io_registry_entry_t e,CFStringRef key){
 }
 #import <Metal/Metal.h>
 #include "X5Readback.h"
-static bool x5Physical(uint64_t rid){
+#include "X5RegistryIO.h"
+static bool x5Physical(uint64_t rid,uint64_t expected){
     if(!rid)return false;
     CFMutableDictionaryRef match=IORegistryEntryIDMatching(rid);
     if(!match)return false;
     io_registry_entry_t e=IOServiceGetMatchingService(kIOMainPortDefault,match);
     for(unsigned depth=0;e && depth<12;depth++){
         if(IOObjectConformsTo(e,"IOPCIDevice")){
-            int exact=x5_target(number(e,CFSTR("vendor-id")),number(e,CFSTR("device-id")),
-                number(e,CFSTR("revision-id")),number(e,CFSTR("subsystem-vendor-id")),
-                number(e,CFSTR("subsystem-id")));
+            uint64_t id=0;
+            int exact=x5_board(e,&id) && (!expected || id==expected);
             IOObjectRelease(e);
             return exact;
         }
@@ -204,7 +204,8 @@ static X5Commands x5Sample(X5ReadCommands fn){
     return a;
 }
 typedef int (*X5Meter)(uint64_t *,uint32_t);
-static X5Meter x5Meter,x5Failures;
+static X5Meter x5Meter,x5Failures,x5Identity;
+static uint64_t x5Pinned[X5_BIND_LEN];
 static bool x5NoRefusals(X5Meter fn){
     uint64_t counters[4]={0};
     if(!fn || fn(counters,4))return false;
@@ -325,6 +326,13 @@ static void *x5Attach(id<MTLDevice> gpu){
         dlclose(handle);
         return NULL;
     }
+    void *identity=dlsym(handle,"x5_metal_binding_v1");
+    uint64_t current[X5_BIND_LEN]={0};
+    if(!identity || !dladdr(identity,&info) || !info.dli_fname || !realpath(info.dli_fname,resolved) ||
+       strcmp(path,resolved) || ((X5Meter)identity)(current,X5_BIND_LEN) ||
+       !x5_sample(x5Pinned,current,a) || !x5Physical(gpu.registryID,x5Pinned[X5_B_PARENT])){
+        dlclose(handle);return NULL;
+    }
     void *account=dlsym(handle,"nvmtl_vk_cmd_counts");
     if(!account || !dladdr(account,&info) || !info.dli_fname || !realpath(info.dli_fname,resolved) ||
        strcmp(path,resolved)){
@@ -344,7 +352,7 @@ static void *x5Attach(id<MTLDevice> gpu){
     }
     x5Read=(X5ReadCommands)account;
     x5Failures=(X5Meter)failures;
-    x5Meter=(X5Meter)symbol;
+    x5Meter=(X5Meter)symbol;x5Identity=(X5Meter)identity;
     memcpy(x5First,a,sizeof x5First);memcpy(x5Last,a,sizeof x5Last);x5Verified=0;
     return handle;
 }
@@ -353,7 +361,7 @@ typedef enum { X5Clear,X5Draw,X5Compute,X5Native } X5ModeProbe;
 static int graphics(X5ModeProbe mode){
     id<MTLDevice> gpu=nil;
     for(id<MTLDevice> dev in MTLCopyAllDevices()){
-        if(!x5Physical(dev.registryID))continue;
+        if(!x5Physical(dev.registryID,0))continue;
         if(gpu)return 6;
         gpu=dev;
     }
@@ -369,7 +377,10 @@ static int graphics(X5ModeProbe mode){
     if(!rc)rc=x5Render(gpu,false);
     if(!rc)rc=x5Render(gpu,true);
     if(!x5NoRefusals(x5Failures) && !rc)rc=25;
-    x5Meter=NULL;x5Read=NULL;x5Failures=NULL;
+    uint64_t current[X5_BIND_LEN]={0};
+    if(!rc && (!x5Identity || x5Identity(current,X5_BIND_LEN) || !x5_binding_same(x5Pinned,current) ||
+       !x5Physical(gpu.registryID,current[X5_B_PARENT])))rc=28;
+    x5Meter=NULL;x5Read=NULL;x5Failures=NULL;x5Identity=NULL;
     dlclose(handle);
     if(rc)return rc;
     if(!x5Provider(gpu) || x5Verified!=33)return 21;

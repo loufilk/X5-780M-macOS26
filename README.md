@@ -310,3 +310,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R269](docs/R269.md) Bind live RADV sessions to the real transport and topology
 * [R270](docs/R270.md) Expose a verified device connection from the Darwin ICD
 * [R271](docs/R271.md) Check the live binding at every queue and render sample
+* [R272](docs/R272.md) Bind native Metal probes and the plugin to the same physical PCI parent

@@ -221,6 +221,7 @@ static void exercise(enum Fault mode){
         assert(nvmtl_vk_submit_begin_at(&cb,&pending,"after-fault")==-2 && published==1);
     }
 }
+#include "meter_cases.h"
 #include "compute_cases.h"
 #include "transfer_cases.h"
 #include "queue_extra.h"
@@ -248,6 +249,7 @@ int main(void){
     assert(g_cmd_submitted==5 && g_pre_fail==4 && g_cmd_abandoned==12);
     compete();
     async_case(OK);async_case(LOST);async_case(STALL);
+    meter_cases();
     compute_cases();
     transfer_cases();
     auxiliary();
