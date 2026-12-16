@@ -262,3 +262,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R221](docs/R221.md) Connect Mesa command marshalling to the Phoenix ring replay
 * [R222](docs/R222.md) Keep the wait-last sentinel out of hardware fence data
 * [R223](docs/R223.md) Validate allocated Phoenix context IDs before returning to RADV
+* [R224](docs/R224.md) Bind RADV only to an unambiguous live IOKit service

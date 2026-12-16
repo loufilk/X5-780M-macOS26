@@ -1,0 +1,75 @@
+SPDX-License-Identifier: MIT
+Downstream X5 compatibility delta. Keep source notices.
+--- a/src/amd/common/darwin/ac_darwin_iokit.c
++++ b/src/amd/common/darwin/ac_darwin_iokit.c
+@@ -75,16 +75,46 @@
+    free(c);
+ }
+ 
++/* Match the preflight client. Avoid binding a second accelerator after
++ * hotplug or a registry rescan. An empty valid list permits normal fallback. */
++static int
++x5_unique_service(const char *name, io_service_t *service)
++{
++   io_iterator_t it = IO_OBJECT_NULL;
++   CFMutableDictionaryRef match = IOServiceMatching(name);
++   if (!match)
++      return -ENOMEM;
++   if (IOServiceGetMatchingServices(kIOMainPortDefault, match, &it) || !it)
++      return -EIO;
++   io_service_t first = IOIteratorNext(it);
++   io_service_t extra = IOIteratorNext(it);
++   bool valid = IOIteratorIsValid(it);
++   IOObjectRelease(it);
++   if (extra)
++      IOObjectRelease(extra);
++   if (extra || !valid) {
++      if (first)
++         IOObjectRelease(first);
++      return extra ? -EEXIST : -EAGAIN;
++   }
++   *service = first;
++   return 0;
++}
++
+ int
+ acd_kext_open_iokit(struct acd_kext **out)
+ {
+    const char *svc_class = acd_kext_service_class(); /* G6: Navi48Bringup unless the bundle chose the accelerator */
+    /* RADV_DARWIN_PROXY=1: straight to the accelerator's proxy (tests the sandboxed path outside a sandbox) */
+    const char *force = getenv("RADV_DARWIN_PROXY");
+-   io_service_t svc = force && force[0] == '1' && !strcmp(svc_class, ACD_SERVICE_PHOENIX)
+-                         ? 0 : IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(svc_class));
++   io_service_t svc = IO_OBJECT_NULL;
++   if (!(force && force[0] == '1' && !strcmp(svc_class, ACD_SERVICE_PHOENIX))) {
++      int lookup = x5_unique_service(svc_class, &svc);
++      if (lookup)
++         return lookup;
++   }
+    if (!svc && strcmp(svc_class, ACD_SERVICE_PHOENIX)) {
+-      fprintf(stderr, "radv-darwin: IOServiceGetMatchingService(%s) found nothing: the Navi48 kext is "
++      fprintf(stderr, "radv-darwin: service search for %s found nothing: the Navi48 kext is "
+                       "not loaded (native backend unavailable)\n", svc_class);
+       return -ENODEV;
+    }
+@@ -103,7 +133,10 @@
+       IOObjectRelease(svc);
+    bool proxy = false;
+    if (kr != KERN_SUCCESS && !strcmp(svc_class, ACD_SERVICE_PHOENIX)) {
+-      io_service_t acc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(ACD_PROXY_SERVICE));
++      io_service_t acc = IO_OBJECT_NULL;
++      int lookup = x5_unique_service(ACD_PROXY_SERVICE, &acc);
++      if (lookup)
++         return lookup;
+       if (acc) {
+          io_connect_t pc = 0;
+          if (IOServiceOpen(acc, mach_task_self(), N48N_UC_TYPE, &pc) == KERN_SUCCESS) {
+@@ -124,6 +157,8 @@
+       return acd_kr_to_errno(ACD_SEL_HELLO, (int)kr);
+    }
+ 
++   if (!conn)
++      return -EIO;
+    struct iokit_ctx *c = calloc(1, sizeof(*c));
+    if (!c) {
+       IOServiceClose(conn);

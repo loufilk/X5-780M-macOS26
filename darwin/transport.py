@@ -29,6 +29,11 @@ def run(tree,nullarc):
         end=text.index('/* has_userptr',start)
         (tmp/'cpumap.inc').write_text(text[start:end])
         test(HERE/'cpumap.c')
+        text=(d/'ac_darwin_iokit.c').read_text()
+        start=text.index('static int\nx5_unique_service(')
+        end=text.index('int\nacd_kext_open_iokit(',start)
+        (tmp/'services.inc').write_text(text[start:end])
+        test(HERE/'services.c')
         for fixture in ('session','waits','split','allocation'):
             src=HERE/(fixture+'.c')
             if fixture=='session':
