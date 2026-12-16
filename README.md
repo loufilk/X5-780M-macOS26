@@ -6,6 +6,8 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 ## [R300 · 780M 启动、队列回读和 Metal 验证](docs/R300.md)
 
+[R300.1 检查工具修订](docs/R300.1.md) 修正旧整包脚本对 23 个 RADV 导出的误报，增加独立目录检查。源码和验证步骤请优先使用 R300.1。
+
 **当前是开发者源码预览。X5HP4NAG 尚未在真实 macOS 上完成 GPU 初始化、队列回读或 Metal 加速，暂不适合作为主力系统。**
 
 | 路径 | 本轮可以复查的结果 | 实机尚缺的证据 |
@@ -339,3 +341,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R298](docs/R298.md) Pair a Metal blit probe with the four Vulkan plane controls
 * [R299](docs/R299.md) Link the Metal and RADV image readbacks to the same Darwin session
 * [R300](docs/R300.md) Rebuild Phoenix kernel modules and verify the full X5 graphics path offline
+* [R300.1](docs/R300.1.md) Share the RADV export audit and verify standalone X5 runtime pairs

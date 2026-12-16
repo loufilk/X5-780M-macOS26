@@ -36,8 +36,11 @@ python -B darwin/metal_tools.py --bin "$env:TOOLS_BIN"
 python -B darwin/build.py "$env:ARCHIVE" "$env:COBALT" "$env:PHOENIX" "$env:SDK" "$env:DARWIN" -j 8
 python -B darwin/windows.py "$env:ARCHIVE" "$env:COBALT" "$env:PHOENIX" "$env:HOST" -j 8
 python -B darwin/assemble.py "$env:DARWIN" "$env:BASE" "$env:SDK" "$env:INCLUDE" "$env:PAIR" --archive "$env:ALPHA" --metal --translated
+python -B check26.py --pair "$env:PAIR"
 python -B darwin/qualify.py "$env:BASE" "$env:ALPHA" "$env:INCLUDE" "$env:DARWIN" "$env:HOST" "$env:PAIR"
 ```
+
+[R300.1 目录检查](R300.1.md)需要使用 R300.1 或之后的检查脚本。在原始 R300 标签上请跳过含 --pair 的一行。
 
 最后一步有 26 组检查。它需要本机 Vulkan 的能力信息。普通回放检查目标区保留原始填充值，不能把软件计算的结果当作 GPU 写回。显式的 CPU 传输模型在独立进程中验证复制与填充的地址、长度和同步记录，结果中 hardware 为 false。单独运行该模型可用以下命令。
 

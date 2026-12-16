@@ -19,13 +19,20 @@ def probe_flags(rt):
             [('X5_PLUGIN_SHA',PLUGIN),('X5_RADV_SHA','nvmtl/libvulkan_radeon.dylib')]]
 
 def pair(runtime,work):
-    root=runtime.resolve(strict=True)
+    result=inspect_runtime(runtime)
+    driver=result['driver']
     src=work/'b/src/amd/vulkan/libvulkan_radeon.dylib'
-    for name in ('radeon_icd.json','libvulkan_radeon.dylib'):local(root,'nvmtl/'+name)
-    driver=inspect(root/'nvmtl')
     recorded=json.loads((work/'icd.json').read_text())
     check(driver['sha256']==digest(src)==recorded['sha256'],'different RADV build')
     check(all(driver[k]==v for k,v in recorded.items()),'ICD audit changed')
+    return result
+
+def inspect_runtime(runtime):
+    """Verify the staged files without relying on the original build directory."""
+    root=runtime.resolve(strict=True)
+    local(root,'nvmtl/radeon_icd.json')
+    src=local(root,'nvmtl/libvulkan_radeon.dylib')
+    driver=inspect(root/'nvmtl')
     from queue_probe import inspect as queue_info
     result={'driver':driver,'queue':queue_info(local(root,'X5Queue'),src)}
     if (root/'X5Render').exists():

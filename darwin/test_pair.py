@@ -13,12 +13,35 @@ def verify_resources(rt):
     for alias in ('libvulkan.dylib','libvulkan.1.dylib'):
         check(digest(local(rt,'nvmtl/'+alias))==LOCK['members'][LOADER],'loader alias')
     check(digest(local(rt,'probe.metallib'))==LIBRARY,'Metal library')
+def check_runtime(rt,expected,observed):
+    from copy import deepcopy
+    from check26 import match_report,runtime_only
+    result=runtime_only(rt)
+    check(result['files']==21 and result['exports']==23 and not result['macOS_executed'],'offline audit')
+    cases=[('driver','exports',22),('driver','exports',23.0),('driver','strong_dynamic',False),
+           ('driver','imports',{}),('driver','libraries',[]),('driver','manifest',''),
+           ('queue','icd',''),('render','icd',''),('probe','pages',0),('plugin','pages',0),
+           ('msl','library',''),('translation','library',''),('translation','source',''),
+           ('translation','compiler','')]
+    cases.extend((k,'sha256','') for k in ('driver','queue','render','probe','plugin'))
+    cases.extend(('startup',k,{}) for k in observed['startup'])
+    rejected=0
+    for group,field,value in cases:
+        row=deepcopy(expected)
+        row[group][field]=value
+        try:match_report(row,observed)
+        except ValueError:rejected+=1
+        else:raise AssertionError('accepted '+group+' '+field)
+    print('Runtime audit checked',result['files'],'files and rejected',rejected,'metadata mutations')
+
 def test(rt,work,base):
     from assemble import reproduce_metal
     expected=json.loads((rt/'pair.json').read_text())
     baseline=pair(rt,work)
     check(all(expected[k]==v for k,v in baseline.items()),'pair mismatch')
     verify_resources(rt)
+    if 'render' in expected and 'msl' in expected:
+        check_runtime(rt,expected,baseline)
     tests=0
     def reject(fn,*args):
         nonlocal tests

@@ -1,15 +1,60 @@
 """Cross-check an offline build without running, installing or signing its binaries."""
 from pathlib import Path
-import hashlib,json,struct,sys
+import argparse,hashlib,json,struct,sys
+ROOT=Path(__file__).resolve().parent
+sys.path[:0]=[str(ROOT/'darwin'),str(ROOT/'native')]
+from icd import EXPORTS
+from pair import inspect_runtime, LIBRARY
+from collect import FILES, dependencies, runtime_hashes
+from results import decode, load
 def need(ok,why):
     if not ok:raise ValueError(why)
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def match_report(record,observed):
+    need(set(observed)=={'driver','plugin','probe','queue','render','startup'},'incomplete runtime')
+    for role,value in observed.items():
+        claimed=record[role]
+        need(json.dumps(claimed,sort_keys=True)==json.dumps(value,sort_keys=True),'runtime drift '+role)
+    need(record['msl']['library']==LIBRARY,'unexpected metallib')
+    for key in ('compiler','source','library'):
+        need(record['msl'][key]==record['translation'][key],'MSL and translated inputs disagree')
+    need(len(observed['startup'])==4 and len(EXPORTS)==observed['driver']['exports'],'unexpected driver ABI')
+
+def verify_runtime(runtime,record):
+    runtime=runtime.resolve(strict=True)
+    # Verify the full file set and the actual Mach-O metadata, even when the count is plausible.
+    runtime_hashes(runtime,record)
+    observed=inspect_runtime(runtime)
+    match_report(record,observed)
+    return dict(files=len(FILES)+len(dependencies(record)),exports=observed['driver']['exports'],
+                driver=observed['driver']['sha256'],startup=sorted(observed['startup']),
+                plugin=observed['plugin']['sha256'],macOS_executed=False)
+
+def runtime_only(folder):
+    need(folder.is_dir() and not folder.is_symlink(),'expected a local assembled pair')
+    return verify_runtime(folder,decode(load(folder/'pair.json')))
+
+def full_runtime(b,u):
+    support=u['runtime']
+    resources=dict(archive=u['archive'],translator=support[FILES['translator']],lookups=u['translator_queries'])
+    record=dict(u['pair'],resources=resources,msl=u['msl'],translation=u['render']['translation'])
+    expected=dependencies(record)
+    expected.update({FILES['translator']:resources['translator'],FILES['driver']:record['driver']['sha256'],
+                     FILES['metallib']:record['msl']['library']})
+    need(support==expected,'runtime inventory')
+    need(sha(b/'mesboot')==record['startup']['X5Mes']['sha256'],'unpaired MES tool')
+    verify_runtime(b/'Runtime',record)
+
 def verify(b,r):
     need(r['userland']['metal_warnings']=={},'Metal warnings')
     sel=r['userland']['selectors']
     need(sel['duplicates']==0 and sel['bridges']>=45 and sel['methods']>=sel['bridges']*2,'Metal selector coverage')
     radv=r['userland']['source_radv']
-    need(radv['exports']==22 and radv['strong_dynamic']==0 and radv['pages']>0,'native RADV ABI')
+    need(type(radv['exports']) is int and radv['exports']==len(EXPORTS) and
+         radv['strong_dynamic']==0 and radv['pages']>0,'native RADV ABI')
+    paired=r['userland']['pair']
+    need(radv==paired['driver'] and paired['probe']['sha256']==r['userland']['devices']['sha256'] and
+         paired['plugin']['sha256']==r['userland']['metal']['sha256'],'paired component identity')
     render=r['userland']['render']
     need(all(render[k]==v for k,v in r['userland']['pair']['render'].items()) and
          render['icd']==radv['sha256'] and render['translation']['library']==r['userland']['msl']['library'] and
@@ -66,8 +111,9 @@ def verify(b,r):
         'simulated_callbacks':912,'actual_macOS_execution':False}
 def main(b):
     r=json.loads((b/'result.json').read_text())
+    full_runtime(b,r['userland'])
     summary=verify(b,r)
-    for section,name,key,value in (('userland','selectors','duplicates',1),('kexts','PhxAccel','sha256',''),('userland','movie','sha256',''),
+    for section,name,key,value in (('userland','source_radv','exports',len(EXPORTS)-1),('userland','selectors','duplicates',1),('kexts','PhxAccel','sha256',''),('userland','movie','sha256',''),
                                     ('tools','vcnboot','sha256',''),('kexts','PhxBringup','imports',0)):
         m=r[section][name]
         was=m[key];m[key]=value
@@ -75,6 +121,11 @@ def main(b):
         except ValueError:pass
         else:raise ValueError('negative control failed')
         m[key]=was
-    summary['negative_manifest_checks']=5
+    summary['negative_manifest_checks']=6
     return summary
-if __name__=='__main__':print(json.dumps(main(Path(sys.argv[1])),indent=2))
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--pair',action='store_true',help='inspect an assembled pair and its local dependencies only')
+    parser.add_argument('folder',type=Path)
+    args=parser.parse_args()
+    print(json.dumps((runtime_only if args.pair else main)(args.folder),indent=2))
