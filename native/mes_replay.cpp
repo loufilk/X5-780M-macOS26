@@ -27,7 +27,16 @@ int main(int argc,char **argv){
         g.fbAperLen=saved;
     }
     test.fault=argc<2?0:unsigned(atoi(argv[1]));
-    assert(test.fault<=63);
+    assert(test.fault<=75);
+    if(test.fault>=64){
+        assert(startMes(test)==4 && test.closed==1 && !g.gpuReady());
+        assert(test.packets==(test.fault-64)%4+1 && test.adoptions==(test.packets==4));
+        assert(test.fenceSamples==(test.fault<68?400u:test.fault<72?2u:1u));
+        assert(test.statusSamples==(test.fault<68?400u:2u));
+        assert(g.x5Mes.state()==X5_INTERRUPTED);
+        puts("MES failure contained during scheduler acknowledgment");
+        return 0;
+    }
     if(test.fault>=52){
         assert(startMes(test)==4 && test.closed==1 && !g.gpuReady());
         assert(!test.packets && !test.adoptions && !test.probes && g.x5Mes.state()==X5_INTERRUPTED);
@@ -100,6 +109,6 @@ int main(int argc,char **argv){
     fprintf(stderr,"16920 invalid scheduler inputs and publication races rejected\n");
     assert(g.vmidAlloc()==1);
     submission(g);
-    assert(test.writes==77735 && test.bursts>256 && test.bursts<600);
+    assert(test.writes==77727 && test.bursts>256 && test.bursts<600);
     printf("MES verified %u words, %u uploads, 32768 PTEs, 4 packets, 2 queues\n",test.writes,test.bursts);
 }

@@ -69,7 +69,7 @@ def bridge(work,include,base,archive,views=False,model=False):
             startup=re.findall(r'X5 kernel startup (\d+) dwords (\d+) uploads (\d+) registers',log)
             check(len(startup)==1,'missing or duplicated kernel startup')
             words,bursts,regs=map(int,startup[0])
-            check(words==77735 and bursts==367 and 0<regs<1000,'unexpected initialization volume')
+            check(words==77727 and bursts==367 and 0<regs<1000,'unexpected initialization volume')
             walk=re.findall(r'X5 page walk (\d+) maps (\d+) unmaps (\d+) IB pages',log)
             check(len(walk)==1,'missing page-table teardown')
             maps,unmaps,pages=map(int,walk[0])

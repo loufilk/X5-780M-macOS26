@@ -9,7 +9,7 @@ struct MesHost {
     Memory regs{0x10000*4};
     unsigned fault=0,bursts=0,registers=0;
     unsigned packets=0,probes=0,adoptions=0,writes=0,closed=0;
-    unsigned invalidFrames=0;
+    unsigned invalidFrames=0,fenceSamples=0,statusSamples=0;
     IOAccelPhxNativeClient reader;
     unsigned vramReads=0,tableReads=0;
     explicit MesHost(PhxBringup &g):gpu(g),reader(g){reader.privileged=true;}
@@ -22,6 +22,15 @@ struct MesHost {
         auto r=reader.route(PHXN_SEL_DBG_VRAM_READ,args);
         if(!r && (fault==33 || fault==34) && in[0]==0x2520000ull+(fault-33)*64ull)
             *static_cast<uint32_t *>(out)=fault==33?0xfeedf00du:0x6f7a6f7au;
+        if(!r && packets && fault>=64 && fault<=75 && (fault-64)%4+1==packets){
+            if(in[0]==0x2511020){
+                ++fenceSamples;
+                if((fault<68 && fenceSamples<=400) || (fault>=68 && fault<72 && fenceSamples==2))
+                    static_cast<uint32_t *>(out)[1]=1;
+            }
+            if(in[0]==0x2511040 && ++statusSamples==2 && fault>=72)
+                *static_cast<uint32_t *>(out)=0;
+        }
         gpu.debug=previous;
         *size=args.structureOutputSize;
         ++vramReads;
