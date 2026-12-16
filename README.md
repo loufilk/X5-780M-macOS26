@@ -253,3 +253,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R212](docs/R212.md) Inject failures across the complete IOKit queue transaction
 * [R213](docs/R213.md) Reject inconsistent BO mapping, ticket, engine and data replies
 * [R214](docs/R214.md) Build a fixed scheduler executable alongside the Darwin clients
+* [R215](docs/R215.md) Record a bounded scheduler handoff receipt after both probes

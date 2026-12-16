@@ -32,3 +32,7 @@ The same build now also produces X5Ring. This diagnostic is separate from firmwa
 For each paired operation one engine writes a pattern to a private buffer. The other copies part of it in reverse order. The CPU checks every dword after both fences and compares per-connection engine counters. Both canonical VA halves and submission orders are required. If the submission outcome is uncertain, the client stops immediately and leaves GPU resource lifetimes to the driver's deferred close logic.
 
 Run `python native/ring_replay.py BASE ARCHIVE` to exercise the host interpreter. Its output never qualifies as Darwin execution. It does not establish hardware packet semantics, cache visibility, use of Metal, or WindowServer support.
+
+## Scheduler handoff
+
+The build also links X5Mes with the fixed paired dispatcher. Its last success line records the epoch, adoption mask, scheduler completion count and cursor, read transfers, upload count and uploaded dwords. Only an exact two-queue final state emits that line. No firmware addresses or memory contents are included. The replay checks that a failed transaction never emits a successful receipt.
