@@ -101,3 +101,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R63](docs/R63.md) Reserve sync records once per Vulkan submission chunk
 * [R64](docs/R64.md) Validate a complete batch before issuing split submits
 * [R65](docs/R65.md) Expose a versioned native ICD compatibility marker
+* [R66](docs/R66.md) Run upstream budget and kernel transport fixtures on Windows
