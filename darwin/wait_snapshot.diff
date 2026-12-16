@@ -1,0 +1,46 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG Darwin transport. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -657,17 +657,37 @@
+ int
+ acd_kext_wait_deadline(struct acd_kext *k, uint64_t seq, uint64_t abs_deadline_ns, bool *busy)
+ {
++   /* Each kernel call snapshots LAST independently. Keep a single target
++    * for one userspace wait; a concurrent producer must not extend it. */
++   struct acd_wait_status prior = {0};
++   uint64_t now = acd_kext_now_ns(k);
+    for (;;) {
+-      const uint64_t slice = acd_wait_slice_ns(abs_deadline_ns, acd_kext_now_ns(k));
+-      int r = acd_kext_wait_seq(k, seq, slice, busy, NULL);
++      const uint64_t slice = acd_wait_slice_ns(abs_deadline_ns, now);
++      struct acd_wait_status current;
++      bool pending;
++      int r = acd_kext_wait_seq(k, seq, slice, &pending, &current);
+       if (r)
+          return r;
+-      if (!*busy)
++      if (current.retired < prior.retired || current.emitted < prior.emitted)
++         return -EIO;
++      if (!pending) {
++         *busy = false;
+          return 0;
+-      if (acd_wait_expired(abs_deadline_ns, acd_kext_now_ns(k))) {
++      }
++      if (seq == N48N_SEQ_LAST)
++         seq = current.emitted;
++      prior = current;
++      const uint64_t sample = acd_kext_now_ns(k);
++      if (sample < now)
++         return -EIO;
++      /* Zero-time queries still take one snapshot. A finite busy call
++       * without clock progress cannot justify another full slice. */
++      if (acd_wait_expired(abs_deadline_ns, sample) ||
++          (sample == now && abs_deadline_ns != ACD_TIMEOUT_INFINITE)) {
+          *busy = true;
+          return 0;
+       }
++      now = sample;
+    }
+ }
+ 

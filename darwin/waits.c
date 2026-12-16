@@ -41,7 +41,40 @@ static void sequences(void){
     acd_kext_destroy(k);
     printf("%u sequence replies checked\n",tried);
 }
+struct script { uint64_t now; unsigned calls,mode; };
+static uint64_t stamp(void *ctx){return ((struct script *)ctx)->now;}
+static int scripted(void *ctx,uint32_t sel,const uint64_t *si,uint32_t n,const void *in,size_t bytes,
+                    uint64_t *so,uint32_t *no,void *out,size_t *os){
+    struct script *s=ctx;
+    const unsigned call=s->calls++;
+    assert(sel==ACD_SEL_WAIT_SEQ && *no==3 && n==3 && call<2);
+    assert(si[0]==(call?9:N48N_SEQ_LAST));
+    assert(si[1]==(s->mode==6?0:(!call || s->mode==5?N48N_WAIT_CAP_NS:13)));
+    if(s->mode==4)--s->now;
+    else if(s->mode!=3)s->now+=si[1];
+    so[2]=!call?9:(s->mode==2?8:14);
+    so[1]=!call?5:(s->mode==1?4:s->mode==7?6:9);
+    so[0]=so[1]<(call?9:so[2]);
+    return 0;
+}
+static void slices(void){
+    struct acd_kext_ops ops={.call=scripted,.now_ns=stamp};
+    for(unsigned mode=0;mode<8;mode++){
+        struct script s={100,0,mode};
+        struct acd_kext *k=acd_kext_create(&ops,&s);
+        assert(k);
+        bool busy=false;
+        uint64_t deadline=mode==5?ACD_TIMEOUT_INFINITE:mode==6?100:100+N48N_WAIT_CAP_NS+13;
+        int r=acd_kext_wait_deadline(k,N48N_SEQ_LAST,deadline,&busy);
+        assert(s.calls==((mode==3 || mode==4 || mode==6)?1u:2u));
+        if(mode==1 || mode==2 || mode==4)assert(r==-EIO && !busy);
+        else assert(!r && busy==(mode==3 || mode==6 || mode==7));
+        acd_kext_destroy(k);
+    }
+    puts("Eight split wait snapshots checked across moving targets and clock faults");
+}
 int main(void){
+    slices();
     sequences();
     struct drm_amdgpu_cs_chunk_ib ib={.ib_bytes=32};
     struct drm_amdgpu_cs_chunk_syncobj records[4096];
