@@ -4,6 +4,10 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 本项目针对无界 X5HP4NAG（1002:1900 BA、1D05:5008）。当前公开的是原生驱动研究代码，Windows 宿主测试和交叉链接都无法证明 macOS 能启动。请勿把其他机型的成功案例当作这台机器的验证结果。不要运行上游硬件初始化脚本。
 
+## [R400.1 · 复用两条硬件队列](docs/R400.1.md)
+
+Windows AMD Vulkan 在同一块 780M 上复用两条队列、一个信号量和一个栅栏，每轮运行完成 1,536 次跨队列交接、6,144 次间接调度。两轮的摘要相同。新增的[只读复查](darwin/resident.py)无需连接显卡。此补充不改变 R400 的 Darwin 运行组件，也没有验证 macOS 实机。
+
 ## [R400 · 780M 双队列与 Metal 验证](docs/R400.md)
 
 **当前不建议将这台 X5 作为 macOS 主力机。** 两条 Windows AMD Vulkan 队列已在物理 780M 上轮流生成和读取间接参数，两轮测试结果一致。Darwin RADV、GPU 内核模块与 Metal 插件完成了交叉编译。macOS 实机初始化、实际提交、Metal 加速和内屏合成仍需验证。

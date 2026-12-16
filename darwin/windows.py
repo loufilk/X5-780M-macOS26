@@ -21,6 +21,9 @@ def main():
     tmp.mkdir()
     os.environ.update(TEMP=str(tmp),TMP=str(tmp),TMPDIR=str(tmp),CC='clang',CXX='clang++',
                       AR='llvm-ar',XDG_CACHE_HOME=str(out/'cache'),PYTHONDONTWRITEBYTECODE='1')
+    # PE/COFF and .buildid both carry a timestamp with the default LLVM linker.
+    # Keep explicit caller flags intact and make clean MSYS2 builds repeatable.
+    os.environ.setdefault('LDFLAGS', '-Wl,--no-insert-timestamp')
     tree=out/'mesa'
     extract(a.archive,tree)
     apply(tree,a.cobalt,a.phoenix)
