@@ -189,3 +189,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R151](docs/R151.md) Derive GFXHUB aperture and both fallback pages from the live layout
 * [R152](docs/R152.md) Protect the MES scheduler cursor and check both 64-bit completions
 * [R153](docs/R153.md) Reserve a single MES initialization session after verified firmware startup
+* [R154](docs/R154.md) Add a verified single-connection path for the MES handoff

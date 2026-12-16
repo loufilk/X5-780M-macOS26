@@ -11,12 +11,27 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
  
  #define UC_TYPE 0x4E34384Eu
  #define SEL_HELLO 0
-@@ -41,7 +44,14 @@
+@@ -21,7 +24,7 @@
+ #define SEL_DBG_ADOPTQ 112
+ 
+ static io_connect_t conn;
+-static int failed;
++static int failed,x5_fixed;
+ 
+ static kern_return_t check_io(kern_return_t kr, const char *what)
+ {
+@@ -39,21 +42,33 @@
+    if (!svc) { fprintf(stderr, "no PhxBringup\n"); return -1; }
+    kern_return_t kr = IOServiceOpen(svc, mach_task_self(), UC_TYPE, &conn);
     IOObjectRelease(svc);
-    uint64_t hin[2] = {1, 0}, hout[4]; uint32_t hn = 4;
+-   uint64_t hin[2] = {1, 0}, hout[4]; uint32_t hn = 4;
++   uint64_t hin[2] = {1, 0x100}, hout[4]={0}; uint32_t hn = 4;
     if (kr == 0) kr = IOConnectCallScalarMethod(conn, SEL_HELLO, hin, 2, hout, &hn);
 -   if (kr) { fprintf(stderr, "open: 0x%x\n", kr); return -1; }
-+   if (kr) { if(conn) IOServiceClose(conn); return -1; }
++   if (kr || hn!=4 || hout[0]!=(1u|(12u<<16)) || hout[1]!=34 || hout[2]!=64 || hout[3]!=8) {
++      if(conn) IOServiceClose(conn);
++      return -1;
++   }
 +   uint64_t ver=X5_LAYOUT_V1, data[4]={0}; uint32_t n=4;
 +   kr=IOConnectCallScalarMethod(conn,X5_SEL_LAYOUT,&ver,1,data,&n);
 +   layout=(X5Layout){data[0],data[1],data[2],data[3]};
@@ -27,7 +42,21 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     return 0;
  }
  static uint32_t rd(uint32_t reg)
-@@ -78,15 +88,16 @@
+ {
+    uint64_t in[3] = {reg, 1, 0xFFFFFFFFull}; uint32_t v = 0; size_t sz = 4;
+    check_io(IOConnectCallMethod(conn, SEL_READREGS, in, 3, NULL, 0, NULL, NULL, &v, &sz), "read register");
++   if(sz!=sizeof(v)){IOServiceClose(conn);exit(EXIT_FAILURE);}
+    return v;
+ }
+ static uint32_t wr(uint32_t reg, uint32_t val)
+ {
+    uint64_t in[2] = {reg, val}, out[1] = {0}; uint32_t n = 1;
+    check_io(IOConnectCallScalarMethod(conn, SEL_DBG_WRITE_REG, in, 2, out, &n), "write register");
++   if(n!=1 || out[0]>UINT32_MAX){IOServiceClose(conn);exit(EXIT_FAILURE);}
+    return (uint32_t)out[0];
+ }
+ static kern_return_t db(uint64_t byteOff, uint64_t v)
+@@ -78,15 +93,16 @@
  {
     uint64_t in[2] = {off, 4}; uint32_t buf[4] = {0}; size_t sz = sizeof(buf);
     check_io(IOConnectCallMethod(conn, SEL_DBG_VRAM_READ, in, 2, NULL, 0, NULL, NULL, buf, &sz), "VRAM read");
@@ -46,7 +75,18 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
  
  #define SEG0(o) (0x1260u + (o))
  #define SEG1(o) (0xA000u + (o))
-@@ -108,6 +119,13 @@
+@@ -101,15 +117,25 @@
+ #define SCH_EOP  0x2513000ull
+ #define TESTBUF  0x2520000ull
+ 
+-static int env_on(const char *n) { const char *v = getenv(n); return v && *v && *v != '0'; }
++static int env_on(const char *n) {
++   if(x5_fixed)return !strcmp(n,"MESBOOT_CS") || !strcmp(n,"MESBOOT_GFX") ||
++                      !strcmp(n,"ADOPT") || !strcmp(n,"ADOPT_GFX");
++   const char *v = getenv(n); return v && *v && *v != '0'; }
+ static int use_mc;
+ #define VA(off) ((use_mc ? VRAM_MC : GART_VA) + (off))
+ #define MC(off) (VRAM_MC + (off))
  
  static void gart(void)
  {
@@ -58,9 +98,12 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
 +      vw(X5_GART_FAULT+i,0);
 +   }
     for (uint64_t i = 0; i < GART_N; i++) {
-       uint64_t pte = (FB_PA + i * 4096) | ((getenv("PTE_SYS") && *getenv("PTE_SYS")) ? 0x77 : 0x71);      // VALID | EXEC | READ | WRITE, local FB
+-      uint64_t pte = (FB_PA + i * 4096) | ((getenv("PTE_SYS") && *getenv("PTE_SYS")) ? 0x77 : 0x71);      // VALID | EXEC | READ | WRITE, local FB
++      uint64_t pte = (FB_PA + i * 4096) | ((!x5_fixed && getenv("PTE_SYS") && *getenv("PTE_SYS")) ? 0x77 : 0x71);      // VALID | EXEC | READ | WRITE, local FB
        vw(GART_PT + i * 8, (uint32_t)pte);
-@@ -118,9 +136,10 @@
+       vw(GART_PT + i * 8 + 4, (uint32_t)(pte >> 32));
+    }
+@@ -118,9 +144,10 @@
     wr(SEG0(0x16f3), (uint32_t)((FB_PA + GART_PT) | 1)); wr(SEG0(0x16f4), (uint32_t)((FB_PA + GART_PT) >> 32));   // PDB base = physical (FB_PA + vram offset), as the Linux trace
     // system aperture / AGP / defaults exactly as the Linux trace (gfxhub_v3_0_init_system_aperture_regs)
     wr(SEG0(0x167c), 0); wr(SEG0(0x167b), 0x00ffffff); wr(SEG0(0x167a), 0);      // AGP_BASE/BOT/TOP (AGP off)
@@ -74,7 +117,36 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     wr(SEG0(0x15c5), 0x00060000);                                                // L2_PROTECTION_FAULT_CNTL2
     wr(SEG0(0x15c4), env_on("FAULT_DEFAULT") ? 0x3ffffffc : 0x00000002);   // debug: no default-page redirect so faults are recorded                                                // L2_PROTECTION_FAULT_CNTL (fault handling on; was missing -> silent drops)
     wr(SEG0(0x15ce), 0xffffffff); wr(SEG0(0x15cf), 0x0000000f); wr(SEG0(0x15d0), 0);  // identity aperture LOW/HIGH (disabled)
-@@ -305,13 +324,27 @@
+@@ -149,7 +176,16 @@
+    wr(SEG1(0x900), 0);
+    wr(SEG0(0x1e1f), rd(SEG0(0x1e1f)) | 0x8000);   // CP_DEBUG.CPG_UTCL1_ERROR_HALT_DISABLE (linux sets it with the gfxhub)
+    wr(SEG0(0x16ab + 17), 0x00F80001);          // GCVM_INVALIDATE_ENG17_REQ (the engine amdgpu uses for gmc flushes)
+-   usleep(2000);
++   if(x5_fixed){
++      unsigned n;
++      for(n=0;n<200;n++){
++         usleep(25);
++         uint32_t ack=rd(SEG0(0x16bd+17));
++         if(ack!=UINT32_MAX && (ack&1))break;
++      }
++      if(n==200 || rd(SEG0(0x1688))!=0x01fffe01 || rd(SEG0(0x167d))!=pages.low ||
++         rd(SEG0(0x167e))!=pages.high){failed=1;return;}
++   }else usleep(2000);
+    printf("gart: ack17=0x%x ctx0=0x%x\n", rd(SEG0(0x16bd + 17)), rd(SEG0(0x1688)));
+ }
+ static void grbm_select(uint32_t me, uint32_t pipe, uint32_t queue, uint32_t vmid)
+@@ -169,6 +205,10 @@
+    grbm_select(0, 0, 0, 0);
+    wr(SEG1(0x2807), (1u << 26) | (1u << 27));                // PIPE0/1 ACTIVE
+    usleep(2000);
++   if(x5_fixed){
++      uint32_t status=rd(SEG1(0x2807));
++      if(status==UINT32_MAX || (status&0x0c030000u)!=0x0c000000u){failed=1;return;}
++   }
+    printf("mes: CP_MES_CNTL=0x%x\n", rd(SEG1(0x2807)));
+ }
+ static void mqd_build(uint64_t mqd, uint64_t ring, uint64_t wb, uint64_t eop, int doorbell, uint32_t db_index)
+@@ -305,13 +345,27 @@
     printf("sched: hqd active=%u pq_base=0x%x\n", rd(SEG0(0x1fab)), rd(SEG0(0x1fb1)));
     grbm_select(0, 0, 0, 0);
  }
@@ -105,7 +177,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     union MESAPI__QUERY_MES_STATUS q;
     memset(&q, 0, sizeof(q));
     q.header.type = MES_API_TYPE_SCHEDULER;
-@@ -320,7 +353,7 @@
+@@ -320,7 +374,7 @@
     sch_seq++;
     q.api_status.api_completion_fence_addr = VA(SCH_WB + 32);
     q.api_status.api_completion_fence_value = sch_seq;
@@ -114,7 +186,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     for (size_t i = 0; i < size / 4; i++) vw(SCH_RING + (sch_wptr + i) * 4, dw[i]);
     for (size_t i = 0; i < sizeof(q) / 4; i++) vw(SCH_RING + (sch_wptr + size / 4 + i) * 4, qd[i]);
     sch_wptr += (uint32_t)((size + sizeof(q)) / 4);
-@@ -328,14 +361,16 @@
+@@ -328,14 +382,16 @@
     db(0x16 * 4, sch_wptr);
     for (int t = 0; t < 400; t++) {
        usleep(5000);
@@ -135,7 +207,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        failed = 1;
        return 1;
     }
-@@ -378,6 +413,7 @@
+@@ -378,6 +434,7 @@
     if (rd(SEG1(0x2040)) != 0xDEADBEEF || vr(TESTBUF) != 0xFEEDF00D) { failed = 1; return; }
     if (env_on("ADOPT")) {   // hand the working compute queue to the kext: SUBMIT from RADV goes here from now on
        uint64_t in[6] = {CMP_RING, 1024, CMP_WB, 6 * 4, 8, 0x2550000};
@@ -143,7 +215,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        kern_return_t kr = check_io(IOConnectCallScalarMethod(conn, SEL_DBG_ADOPTQ, in, 6, NULL, NULL), "adopt queue");
        printf("adopt queue -> kr 0x%x\n", kr);
        return;
-@@ -637,6 +673,7 @@
+@@ -637,6 +694,7 @@
     for (unsigned i = 0; i < GFX_RDW; i++) vw(GFX_RING + i * 4, 0);
     for (int i = 0; i < 32; i++) vw(GFX_WB + i * 4, 0);
     for (int i = 0; i < 512; i++) vw(GFX_MQD + i * 4, 0);
@@ -151,7 +223,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     const unsigned ncsb = sizeof(kCsbGfx11) / 4;
     for (unsigned i = 0; i < ncsb; i++) vw(GFX_CSB + i * 4, kCsbGfx11[i]);
     wr(SEG1(0x988), (uint32_t)(MC(GFX_CSB) >> 32)); wr(SEG1(0x987), (uint32_t)MC(GFX_CSB) & 0xfffffffc); wr(SEG1(0x989), ncsb);   // RLC_CSIB_ADDR_HI/LO/LENGTH
-@@ -687,6 +724,7 @@
+@@ -687,6 +745,7 @@
     if (rd(SEG1(0x2041)) != 0xDEADBEEF || vr(TESTBUF + 0x40) != 0x6F7A6F7A) { failed = 1; return; }
     if (env_on("ADOPT_GFX")) {   // hand the gfx queue to the kext as its second queue
        uint64_t in[6] = {GFX_RING, GFX_RDW, GFX_WB, GFX_DB * 4, w, 0x2580000 | 1};
@@ -159,7 +231,54 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        kern_return_t kr = check_io(IOConnectCallScalarMethod(conn, SEL_DBG_ADOPTQ, in, 6, NULL, NULL), "adopt queue");
        printf("adopt gfx queue -> kr 0x%x\n", kr);
     }
-@@ -772,7 +810,10 @@
+@@ -755,10 +814,44 @@
+    printf("SDMA control write to VRAM: 0x%08x (want 6e6e6e6e)\n", vr(TESTBUF + 0x200));
+ }
+ 
++static int x5_state(uint64_t reserve,uint64_t data[X5_MES_WORDS]){
++   const uint64_t in[2]={X5_MES_V1,reserve};
++   uint32_t n=X5_MES_WORDS;
++   return !IOConnectCallScalarMethod(conn,X5_SEL_MES,in,2,data,&n) && n==X5_MES_WORDS;
++}
++static int x5_start(void){
++   uint64_t data[X5_MES_WORDS]={0};
++   if(!x5_state(0,data) || !x5_mes_state(data,0,X5_IDLE,0))return 1;
++   const uint64_t epoch=data[1];
++   if(!x5_state(epoch,data) || !x5_mes_state(data,epoch,X5_RESERVED,0))return 1;
++   x5_fixed=use_mc=1;
++   gart();
++   if(failed)return 2;
++   mes_start();
++   if(failed)return 3;
++   kiq_init_only();
++   sched_test();
++   if(failed)return 4;
++   if(!x5_state(0,data) || !x5_mes_state(data,epoch,X5_COMPLETE,3))return 5;
++   printf("X5 MES epoch %llu, compute and graphics queues adopted\n",(unsigned long long)epoch);
++   return 0;
++}
+ int main(int argc, char **argv)
+ {
+-   if (open_kext()) return 1;
+-   if (argc < 2) { fprintf(stderr, "mesboot gart|mes|kiq|all\n"); return 2; }
++   if(argc<2){fprintf(stderr,"mesboot x5-start | dump | claim\n");return 2;}
++   if(open_kext())return 1;
++   if(!strcmp(argv[1],"x5-start")){
++      int rc=argc==2?x5_start():1;
++      if(rc)fprintf(stderr,"X5 start stopped at stage %d\n",rc);
++      IOServiceClose(conn);return rc;
++   }
++   if(strcmp(argv[1],"dump")){
++      uint64_t v[X5_MES_WORDS]={0};
++      int claim=!strcmp(argv[1],"claim");
++      if(!x5_state(0,v) || !x5_mes_state(v,0,claim?X5_COMPLETE:X5_IDLE,claim?3:0)){
++         IOServiceClose(conn);return 1;
++      }
++   }
+    int all = !strcmp(argv[1], "all");
+    if (getenv("MESBOOT_MC") && *getenv("MESBOOT_MC") == '1') use_mc = 1;
+    if (!strcmp(argv[1], "db") && argc >= 4) { printf("db +0x%llx <- %llu kr=0x%x\n", strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0), db(strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0))); IOServiceClose(conn); return failed; }
+@@ -772,7 +865,10 @@
        printf("claim -> kr 0x%x\n", check_io(IOConnectCallScalarMethod(conn, 113, in, 1, NULL, NULL), "claim"));
     }
     if (!strcmp(argv[1], "gfx")) {   // MES already running (after kiqsched): continue its ring where the last run left it
