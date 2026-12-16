@@ -222,3 +222,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R181](docs/R181.md) Derive exact startup file pins from the verified local archive
 * [R182](docs/R182.md) Snapshot nine verified inputs and derive immutable firmware spans
 * [R183](docs/R183.md) Run the PSP and SMU sequence through one typed transport
+* [R184](docs/R184.md) Link a Darwin file verifier and unique IOKit service probe
