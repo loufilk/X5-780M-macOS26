@@ -13,7 +13,7 @@ def inspect(file,dylib):
     check(pin.encode() in raw,'probe ABI pin')
     for word in (b'x5_radv_contract_v1',b'x5_radv_progress_v1',b'vk_icdGetInstanceProcAddr',
                  b'vkCmdDispatch',b'vkCmdDraw',b'vkQueueSubmit',b'vkCmdCopyImageToBuffer',
-                 b'vkCreateComputePipelines',b'vkCreateGraphicsPipelines',b'vkWaitForFences',b'--native-render'):
+                 b'vkCreateComputePipelines',b'vkCreateGraphicsPipelines',b'vkWaitForFences',b'--native-render',b'--native-compute'):
         check(word in raw,'missing queue entry '+word.decode())
     imports=set(output('llvm-nm','-ju',file).splitlines())
     check({'_dlopen','_dladdr','_dlsym','_CC_SHA256_Update','__NSGetExecutablePath'}<=imports,'probe identity')

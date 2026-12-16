@@ -5,6 +5,8 @@
 #endif
 #include <vulkan/vulkan.h>
 #include <array>
+#include <utility>
+#include <cstdlib>
 #include <vector>
 #include <cstdio>
 #include <fstream>
@@ -38,6 +40,23 @@ struct Trial {
     VkPhysicalDeviceSubgroupSizeControlProperties sub{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES};
     VkPhysicalDeviceProperties props{};
     bool control=false;
+    VkQueue asyncQueue{};
+    VkCommandBuffer asyncBuffer{};
+    VkCommandPool asyncPool{};
+    bool dedicated() const {
+#ifdef X5_DIRECT
+        return wantCompute;
+#elif defined(X5_AIR)
+        return getenv("X5_TEST_COMPUTE")!=nullptr;
+#else
+        return false;
+#endif
+    }
+    void switchEngine(){
+        if(!dedicated())return;
+        std::swap(queue,asyncQueue);
+        std::swap(cb,asyncBuffer);
+    }
     ~Trial(){
 #ifdef X5_DIRECT
         if(d && !attached){
@@ -49,6 +68,7 @@ struct Trial {
         if(d){
             vkDeviceWaitIdle(d);
             vkDestroyFence(d,fence,nullptr);
+            if(asyncPool)vkDestroyCommandPool(d,asyncPool,nullptr);
             vkDestroyCommandPool(d,pool,nullptr);
             vkDestroyPipeline(d,pipe,nullptr);
             vkDestroyImageView(d,view,nullptr);
@@ -113,6 +133,15 @@ struct Trial {
         qi.queueFamilyIndex=q;qi.queueCount=1;qi.pQueuePriorities=&priority;
         VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};di.queueCreateInfoCount=1;
         di.pQueueCreateInfos=&qi;render.pNext=control?&f:nullptr;di.pNext=&render;
+        uint32_t indices[]={q,q};
+        VkDeviceQueueCreateInfo both[]={qi,qi};
+        if(dedicated()){
+            for(unsigned i=0;i<n;i++)if(families[i].queueCount &&
+                (families[i].queueFlags&need)==VK_QUEUE_COMPUTE_BIT){indices[1]=i;break;}
+            require(indices[1]!=q,"missing dedicated compute queue");
+            both[1].queueFamilyIndex=indices[1];
+            di.pQueueCreateInfos=both;di.queueCreateInfoCount=2;
+        }
         VkPhysicalDeviceFeatures enabled{};
         if(translated){require(features.features.robustBufferAccess,"robust storage");enabled.robustBufferAccess=VK_TRUE;di.pEnabledFeatures=&enabled;}
         OK(vkCreateDevice(dev,&di,nullptr,&d));
@@ -126,10 +155,22 @@ struct Trial {
         VkCommandBufferAllocateInfo ci{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
         ci.commandPool=pool;ci.commandBufferCount=1;ci.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         OK(vkAllocateCommandBuffers(d,&ci,&cb));
+        if(dedicated()){
+            vkGetDeviceQueue(d,indices[1],0,&asyncQueue);
+            require(asyncQueue && asyncQueue!=queue,"compute queue identity");
+            pi.queueFamilyIndex=indices[1];
+            OK(vkCreateCommandPool(d,&pi,nullptr,&asyncPool));
+            ci.commandPool=asyncPool;
+            OK(vkAllocateCommandBuffers(d,&ci,&asyncBuffer));
+        }
         VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
         OK(vkCreateFence(d,&fi,nullptr,&fence));
         VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         bi.size=bytes;bi.usage=VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        if(dedicated()){
+            bi.sharingMode=VK_SHARING_MODE_CONCURRENT;
+            bi.queueFamilyIndexCount=2;bi.pQueueFamilyIndices=indices;
+        }
         OK(vkCreateBuffer(d,&bi,nullptr,&buffer));
         VkMemoryRequirements req;vkGetBufferMemoryRequirements(d,buffer,&req);
         VkMemoryAllocateInfo mi{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
@@ -301,7 +342,7 @@ struct Trial {
 #endif
         OK(vkQueueSubmit(queue,1,&submit,fence));OK(vkWaitForFences(d,1,&fence,VK_TRUE,3000000000ull));
 #if defined(X5_DIRECT) && defined(__APPLE__)
-        after(d);
+        after(d,(dedicated() && src==VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT)?1:2);
 #endif
     }
     unsigned compute(unsigned wave){
@@ -352,7 +393,10 @@ int main(){
         t.open(argc,argv);
 #endif
         t.init();t.prepare();
+        t.switchEngine();
         unsigned a=t.compute(0),b=t.compute(32),c=t.compute(64);
+        t.switchEngine();
+        if(t.dedicated())std::fprintf(stderr,"Dedicated compute dispatches verified by fence\n");
         t.offscreen();
 #ifdef X5_MOCK
         require(t.recorded==35 && b==32 && c==64,"record count");
@@ -361,9 +405,9 @@ int main(){
 #endif
 #if defined(X5_DIRECT) && defined(__APPLE__)
         require(t.verified==35 && a==32 && b==32 && c==32,"incomplete native render");
-        std::printf("{\"backend\":\"Darwin RADV\",\"submissions\":%u,\"epoch\":%llu,"
+        std::printf("{\"backend\":\"Darwin RADV\",\"submissions\":%u,\"epoch\":%llu,\"dedicated\":%s,"
                     "\"draw_pixels\":%u,\"clear_pixels\":%u,\"compute_records\":%u,\"cache_imports\":1}\n",
-                    t.verified,t.previous[X5_P_EPOCH],t.width*t.height*16,t.width*t.height*16,t.words*3);
+                    t.verified,t.previous[X5_P_EPOCH],t.dedicated()?"true":"false",t.width*t.height*16,t.width*t.height*16,t.words*3);
         return 0;
 #endif
         if(Trial::translated){

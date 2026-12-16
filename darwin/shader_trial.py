@@ -50,6 +50,10 @@ def submit(work,include,tmp,options=None):
     record['packets']=dict(ibs=n,bytes=size,dispatch=comp,draw=draw,acquire=acquire,links=links,unparsed=gaps)
     if options and options.get('RADV_DEBUG'):
         record['aco']=compiler_log(p.stderr)
+    if options and options.get('X5_TEST_COMPUTE'):
+        check('graphics 32 compute 3' in p.stderr and 'Dedicated compute dispatches verified by fence' in p.stderr,
+              'incorrect hardware engine selection')
+        record['queues']=dict(graphics=32,compute=3)
     return record
 
 def trial(work,include):
@@ -59,5 +63,6 @@ def trial(work,include):
         normal=submit(work,include,tmp)
         debug=submit(work,include,tmp,{'RADV_DEBUG':'shaders,shaderstats'})
         check(debug['packets']==normal['packets'],'debug altered packet summary')
-        return dict(translation=proof,result=normal,aco=debug['aco'])
+        dedicated=submit(work,include,tmp,{'X5_TEST_COMPUTE':'1'})
+        return dict(translation=proof,result=normal,aco=debug['aco'],dedicated=dedicated)
 if __name__=='__main__':print(json.dumps(trial(*(Path(x).resolve() for x in sys.argv[1:]))))

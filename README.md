@@ -173,3 +173,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R135](docs/R135.md) Reject unimplemented context dependency arrays before touching the submit path
 * [R136](docs/R136.md) Prevent command replay after a partial split or failed signal attachment
 * [R137](docs/R137.md) Validate and publish all semaphore signals as one provider transaction
+* [R138](docs/R138.md) Run translated compute shaders on ring zero of the dedicated compute family

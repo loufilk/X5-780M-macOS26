@@ -12,7 +12,7 @@
 #endif
 struct Direct {
     PFN_vkGetInstanceProcAddr entry{};
-    bool attached{};
+    bool attached{},wantCompute{};
     PFN_vkAllocateCommandBuffers vkAllocateCommandBuffers{};
     PFN_vkAllocateDescriptorSets vkAllocateDescriptorSets{};
     PFN_vkAllocateMemory vkAllocateMemory{};
@@ -82,6 +82,7 @@ struct Direct {
         SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
         const char *env=getenv("RADV_DARWIN_MOCK");
         require(argc==3 && env && !strcmp(env,"1") && AddDllDirectory(argv[2]),"explicit fixture");
+        wantCompute=getenv("X5_TEST_COMPUTE")!=nullptr;
         HMODULE dll=LoadLibraryExW(argv[1],nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
         require(dll,"load test ICD");
         entry=(PFN_vkGetInstanceProcAddr)GetProcAddress(dll,"vk_icdGetInstanceProcAddr");
@@ -95,7 +96,8 @@ struct Direct {
     uint64_t previous[X5_PROGRESS_LEN]{};
     unsigned verified{};
     void open(int argc,char **argv){
-        require(argc==2 && !strcmp(argv[1],"--native-render"),"explicit native render required");
+        wantCompute=argc==2 && !strcmp(argv[1],"--native-compute");
+        require(argc==2 && (wantCompute || !strcmp(argv[1],"--native-render")),"explicit native render required");
         require(image.load(),"sibling ICD");
         entry=(PFN_vkGetInstanceProcAddr)image.symbol("vk_icdGetInstanceProcAddr");
         snapshot=(x5probe::Progress)image.symbol("x5_radv_progress_v1");
@@ -109,9 +111,9 @@ struct Direct {
         require(!verified || a[X5_P_EPOCH]==previous[X5_P_EPOCH],"session changed");
         memcpy(previous,a,sizeof a);
     }
-    void after(VkDevice d){
+    void after(VkDevice d,unsigned mask){
         uint64_t a[X5_PROGRESS_LEN]{};
-        require(!snapshot(d,a,X5_PROGRESS_LEN) && x5_progress_proves(previous,a,2),"unconfirmed graphics queue");
+        require(!snapshot(d,a,X5_PROGRESS_LEN) && x5_progress_proves(previous,a,mask),"unconfirmed graphics queue");
         ++verified;
     }
 #endif
