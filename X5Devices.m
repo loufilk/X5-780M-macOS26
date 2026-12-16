@@ -491,7 +491,58 @@ static int x5Edges(id<MTLDevice> gpu){
            X5_EDGE_N,positions,X5_EDGE_N*X5_EDGE_BYTES,proof.items);
     return 0;
 }
-typedef enum { X5Clear,X5Draw,X5Compute,X5Native,X5Volumes,X5Edges } X5ModeProbe;
+#include "native/X5Relay.h"
+static id<MTLComputePipelineState> x5IndirectPipeline(id<MTLDevice> gpu,const char *source,NSString *kernel){
+    NSError *error=nil;
+    id<MTLLibrary> lib=[gpu newLibraryWithSource:[NSString stringWithUTF8String:source] options:nil error:&error];
+    if(error || !lib)return nil;
+    id<MTLFunction> fn=[lib newFunctionWithName:kernel];
+    if(!fn)return nil;
+    id<MTLComputePipelineState> p=[gpu newComputePipelineStateWithFunction:fn error:&error];
+    return error?nil:p;
+}
+static int x5MetalRelay(id<MTLDevice> gpu){
+    id<MTLComputePipelineState> producer=x5IndirectPipeline(gpu,x5_relay_source,@"x5relay");
+    id<MTLComputePipelineState> consumer=x5IndirectPipeline(gpu,x5_edge_source,@"x5edge");
+    if(!producer || !consumer || producer.maxTotalThreadsPerThreadgroup<8 ||
+       consumer.maxTotalThreadsPerThreadgroup<90)return 18;
+    id<MTLCommandQueue> queue=[gpu newCommandQueue];
+    if(!queue)return 7;
+    unsigned positions=0;
+    X5EdgeProof proof={0};
+    for(unsigned i=0;i<X5_EDGE_N;i++)@autoreleasepool {
+        X5EdgeShape shape={0};
+        size_t offset=0;
+        if(!x5_uniform(i,&shape,&offset))return 29;
+        id<MTLBuffer> data=[gpu newBufferWithLength:X5_UNIFORM_BYTES options:MTLResourceStorageModeShared];
+        if(!data || !data.contents || data.length<X5_UNIFORM_BYTES)return 7;
+        memset(data.contents,0xa5,X5_UNIFORM_BYTES);
+        if(!x5_relay_seed(data.contents,X5_UNIFORM_BYTES,i))return 29;
+        id<MTLCommandBuffer> cb=[queue commandBuffer];
+        id<MTLComputeCommandEncoder> enc=[cb computeCommandEncoder];
+        if(!enc)return 8;
+        [enc setComputePipelineState:producer];
+        [enc setBuffer:data offset:0 atIndex:0];
+        [enc dispatchThreadgroups:MTLSizeMake(1,1,1) threadsPerThreadgroup:MTLSizeMake(8,1,1)];
+        [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
+        [enc setComputePipelineState:consumer];
+        [enc setBuffer:data offset:0 atIndex:0];
+        [enc dispatchThreadgroupsWithIndirectBuffer:data indirectBufferOffset:offset
+                threadsPerThreadgroup:MTLSizeMake(shape.local[0],shape.local[1],shape.local[2])];
+        [enc endEncoding];
+        int rc=x5Complete(cb);
+        if(rc)return rc;
+        if(!x5_relay_guards(data.contents,X5_UNIFORM_BYTES,i) ||
+           !x5_shape_record(&proof,data.contents,X5_EDGE_BYTES,i,&shape))return 29;
+        positions+=shape.grid[0]*shape.grid[1]*shape.grid[2];
+    }
+    if(positions!=5079 || proof.count!=X5_EDGE_N)return 29;
+    printf("{\"metal_indirect\":%u,\"positions\":%u,\"checked_bytes\":%u,"
+           "\"producer_records\":%u,\"grid_sha256\":[%s]}\n",proof.count,positions,
+           X5_EDGE_N*X5_UNIFORM_BYTES,X5_EDGE_N*X5_RELAY_RECORDS,proof.items);
+    return 0;
+}
+typedef enum { X5Clear,X5Draw,X5Compute,X5Native,X5Volumes,X5Edges,X5Relay } X5ModeProbe;
 static int graphics(X5ModeProbe mode){
     id<MTLDevice> gpu=nil;
     for(id<MTLDevice> dev in MTLCopyAllDevices()){
@@ -501,7 +552,7 @@ static int graphics(X5ModeProbe mode){
     }
     if(!gpu)return 6;
     if(mode==X5Compute)return x5Compute(gpu);
-    if(mode!=X5Native && mode!=X5Volumes && mode!=X5Edges)return x5Render(gpu,mode==X5Draw);
+    if(mode!=X5Native && mode!=X5Volumes && mode!=X5Edges && mode!=X5Relay)return x5Render(gpu,mode==X5Draw);
     // Check the already loaded sibling before and after using the same device.
     id<MTLCommandQueue> bootstrap=[gpu newCommandQueue];
     if(!bootstrap || !x5Provider(gpu))return 21;
@@ -509,7 +560,8 @@ static int graphics(X5ModeProbe mode){
     if(!handle)return 22;
     const bool volume=mode==X5Volumes;
     const bool edges=mode==X5Edges;
-    int rc=edges?x5Edges(gpu):volume?x5BlitTrial(gpu):x5Compute(gpu);
+    const bool relay=mode==X5Relay;
+    int rc=relay?x5MetalRelay(gpu):edges?x5Edges(gpu):volume?x5BlitTrial(gpu):x5Compute(gpu);
     if(!rc && mode==X5Native)rc=x5Render(gpu,false);
     if(!rc && mode==X5Native)rc=x5Render(gpu,true);
     if(!x5NoRefusals(x5Failures) && !rc)rc=25;
@@ -519,7 +571,7 @@ static int graphics(X5ModeProbe mode){
     x5Meter=NULL;x5Read=NULL;x5Failures=NULL;x5Identity=NULL;
     dlclose(handle);
     if(rc)return rc;
-    if(!x5Provider(gpu) || x5Verified!=(edges?X5_EDGE_N:volume?4u:33u))return 21;
+    if(!x5Provider(gpu) || x5Verified!=((edges || relay)?X5_EDGE_N:volume?4u:33u))return 21;
     uint64_t accepted=x5Recent.submitted-x5Origin.submitted;
     if(accepted<x5Verified || accepted>x5Last[X5_P_GFX]-x5First[X5_P_GFX])return 24;
     printf("{\"target\":\"X5HP4NAG\",\"paired_radv\":true,\"verified_buffers\":%u,"
@@ -757,6 +809,7 @@ int main(int argc,const char **argv){
         x5Precompiled=true;
         return graphics(X5Native);
     }}
+    if(argc==2 && !strcmp(argv[1],"--metal-relay")){@autoreleasepool{return graphics(X5Relay);}}
     if(argc==2 && !strcmp(argv[1],"--metal-edges")){@autoreleasepool{return graphics(X5Edges);}}
     if(argc==2 && !strcmp(argv[1],"--metal-volume")){@autoreleasepool{return graphics(X5Volumes);}}
     if(argc==2 && !strcmp(argv[1],"--native")){@autoreleasepool{return graphics(X5Native);}}
