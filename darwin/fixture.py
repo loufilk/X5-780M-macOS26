@@ -26,7 +26,7 @@ def fixture(work,include):
                   ('Fence OK' in log)==(status==0) and 'in-process mock kext (no GPU)' in log and
                   'runtime error:' not in log and 'AddressSanitizer' not in log,(name,p.returncode,log[-1600:]))
             return name
-        results=[case('submit',{},0,['ABI 1.12, build 34','Device OK','Resolved 108 required Metal entries','Fence OK','target regions remained untouched','Timeline 2 confirmed','2 submits, 2 seqs']),
+        results=[case('submit',{},0,['ABI 1.12, build 34','One graphics and one compute ring','Device OK','Resolved 108 required Metal entries','Fence OK','target regions remained untouched','Timeline 2 confirmed','2 submits, 2 seqs']),
                  case('creation failure',{'X5_TEST_FAILURE':'1'},2,['CreateDevice returned -9'])]
         for key in ('X5_BAD_ABI','X5_BAD_BOARD','X5_STALE_TOPOLOGY','RADV_DARWIN_MOCK_PROFILE'):
             results.append(case(key,{key:'unknown'},3,['Devices 0']))

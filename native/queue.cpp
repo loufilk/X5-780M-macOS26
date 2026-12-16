@@ -79,6 +79,15 @@ int wmain(int n,wchar_t**args){
    fprintf(stderr,"GPU %s %x:%x\n",props.deviceName,props.vendorID,props.deviceID);
    if(props.vendorID!=0x1002 || props.deviceID!=0x1900 || props.apiVersion<VK_API_VERSION_1_3)return 5;
    VkQueueFamilyProperties qs[16];count=16;vkGetPhysicalDeviceQueueFamilyProperties(p,&count,qs);
+#ifndef X5_REFERENCE
+   unsigned graphics=0,compute=0;
+   for(unsigned i=0;i<count;i++){
+      if(qs[i].queueFlags&VK_QUEUE_GRAPHICS_BIT)graphics+=qs[i].queueCount;
+      else if(qs[i].queueFlags&VK_QUEUE_COMPUTE_BIT)compute+=qs[i].queueCount;
+   }
+   if(graphics!=1 || compute!=1)return 12;
+   fprintf(stderr,"One graphics and one compute ring\n");
+#endif
    unsigned q=0;while(q<count&&!(qs[q].queueFlags&VK_QUEUE_GRAPHICS_BIT))q++;if(q>=count)return 5;
    float priority=0.25f;
    VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};qi.queueFamilyIndex=q;qi.queueCount=1;qi.pQueuePriorities=&priority;

@@ -1,0 +1,37 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -525,14 +525,27 @@
+    case AMDGPU_INFO_ACCEL_WORKING:
+       *(uint32_t *)out = 1;
+       return 0;
+-   case AMDGPU_INFO_HW_IP_INFO:
++   case AMDGPU_INFO_HW_IP_INFO: {
++      if (!out || info->return_size < sizeof(struct drm_amdgpu_info_hw_ip))
++         return -EINVAL;
++      struct drm_amdgpu_info_hw_ip *record = out;
++      memset(record, 0, sizeof(*record));
++      if (info->query_hw_ip.ip_instance)
++         return 0;
+       if (info->query_hw_ip.type == AMDGPU_HW_IP_GFX)
+-         *(struct drm_amdgpu_info_hw_ip *)out = d->hw_ip_gfx;
++         *record = d->hw_ip_gfx;
+       else if (info->query_hw_ip.type == AMDGPU_HW_IP_COMPUTE)
+-         *(struct drm_amdgpu_info_hw_ip *)out = d->hw_ip_compute;
+-      return 0;
++         *record = d->hw_ip_compute;
++      /* X5 adopts only ring zero on each engine. Do not expose other rings
++       * from the static Linux device profile to a Darwin VkDevice. */
++      record->available_rings &= 1;
++      return 0;
++   }
+    case AMDGPU_INFO_HW_IP_COUNT:
+-      *(uint32_t *)out = 1;
++      if (!out || info->return_size < sizeof(uint32_t))
++         return -EINVAL;
++      *(uint32_t *)out = info->query_hw_ip.type == AMDGPU_HW_IP_GFX ||
++                         info->query_hw_ip.type == AMDGPU_HW_IP_COMPUTE;
+       return 0;
+    case AMDGPU_INFO_FW_VERSION:
+       if (info->query_fw.fw_type == AMDGPU_INFO_FW_GFX_ME)

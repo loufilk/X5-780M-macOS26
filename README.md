@@ -166,3 +166,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R128](docs/R128.md) Require exact plugin and RADV image hashes for native Metal qualification
 * [R129](docs/R129.md) Resolve all mandatory Metal API lookups inside a live Vulkan device dispatch
 * [R130](docs/R130.md) Verify ACO machine code statistics for all translated pipeline stages
+* [R131](docs/R131.md) Advertise only the graphics and compute rings actually adopted on X5
