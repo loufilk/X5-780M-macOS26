@@ -156,3 +156,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R118](docs/R118.md) Integrate X5Queue into local Metal assembly and verify its code pages
 * [R119](docs/R119.md) Chain legacy and synchronization2 submissions through a timeline semaphore
 * [R120](docs/R120.md) Propagate GPU loss through Vulkan waits without misreporting an ordinary timeout
+* [R121](docs/R121.md) Pin a private three-stage Metal translation table for direct RADV tests
