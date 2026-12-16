@@ -3,6 +3,8 @@ import argparse,json,os,re,subprocess,sys,tempfile
 from pathlib import Path
 from edge import compile_edge,ROOT,MODULE
 from source import check,digest
+sys.path.insert(0,str(ROOT/'native'))
+from edge_oracle import digests
 
 def execute(work,include,plugin=None):
     env=dict(os.environ,TEMP=str(work),TMP=str(work),TMPDIR=str(work))
@@ -16,7 +18,7 @@ def execute(work,include,plugin=None):
         obj=compile_queue(plugin,include,work,env,['-DX5_EDGE_QUEUE'])
         extra=['-DX5_PLUGIN_QUEUE','-pthread',obj]
     args=[env.get('CXX','clang++'),'-std=c++17','-O2','-Wall','-Wextra','-Werror','-Wno-missing-field-initializers',
-          '-I'+str(ROOT),'-I'+str(include),*extra,ROOT/'native/edge_trial.cpp','-lvulkan-1','-o',binary]
+          '-I'+str(ROOT),'-I'+str(include),*extra,ROOT/'native/edge_trial.cpp','-lvulkan-1','-lbcrypt','-o',binary]
     subprocess.run(args,cwd=work,env=env,timeout=90,check=True)
     rows=[]
     for dedicated in (False,True):
@@ -28,7 +30,7 @@ def execute(work,include,plugin=None):
         calls=re.findall(r'X5 NVMTL queue (\d+)',run.stderr)
         check(calls==([str(i) for i in range(1,7)] if plugin else []),'edge submit trace')
         row=json.loads(run.stdout)
-        check(row==dict(grids=6,variants=24,dispatches=78 if plugin else 24,positions=9641,bytes=3326976,dedicated=dedicated),'3D readback totals')
+        check(row==dict(grids=6,variants=24,dispatches=78 if plugin else 24,positions=9641,bytes=3326976,dedicated=dedicated,grid_sha256=list(digests())),'3D readback totals')
         rows.append(row)
     return rows
 def verify(work,include,plugin=None):

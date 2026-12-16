@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "X5Edge.h"
+#ifdef X5_EDGE_PROOF
+#include "X5EdgeProof.h"
+#endif
 static_assert(X5_EDGE_BYTES<=X5_BYTES);
 #ifdef X5_PLUGIN_QUEUE
 extern "C" int x5_plugin_edges(VkCommandBuffer,VkPipelineLayout,const VkPipeline[8],VkDescriptorSet,
@@ -9,6 +12,9 @@ extern "C" int x5_plugin_edges_close(void);
 #endif
 struct EdgeTrial:Trial {
     VkPipeline variants[8]{};
+#ifdef X5_EDGE_PROOF
+    X5EdgeProof proof{};
+#endif
     uint32_t made=0,commands=0;
     ~EdgeTrial(){
         if(d){vkDeviceWaitIdle(d);clearVariants();}
@@ -73,6 +79,8 @@ struct EdgeTrial:Trial {
         finish(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
 #ifdef X5_MOCK
         unchanged();++recorded;
+#elif defined(X5_EDGE_PROOF)
+        require(x5_edge_record(&proof,ptr,total,index),"3D readback or digest failure");
 #else
         require(x5_edge_match(ptr,total,index),"3D guard or position mismatch");
 #endif

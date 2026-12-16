@@ -2,6 +2,9 @@
 // Windows Vulkan reference or mock RADV. No macOS framework or Darwin driver loaded.
 #define X5_TRIAL_LIBRARY
 #define X5_EDGES
+#ifndef X5_MOCK
+#define X5_EDGE_PROOF
+#endif
 #define X5_AIR
 #include "../gpu26.cpp"
 #ifdef X5_MOCK
@@ -26,8 +29,8 @@ int main(){
         std::printf("{\"hardware\":false,\"untouched\":true,\"grids\":6,\"variants\":24,\"dispatches\":78}\n");
 #else
         std::printf("{\"grids\":%u,\"variants\":%u,\"dispatches\":%u,\"positions\":9641,"
-                    "\"bytes\":%u,\"dedicated\":%s}\n",X5_EDGE_N,t.made,t.commands,
-                    X5_EDGE_N*t.total,t.dedicated()?"true":"false");
+                    "\"bytes\":%u,\"dedicated\":%s,\"grid_sha256\":[%s]}\n",X5_EDGE_N,t.made,t.commands,
+                    X5_EDGE_N*t.total,t.dedicated()?"true":"false",t.proof.items);
 #endif
         return 0;
     }catch(const std::exception &e){std::fprintf(stderr,"%s\n",e.what());return 1;}

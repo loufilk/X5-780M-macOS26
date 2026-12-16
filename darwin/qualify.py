@@ -104,12 +104,14 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
                   capture['direct_control'] and all(capture['translation'][k]==pair['translation'][k]
                   for k in ('source','vert','frag','comp')),'hardware/reference mismatch')
             check(capture['plugin_pools']==bridge['plugin_pools'],'reference pool coverage')
+            sys.path.insert(0,str(ROOT/'native'))
+            from edge_oracle import digests
             physical=run('darwin/edge_run',['--run-vulkan',include,'--plugin-base',base],structured=True)
             check(physical['spv']==grids['edge'] and not physical['macos_executed'] and
                   physical['backend']=='Windows Vulkan','edge profile')
             for name,count in [('direct',24),('plugin',78)]:
                 check(physical[name]==[dict(grids=6,variants=24,dispatches=count,positions=9641,
-                      bytes=3326976,dedicated=d) for d in (False,True)],'edge readback '+name)
+                      bytes=3326976,dedicated=d,grid_sha256=list(digests())) for d in (False,True)],'edge readback '+name)
             reference=dict(driver='Windows Vulkan',edges=physical,planes=dict(cases=4,bytes=4437,preserved=61099,nvmtl_uploads=12,nvmtl_readbacks=12),plugin_regions=capture['plugin_regions'],plugin_pools=capture['plugin_pools'],plugin_submits=70,soak_words=2113536,per_mode=capture['result'])
         return dict(schema=2,macos_executed=False,metal_tools=tools,isa=isa,driver=driver['sha256'],plugin=pair['plugin']['sha256'],
                     exports=driver['exports'],metal_entries=sum(pair['dispatch']['by_scope'].values()),

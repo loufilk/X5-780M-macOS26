@@ -427,3 +427,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R378](docs/R378.md) Serialize flip publication and retain the original display pipe
 * [R379](docs/R379.md) Use per-buffer surface acknowledgements and bounded completion retries
 * [R380](docs/R380.md) Link the Metal notification path through both kernel endpoints in replay
+* [R381](docs/R381.md) Compare live AMD Vulkan readbacks with independent grid digests
