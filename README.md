@@ -315,3 +315,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R274](docs/R274.md) Revalidate ownership across both direct ring address windows
 * [R275](docs/R275.md) Package all four startup clients with verified Mach-O page hashes
 * [R276](docs/R276.md) Identify the actual copy and fill programs in the 16 KiB RADV probe
+* [R277](docs/R277.md) Bind a bounded buffer view to the synchronous Windows test callback

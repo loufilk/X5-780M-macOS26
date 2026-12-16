@@ -1,0 +1,57 @@
+SPDX-License-Identifier: MIT
+Downstream X5 compatibility delta. Keep source notices.
+--- a/src/amd/common/darwin/ac_darwin_mock.c
++++ b/src/amd/common/darwin/ac_darwin_mock.c
+@@ -339,26 +339,50 @@
+  * No driver registration, GPU pointers dereferenced, raw trace files or external IPC. */
+ typedef uint64_t (*x5_submit_fn)(const void *, size_t, const uint64_t *, unsigned, uint8_t *, uint64_t, uint64_t);
+ 
++/* The opt-in test executable consumes the current mappings synchronously.
++ * The pointer vector is private to this process and is never part of the wire ABI. */
++typedef uint64_t (*x5_views_fn)(const void *, size_t, const uint64_t *, unsigned, uint8_t *, uint64_t,
++                                uint64_t, uint8_t *const *);
++
+ static uint64_t
+ x5_bridge(struct mock *m, const uint8_t *in, size_t len, struct mock_bo *fb)
+ {
+    union { FARPROC proc; x5_submit_fn fn; } hook;
++   union { FARPROC proc; x5_views_fn fn; } model;
++   const bool views = getenv("X5_TRANSFER_VIEWS") != NULL;
+    hook.proc = GetProcAddress(GetModuleHandleW(NULL), "x5_submit_host");
+-   if (!hook.proc || m->lag_ns)
++   model.proc = GetProcAddress(GetModuleHandleW(NULL), "x5_submit_views_v1");
++   if (!(views ? model.proc : hook.proc) || m->lag_ns)
+       return 0;
+    uint64_t *data = calloc(MOCK_MAX_MAPS, 5 * sizeof(*data));
+    if (!data)
+       return 0;
++   uint8_t **mem = views ? calloc(MOCK_MAX_MAPS, sizeof(*mem)) : NULL;
++   uint64_t seq = 0;
++   if (views && !mem)
++      goto out;
+    unsigned n = 0;
+    for (unsigned i = 0; i < MOCK_MAX_MAPS; ++i) {
+       const struct mock_map *p = &m->maps[i];
+       if (!p->used)
+          continue;
++      if (views) {
++         const struct mock_bo *bo = find_bo(m, p->handle);
++         if (!bo || !bo->mem || !p->size || p->size > bo->size || p->off > bo->size - p->size ||
++             p->va > MOCK_VA_MASK || p->size - 1 > MOCK_VA_MASK - p->va)
++            goto out;
++         mem[n] = bo->mem + p->off;
++      }
+       uint64_t row[] = {p->handle, p->va, p->size, p->off, p->flags};
+       memcpy(data + n * 5, row, sizeof(row));
+       ++n;
+    }
+-   uint64_t seq = hook.fn(in, len, data, n, fb ? fb->mem : NULL, fb ? fb->size : 0, m->emitted);
++   if (views)
++      seq = model.fn(in, len, data, n, fb ? fb->mem : NULL, fb ? fb->size : 0, m->emitted, mem);
++   else
++      seq = hook.fn(in, len, data, n, fb ? fb->mem : NULL, fb ? fb->size : 0, m->emitted);
++out:
++   free(mem);
+    free(data);
+    return seq;
+ }
