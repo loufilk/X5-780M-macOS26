@@ -89,6 +89,8 @@ static void texture_cases(void){
             assert(!nvmtl_vk_bind_storage_view(&c,set,i,&expected[128+i]));
             VkDescriptorSet fresh=nvmtl_snapshot_set_c(&c,set,&p);
             assert(fresh && fresh!=old && views[i]==&expected[128+i]);
+            assert(nwrites==1 && ncopies==127);
+            for(unsigned j=0;j<128;j++)assert(images[j]==1 && views[j]==&expected[j+(j<=i?128:0)]);
             assert(nvmtl_snapshot_set_c(&c,set,&p)==fresh);
         }
         assert(!c.encoding_error && !c.skipped && c.nsets==256);
@@ -101,6 +103,20 @@ static void texture_cases(void){
         free(c.x5Descriptors);free(c.sets);free(c.table);
     }
     assert(issued==512 && updated==512);
+    for(unsigned k=0;k<5;k++){
+        nvk_cmdbuf c={0};nvk_pipeline p={0};
+        assert(!nvmtl_vk_bind_storage_view(&c,0,0,NULL));
+        p.stex_hi[0]=k==0 || k>=3;
+        p.bmask_ok=1;
+        p.tbany=k!=0;
+        if(k>0 && k<3){p.tbm[0][0]=1;p.bmask[0]=UINT64_C(1)<<NVMTL_NBUF;}
+        if(k>=3)p.tbm[0][2]=1;
+        g_mutable=k!=1;g_mutable_stex=k!=3;
+        assert(!nvmtl_snapshot_set_c(&c,0,&p) && c.encoding_error && updated==512);
+        free(c.x5Descriptors);free(c.sets);free(c.table);
+    }
+    g_mutable=g_mutable_stex=1;
+    puts("256 single-view updates, 32512 retained copies, five missing storage or texel inputs refused");
     puts("Two descriptor workspaces for 512 updates, one allocation refusal");
     puts("512 storage descriptor updates and 512 immediate reuses");
 }
