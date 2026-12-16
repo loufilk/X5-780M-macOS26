@@ -1,0 +1,51 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -401,25 +401,19 @@
+ }
+ 
+ static int
+-plan_add_sync(struct acd_cs_sync **arr, uint32_t *n, uint32_t extra, const struct acd_cs_sync *items)
+-{
+-   struct acd_cs_sync *t = realloc(*arr, (*n + extra) * sizeof(**arr));
+-   if (!t)
+-      return -ENOMEM;
+-   *arr = t;
+-   memcpy(t + *n, items, extra * sizeof(*items));
+-   *n += extra;
+-   return 0;
+-}
+-
+-static int
+ plan_parse_syncobj(struct acd_cs_sync **arr, uint32_t *n, const struct drm_amdgpu_cs_chunk *c, bool timeline)
+ {
+    const size_t esz = timeline ? sizeof(struct drm_amdgpu_cs_chunk_syncobj) : sizeof(struct drm_amdgpu_cs_chunk_sem);
+    const size_t bytes = (size_t)c->length_dw * 4;
+-   if (bytes % esz)
++   if (bytes % esz || (bytes && !c->chunk_data) || bytes / esz > UINT32_MAX - *n)
+       return -EINVAL;
+    const uint32_t count = (uint32_t)(bytes / esz);
++   if (!count)
++      return 0;
++   struct acd_cs_sync *next = realloc(*arr, ((size_t)*n + count) * sizeof(**arr));
++   if (!next)
++      return -ENOMEM;
++   *arr = next;
+    for (uint32_t i = 0; i < count; i++) {
+       struct acd_cs_sync s;
+       if (timeline) {
+@@ -430,10 +424,9 @@
+          const struct drm_amdgpu_cs_chunk_sem *e = (const struct drm_amdgpu_cs_chunk_sem *)(uintptr_t)c->chunk_data + i;
+          s = (struct acd_cs_sync){.handle = e->handle, .point = 0, .timeline = false};
+       }
+-      int r = plan_add_sync(arr, n, 1, &s);
+-      if (r)
+-         return r;
+-   }
++      next[*n + i] = s;
++   }
++   *n += count;
+    return 0;
+ }
+ 
