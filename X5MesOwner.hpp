@@ -20,6 +20,11 @@ public:
         return !v?X5_IDLE:v==done?X5_COMPLETE:v==stopped?X5_INTERRUPTED:X5_RESERVED;
     }
     bool held(const void *who)const{return key(who) && key(who)==load();}
+    // Legacy diagnostics are available before reservation. A reserved session
+    // and an abandoned session both exclude writes by other clients.
+    bool allows(const void *who)const{
+        const auto t=load();return !t || (key(who) && key(who)==t);
+    }
     bool begin(const void *who){return key(who) && replace(0,key(who));}
     void release(const void *who){if(key(who))replace(key(who),stopped);}
     void finish(){

@@ -85,7 +85,7 @@ struct MesHost {
             return 0;
         case 112:
             assert(n==6 && x5_queue(in) && adoptions<probes);
-            ++adoptions;return g.adoptQueue(in);
+            ++adoptions;return g.adoptQueue(in,this);
         default:assert(false);return 1;
         }
     }

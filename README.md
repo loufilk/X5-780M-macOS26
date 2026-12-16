@@ -192,3 +192,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R154](docs/R154.md) Add a verified single-connection path for the MES handoff
 * [R155](docs/R155.md) Run the complete patched C scheduler tool against the kernel replay
 * [R156](docs/R156.md) Fail at the first missing MES proof under sixteen isolated faults
+* [R157](docs/R157.md) Serialize setup writes and queue adoption against the reserved client

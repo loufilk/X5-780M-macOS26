@@ -102,5 +102,12 @@ int main(){
         session.reset();assert(session.begin(&b));session.finish();session.release(&b);
         assert(session.state()==X5_COMPLETE && !session.begin(&a));
     }
+    {
+        int a=0,b=0;
+        x5::MesOwner s;
+        assert(s.allows(&a) && s.begin(&a) && s.allows(&a) && !s.allows(&b));
+        s.release(&a);assert(!s.allows(&b) && !s.allows(&a));
+        s.reset();assert(s.begin(&b));s.finish();assert(!s.allows(&b));
+    }
     puts("X5 host checks passed");
 }
