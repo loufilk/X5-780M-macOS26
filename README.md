@@ -186,3 +186,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R148](docs/R148.md) Connect RADV directly to the replayed client and both kernel rings
 * [R149](docs/R149.md) Return the original wait selector results through the host RADV transport
 * [R150](docs/R150.md) Compare translated shader submissions byte for byte through the final kernel IB packets
+* [R151](docs/R151.md) Derive GFXHUB aperture and both fallback pages from the live layout

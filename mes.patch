@@ -5,7 +5,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
  #include <stddef.h>
  #include <unistd.h>
  #include "mes_v11_api_def.h"
-+#include "X5Layout.h"
++#include "X5Gart.h"
 +static X5Layout layout;
  
  #define UC_TYPE 0x4E34384Eu
@@ -40,7 +40,35 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
  
  #define SEG0(o) (0x1260u + (o))
  #define SEG1(o) (0xA000u + (o))
-@@ -378,6 +387,7 @@
+@@ -108,6 +117,13 @@
+ 
+ static void gart(void)
+ {
++   _Static_assert(GART_PT==X5_GART_PT && GART_N==X5_GART_ENTRIES,"flat table drift");
++   X5Aperture pages;
++   if(!x5_aperture(layout,&pages)){IOServiceClose(conn);exit(EXIT_FAILURE);}
++   for(unsigned i=0;i<4096;i+=4){
++      vw(X5_GART_SCRATCH+i,0);
++      vw(X5_GART_FAULT+i,0);
++   }
+    for (uint64_t i = 0; i < GART_N; i++) {
+       uint64_t pte = (FB_PA + i * 4096) | ((getenv("PTE_SYS") && *getenv("PTE_SYS")) ? 0x77 : 0x71);      // VALID | EXEC | READ | WRITE, local FB
+       vw(GART_PT + i * 8, (uint32_t)pte);
+@@ -118,9 +134,10 @@
+    wr(SEG0(0x16f3), (uint32_t)((FB_PA + GART_PT) | 1)); wr(SEG0(0x16f4), (uint32_t)((FB_PA + GART_PT) >> 32));   // PDB base = physical (FB_PA + vram offset), as the Linux trace
+    // system aperture / AGP / defaults exactly as the Linux trace (gfxhub_v3_0_init_system_aperture_regs)
+    wr(SEG0(0x167c), 0); wr(SEG0(0x167b), 0x00ffffff); wr(SEG0(0x167a), 0);      // AGP_BASE/BOT/TOP (AGP off)
+-   wr(SEG0(0x167d), 0x00200000); wr(SEG0(0x167e), 0x00205fff);                  // SYSTEM_APERTURE LOW/HIGH = VRAM MC range
+-   wr(SEG0(0x15a8), 0x006a0f9f); wr(SEG0(0x15a9), 0);                           // SYSTEM_APERTURE_DEFAULT_ADDR LSB/MSB
+-   wr(SEG0(0x15cb), 0x0000a23c); wr(SEG0(0x15cc), 0);                           // L2 protection fault default addr
++   // AGP is disabled. Aperture units are 256 KiB MC ranges, default pages use physical PFNs.
++   wr(SEG0(0x167d),pages.low);wr(SEG0(0x167e),pages.high);
++   wr(SEG0(0x15a8),(uint32_t)pages.scratch);wr(SEG0(0x15a9),(uint32_t)(pages.scratch>>32));
++   wr(SEG0(0x15cb),(uint32_t)pages.fault);wr(SEG0(0x15cc),(uint32_t)(pages.fault>>32));
+    wr(SEG0(0x15c5), 0x00060000);                                                // L2_PROTECTION_FAULT_CNTL2
+    wr(SEG0(0x15c4), env_on("FAULT_DEFAULT") ? 0x3ffffffc : 0x00000002);   // debug: no default-page redirect so faults are recorded                                                // L2_PROTECTION_FAULT_CNTL (fault handling on; was missing -> silent drops)
+    wr(SEG0(0x15ce), 0xffffffff); wr(SEG0(0x15cf), 0x0000000f); wr(SEG0(0x15d0), 0);  // identity aperture LOW/HIGH (disabled)
+@@ -378,6 +395,7 @@
     if (rd(SEG1(0x2040)) != 0xDEADBEEF || vr(TESTBUF) != 0xFEEDF00D) { failed = 1; return; }
     if (env_on("ADOPT")) {   // hand the working compute queue to the kext: SUBMIT from RADV goes here from now on
        uint64_t in[6] = {CMP_RING, 1024, CMP_WB, 6 * 4, 8, 0x2550000};
@@ -48,7 +76,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        kern_return_t kr = check_io(IOConnectCallScalarMethod(conn, SEL_DBG_ADOPTQ, in, 6, NULL, NULL), "adopt queue");
        printf("adopt queue -> kr 0x%x\n", kr);
        return;
-@@ -637,6 +647,7 @@
+@@ -637,6 +655,7 @@
     for (unsigned i = 0; i < GFX_RDW; i++) vw(GFX_RING + i * 4, 0);
     for (int i = 0; i < 32; i++) vw(GFX_WB + i * 4, 0);
     for (int i = 0; i < 512; i++) vw(GFX_MQD + i * 4, 0);
@@ -56,7 +84,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     const unsigned ncsb = sizeof(kCsbGfx11) / 4;
     for (unsigned i = 0; i < ncsb; i++) vw(GFX_CSB + i * 4, kCsbGfx11[i]);
     wr(SEG1(0x988), (uint32_t)(MC(GFX_CSB) >> 32)); wr(SEG1(0x987), (uint32_t)MC(GFX_CSB) & 0xfffffffc); wr(SEG1(0x989), ncsb);   // RLC_CSIB_ADDR_HI/LO/LENGTH
-@@ -687,6 +698,7 @@
+@@ -687,6 +706,7 @@
     if (rd(SEG1(0x2041)) != 0xDEADBEEF || vr(TESTBUF + 0x40) != 0x6F7A6F7A) { failed = 1; return; }
     if (env_on("ADOPT_GFX")) {   // hand the gfx queue to the kext as its second queue
        uint64_t in[6] = {GFX_RING, GFX_RDW, GFX_WB, GFX_DB * 4, w, 0x2580000 | 1};

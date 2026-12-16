@@ -5,6 +5,7 @@
 #include "X5Boot.hpp"
 #include "X5Payloads.hpp"
 #include "X5Progress.h"
+#include "X5Gart.h"
 int main(){
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
@@ -67,6 +68,16 @@ int main(){
         b[4]=UINT64_MAX;assert(!x5_progress_valid(b));
         b[4]=2;b[5]=3;assert(!x5_progress_proves(a,b,3));
         assert(!x5_progress_valid(nullptr));
+    }
+    {
+        X5Aperture a{};
+        for(unsigned i=0;i<257;i++){
+            X5Layout l{0x8000000000ull+16*i*X5_MIB,0x123400000000ull+16*i*X5_MIB,
+                       (192+16*i)*X5_MIB,256*X5_MIB};
+            assert(x5_aperture(l,&a) && a.low*0x40000ull==l.mc && (a.high+1)*0x40000ull==l.mc+l.size);
+            assert((a.scratch<<12)==l.phys+0x2440000ull && a.fault==a.scratch+1 && a.scratch>UINT32_MAX);
+            l.mc++;assert(!x5_aperture(l,&a));
+        }
     }
     puts("X5 host checks passed");
 }
