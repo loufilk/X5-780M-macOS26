@@ -186,6 +186,29 @@ static void badBuffers(PhxBringup &g,bool gfx){
     bad(0x7ffffffffffcull,2);bad(0xfffffffffffcull,2);bad(0x1000000000000ull,1);
     bad(0x20000,1,0);bad(0x20000,1,PHXN_MAX_IBS+1);
 }
+static void drift(PhxBringup &g,bool gfx){
+    const auto &q=g.gq[gfx];
+    const auto next=q.wptr,last=g.gSeq,tick=g.hwTick,door=read64(g.db,q.dbByte);
+    const auto flushes=g.flushes,tail=q.tail;
+    const auto at=q.ringOff+4*(next%q.ringDw);
+    const auto packet=g.fbAper->at(at);
+    const uint64_t addr=0x20000;
+    const uint32_t words=16;
+    for(unsigned bit=0;bit<64;bit++){
+        auto &word=g.fbAper->at(q.wbOff+16+4*(bit/32));
+        uint64_t seq=~0ull;
+        word^=1u<<(bit%32);
+        assert(g.gpuSubmit(1,gfx,&addr,&words,1,&seq)==kIOReturnIOError);
+        assert(!g.vmHealthy() && !g.registryOnline && !g.gpuLock->held);
+        assert(g.gpuSubmit(1,!gfx,&addr,&words,1,&seq)==kIOReturnNotReady);
+        assert(g.gSeq==last && seq==~0ull && q.wptr==next && q.tail==tail && g.hwTick==tick);
+        assert(read64(g.db,q.dbByte)==door && g.flushes==flushes && g.fbAper->at(at)==packet);
+        word^=1u<<(bit%32);
+        // Reset only the memory fixture for independent faults.
+        g.vmFaulted=false;
+        g.registryOnline=true;
+    }
+}
 static void foreignFence(PhxBringup &g,bool gfx){
     const uint64_t va=0x20000,prior=g.gpuRetired();
     const uint32_t dw=4;
@@ -234,6 +257,7 @@ static void queues(PhxBringup &g,unsigned index){
     assert(g.gpuReady() && g.x5Topology.enabled_rb_pipes_mask==13);
     assert(g.vmidAlloc()==1);
     badBuffers(g,true);badBuffers(g,false);
+    drift(g,true);drift(g,false);
     submission(g);
     foreignFence(g,true);foreignFence(g,false);
 }
