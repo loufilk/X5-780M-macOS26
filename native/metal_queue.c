@@ -48,6 +48,22 @@ static void nvlog(const char *fmt,...){(void)fmt;++logCalls;}
 #else
 static void nvlog(const char *fmt,...){(void)fmt;}
 #endif
+// Fixtures supply prebuilt pipelines and descriptor sets. The dispatch planner and encoder are real.
+static PFN_vkCmdBindPipeline pvkCmdBindPipeline;
+static PFN_vkCmdPushConstants pvkCmdPushConstants;
+static PFN_vkCmdDispatch pvkCmdDispatch;
+static PFN_vkCmdBindDescriptorSets pvkCmdBindDescriptorSets;
+static VkDescriptorSet snapshots[2],g_heapSet;
+static uint32_t variant[3];
+static int nvmtl_table_ubo(void){return 0;}
+static nvk_pipeline *nvmtl_align_guard_pick(nvk_cmdbuf *c,nvk_pipeline *p){return c && !p->ag_req?p:NULL;}
+static VkDescriptorSet nvmtl_snapshot_set_c(nvk_cmdbuf *c,uint32_t i,const nvk_pipeline *p){
+    assert(c && p && i<2);return snapshots[i];
+}
+static VkPipeline nvmtl_compute_variant(nvk_pipeline *p,const uint32_t l[3]){
+    memcpy(variant,l,sizeof variant);return (VkPipeline)p->pipe;
+}
+#include "Compute.inc"
 static void nvmtl_subwho_note(const char *who,int event){(void)who;(void)event;}
 static void x5_command_release(nvk_cmdbuf *c,int keep);
 static void nvmtl_cmd_retire(nvk_cmdbuf *c){
@@ -204,6 +220,7 @@ static void exercise(enum Fault mode){
         assert(nvmtl_vk_submit_begin_at(&cb,&pending,"after-fault")==-2 && published==1);
     }
 }
+#include "compute_cases.h"
 #include "transfer_cases.h"
 #include "queue_extra.h"
 #include "command_pool.h"
@@ -230,6 +247,7 @@ int main(void){
     assert(g_cmd_submitted==5 && g_pre_fail==4 && g_cmd_abandoned==12);
     compete();
     async_case(OK);async_case(LOST);async_case(STALL);
+    compute_cases();
     transfer_cases();
     auxiliary();
     queue_race();
@@ -246,9 +264,7 @@ int main(void){
 #include <math.h>
 static PFN_vkCmdSetViewport pvkCmdSetViewport;
 static PFN_vkCmdSetScissor pvkCmdSetScissor;
-static PFN_vkCmdBindPipeline pvkCmdBindPipeline;
 static PFN_vkCmdDraw pvkCmdDraw;
-static PFN_vkCmdPushConstants pvkCmdPushConstants;
 static PFN_vkCmdSetStencilReference pvkCmdSetStencilReference;
 static PFN_vkCmdSetStencilWriteMask pvkCmdSetStencilWriteMask;
 static PFN_vkCmdSetDepthWriteEnable pvkCmdSetDepthWriteEnable;

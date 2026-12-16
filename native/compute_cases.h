@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MIT
+// Capture dispatches at the Vulkan boundary. Verify the 3D regions independently.
+static uint32_t grid[3],group[3],pc[12],count,binds,pushes,seen[19][19][19];
+static int wide;
+static VKAPI_ATTR void VKAPI_CALL test_bind(VkCommandBuffer c,VkPipelineBindPoint bp,VkPipeline pipe){
+    assert(c && bp==VK_PIPELINE_BIND_POINT_COMPUTE && pipe);++binds;
+}
+static VKAPI_ATTR void VKAPI_CALL test_sets(VkCommandBuffer c,VkPipelineBindPoint bp,VkPipelineLayout p,
+         uint32_t first,uint32_t n,const VkDescriptorSet *s,uint32_t dynamic,const uint32_t *offsets){
+    (void)offsets;
+    assert(c && bp==VK_PIPELINE_BIND_POINT_COMPUTE && p && !first && n==2 && !dynamic);
+    assert(s[0]==snapshots[0] && s[1]==snapshots[1] && binds==1);
+}
+static VKAPI_ATTR void VKAPI_CALL test_push(VkCommandBuffer c,VkPipelineLayout p,VkShaderStageFlags stage,
+                            uint32_t off,uint32_t size,const void *data){
+    assert(c && p && stage==VK_SHADER_STAGE_COMPUTE_BIT && !off && size==sizeof pc && data);
+    assert(pushes==count);
+    memcpy(pc,data,size);++pushes;
+}
+static VKAPI_ATTR void VKAPI_CALL test_dispatch(VkCommandBuffer c,uint32_t x,uint32_t y,uint32_t z){
+    assert(c && binds && pushes==count+1);
+    const uint32_t n[]={x,y,z};
+    uint64_t end[3];
+    for(int d=0;d<3;d++){
+        assert(pc[d]==grid[d] && pc[9+d]==((uint64_t)grid[d]+group[d]-1)/group[d]);
+        assert(pc[d+3]==(uint64_t)pc[d+6]*group[d]);
+        assert(n[d] && n[d]<=g_lim.maxComputeWorkGroupCount[d]);
+        end[d]=pc[3+d]+(uint64_t)n[d]*variant[d];
+        assert(end[d]<=grid[d]);
+        if(variant[d]!=group[d])assert(n[d]==1 && variant[d]==grid[d]%group[d] && end[d]==grid[d]);
+    }
+    if(!wide){
+        for(uint32_t k=pc[5];k<end[2];k++)
+        for(uint32_t j=pc[4];j<end[1];j++)
+        for(uint32_t i=pc[3];i<end[0];i++)assert(!seen[k][j][i]++);
+    }else{
+        uint64_t split=group[0]==2 && count==1 ? UINT32_MAX-1u : UINT32_MAX;
+        assert(pc[3]==(count==2?UINT32_MAX-1u:count?0x80000000u:0u));
+        assert(end[0]==(count?split:0x80000000u));
+    }
+    ++count;
+}
+static void compute_cases(void){
+    pvkCmdBindPipeline=test_bind;pvkCmdBindDescriptorSets=test_sets;
+    pvkCmdPushConstants=test_push;pvkCmdDispatch=test_dispatch;
+    nvk_cmdbuf cb={0};cb.cb=(VkCommandBuffer)&cb;
+    nvk_pipeline pipe={0};pipe.layout=&pipe;pipe.pipe=&cb;
+    snapshots[0]=(VkDescriptorSet)&pipe;snapshots[1]=(VkDescriptorSet)&cb;
+    unsigned total=0;
+    for(unsigned n=0;n<1024;n++){
+        for(int d=0;d<3;d++){
+            grid[d]=1+((n*(d*6+5)+d*7)%19);
+            group[d]=1+((n/(1u<<(3*d)))%7);
+            g_lim.maxComputeWorkGroupCount[d]=1+((n+2*d)%5);
+        }
+        count=binds=pushes=0;
+        memset(seen,0,sizeof seen);
+        nvmtl_vk_cmd_dispatch_threads(&cb,&pipe,grid,group);
+        assert(count && count==pushes && !cb.skipped && !cb.nobind && !cb.encoding_error);
+        for(uint32_t k=0;k<grid[2];k++)
+        for(uint32_t j=0;j<grid[1];j++)
+        for(uint32_t i=0;i<grid[0];i++)assert(seen[k][j][i]==1);
+        total+=count;
+    }
+    wide=1;
+    for(int d=0;d<3;d++){grid[d]=group[d]=1;g_lim.maxComputeWorkGroupCount[d]=0x80000000u;}
+    grid[0]=UINT32_MAX;
+    for(unsigned local=1;local<=2;++local){
+        if(local==2)g_lim.maxComputeWorkGroupCount[0]=0x40000000u;
+        group[0]=local;count=binds=pushes=0;
+        nvmtl_vk_cmd_dispatch_threads(&cb,&pipe,grid,group);
+        assert(count==(local==1?2u:3u));
+    }
+    for(unsigned d=0;d<2;d++){
+        VkDescriptorSet prev=snapshots[d];snapshots[d]=VK_NULL_HANDLE;
+        count=binds=pushes=0;cb.encoding_error=cb.nobind=0;
+        nvmtl_vk_cmd_dispatch_threads(&cb,&pipe,grid,group);
+        assert(!count && !binds && !pushes && cb.encoding_error && cb.nobind);
+        snapshots[d]=prev;
+    }
+    printf("1024 compute grids, %u chunks, 2 wide grids, 2 descriptor errors\n",total);
+}

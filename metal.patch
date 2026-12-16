@@ -409,6 +409,15 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  {
      if (index >= NVMTL_NSAMP) { nvlog("bind sampler: index %u is outside [0,%d)", index, NVMTL_NSAMP); return -1; }
      return nvmtl_bind_slot(c, set, NVMTL_NBUF + NVMTL_NTEX + index, s ? NVMTL_SLOT_SAMP : NVMTL_SLOT_NONE, s ? s->s : NULL, 0);
+@@ -3326,7 +3444,7 @@
+ void nvmtl_vk_cmd_bind_set(nvk_cmdbuf *c, nvk_pipeline *p)
+ {
+     VkDescriptorSet s[3] = { nvmtl_snapshot_set_c(c, 0, p), nvmtl_snapshot_set_c(c, 1, p), g_heapSet };
+-    if (!s[0] || !s[1]) { c->nobind = 1; return; }
++    if (!s[0] || !s[1]) { c->nobind = 1; c->encoding_error = 1; return; }
+     c->nobind = 0;
+     if (g_sample_locations && c->sample_pattern.count)
+         pvkCmdPushConstants(c->cb, (VkPipelineLayout)p->layout, VK_SHADER_STAGE_FRAGMENT_BIT, NVMTL_SAMPLE_POSITION_OFFSET,
 @@ -3450,23 +3568,28 @@
  static NSData *nvmtl_address_shader_g0(const void *data, size_t len, uint32_t flags, uint32_t *info);
  static NSData *nvmtl_address_shader_g_uncached(const void *data, size_t len, uint32_t flags, uint32_t *info);
@@ -495,6 +504,58 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
          if (r != VK_SUCCESS) {
              if (found) pvkDestroyPipeline(g_dev, found, NULL);
              nvlog("vk: compute variant %ux%ux%u -> %d — this dispatch is SKIPPED", l[0], l[1], l[2], r); found = VK_NULL_HANDLE;
+@@ -4547,10 +4683,10 @@
+ void nvmtl_vk_cmd_dispatch_threads(nvk_cmdbuf *c, nvk_pipeline *p, const uint32_t threads[3], const uint32_t tgIn[3])
+ {
+     uint32_t tg[3], groups[3];
+-    for (int d = 0; d < 3; d++) { if (!tgIn[d] || !threads[d]) return; tg[d] = tgIn[d]; groups[d] = (threads[d] + tg[d] - 1) / tg[d]; }
++    for (int d = 0; d < 3; d++) { if (!tgIn[d] || !threads[d]) return; tg[d] = tgIn[d]; groups[d] = 1 + (threads[d] - 1) / tg[d]; }
+     if (!(p = nvmtl_align_guard_pick(c, p))) { c->skipped++; return; }
+     VkDescriptorSet s[3] = { nvmtl_snapshot_set_c(c, 0, p), nvmtl_snapshot_set_c(c, 1, p), g_heapSet };
+-    if (!s[0] || !s[1]) { c->nobind = 1; return; }
++    if (!s[0] || !s[1]) { c->nobind = 1; c->encoding_error = 1; return; }
+     c->nobind = 0;
+     int bound = 0;
+     for (uint32_t mask = 0; mask < 8; mask++) {
+@@ -4575,14 +4711,14 @@
+         uint32_t cap[3];
+         for (int d = 0; d < 3; d++) cap[d] = g_lim.maxComputeWorkGroupCount[d] ? g_lim.maxComputeWorkGroupCount[d] : 65535;
+         if ((gc[0] > cap[0] || gc[1] > cap[1] || gc[2] > cap[2])) {
+-            static int said;
+-            if (!said++) nvlog("vk: dispatch of %ux%ux%u groups exceeds the device's %ux%ux%u — split into chunks",
++            static _Atomic int said;
++            if (!atomic_exchange(&said, 1)) nvlog("vk: dispatch of %ux%ux%u groups exceeds the device's %ux%ux%u — split into chunks",
+                                gc[0], gc[1], gc[2], cap[0], cap[1], cap[2]);
+         }
+-        for (uint32_t z = 0; z < gc[2]; z += cap[2])
+-        for (uint32_t y = 0; y < gc[1]; y += cap[1])
+-        for (uint32_t x = 0; x < gc[0]; x += cap[0]) {
+-            uint32_t off[3] = { x, y, z }, n[3];
++        for (uint64_t z = 0; z < gc[2]; z += cap[2])
++        for (uint64_t y = 0; y < gc[1]; y += cap[1])
++        for (uint64_t x = 0; x < gc[0]; x += cap[0]) {
++            uint32_t off[3] = { (uint32_t)x, (uint32_t)y, (uint32_t)z }, n[3];
+             for (int d = 0; d < 3; d++) n[d] = gc[d] - off[d] < cap[d] ? gc[d] - off[d] : cap[d];
+             uint32_t pc[12] = { threads[0], threads[1], threads[2],
+                                 tbase[0] + off[0] * local[0], tbase[1] + off[1] * local[1], tbase[2] + off[2] * local[2],
+@@ -4600,7 +4736,7 @@
+     VkPipeline vp = nvmtl_compute_variant(p, tg);
+     if (!vp) { c->skipped++; return; }
+     VkDescriptorSet s[3] = { nvmtl_snapshot_set_c(c, 0, p), nvmtl_snapshot_set_c(c, 1, p), g_heapSet };
+-    if (!s[0] || !s[1]) { c->nobind = 1; return; }
++    if (!s[0] || !s[1]) { c->nobind = 1; c->encoding_error = 1; return; }
+     c->nobind = 0;
+     (void)g;   // the grid is the GPU's to write: never read at record time (it was stale or 0, Eevee's light culling)
+     pvkCmdBindPipeline(c->cb, VK_PIPELINE_BIND_POINT_COMPUTE, vp);
+@@ -4617,7 +4753,7 @@
+     pvkCmdBindPipeline(c->cb, VK_PIPELINE_BIND_POINT_COMPUTE, (VkPipeline)p->pipe);
+     VkDescriptorSet s[3] = { nvmtl_snapshot_set_t(c, 0, p->stex_hi[0], p->tbany ? p->tbm[0] : NULL),
+                              nvmtl_snapshot_set_t(c, 1, p->stex_hi[1], p->tbany ? p->tbm[1] : NULL), g_heapSet };
+-    if (!s[0] || !s[1]) { c->nobind = 1; return; }
++    if (!s[0] || !s[1]) { c->nobind = 1; c->encoding_error = 1; return; }
+     c->nobind = 0;
+     pvkCmdBindDescriptorSets(c->cb, VK_PIPELINE_BIND_POINT_COMPUTE, (VkPipelineLayout)p->layout, 0, g_heapSet ? 3 : 2, s, nvmtl_table_ubo() ? 2 : 0, c->dyn_out);
+     // This path reads WorkgroupId raw (no base push constants), so it cannot be chunked. Past the device's group
 @@ -4716,12 +4852,18 @@
  }
  #define NVMTL_TSPOOL_MAX 256
