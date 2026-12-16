@@ -1,6 +1,15 @@
 Base-SHA256: d6970dd6cb696445c5fee49ee0d7097bfb855f1f4296d2bdb49b1cae56d51f91
 --- a/nvmtl_vk.h
 +++ b/nvmtl_vk.h
+@@ -59,7 +59,7 @@
+ void nvmtl_vk_clock_refresh(void);
+ int nvmtl_vk_interval_seconds(const nvmtl_gpu_interval *t, double *start, double *end);
+ 
+-typedef struct { void *cb; void *fb; void *pool; void *dset[2]; void *depth_view; void *table;
++typedef struct { void *cb; void *fb; void *pool; void *dset[2]; void *depth_view; void *table; void *x5Descriptors;
+                  void **fbs; unsigned nfb, capfb;
+                  nvk_setref *sets; unsigned nsets, capsets;
+                  void *address_pages; unsigned address_count;
 @@ -178,7 +178,7 @@
  int  nvmtl_vk_sampler_create(int linear, int repeat, nvk_sampler *out);
  int  nvmtl_vk_sampler_create_desc(const nvmtl_sampler_desc *desc, nvk_sampler *out);

@@ -59,8 +59,20 @@ static void pvkUpdateDescriptorSets(VkDevice dev,uint32_t nw,const VkWriteDescri
         assert(cp[i].srcSet && cp[i].srcSet!=cp[i].dstSet);
     }
 }
+static unsigned allocCount,blockAlloc;
+static void *fixture_alloc(size_t bytes){
+    allocCount++;
+    return blockAlloc?NULL:malloc(bytes);
+}
+#define malloc fixture_alloc
 #include "Stages.inc"
+#undef malloc
 static void texture_cases(void){
+    nvk_cmdbuf bad={0};nvk_pipeline any={0};
+    blockAlloc=1;
+    assert(!nvmtl_snapshot_set_c(&bad,0,&any));
+    assert(!issued && !updated && !bad.x5Descriptors && bad.skipped && bad.encoding_error);
+    blockAlloc=0;
     for(unsigned set=0;set<2;++set){
         nvk_cmdbuf c={0};nvk_pipeline p={0};p.bmask_ok=1;
         int expected[256];
@@ -85,8 +97,10 @@ static void texture_cases(void){
         assert(!nvmtl_snapshot_set_c(&c,set,&p) && c.encoding_error);
         assert(!nvmtl_vk_bind_texel_view(&c,set,127,&c,1));
         assert(nvmtl_vk_bind_texel_view(&c,set,128,&c,1));
-        free(c.sets);free(c.table);
+        assert(c.x5Descriptors && allocCount==2+set);
+        free(c.x5Descriptors);free(c.sets);free(c.table);
     }
     assert(issued==512 && updated==512);
+    puts("Two descriptor workspaces for 512 updates, one allocation refusal");
     puts("512 storage descriptor updates and 512 immediate reuses");
 }

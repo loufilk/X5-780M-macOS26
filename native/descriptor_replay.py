@@ -29,6 +29,7 @@ def prepare(base,tmp):
     stages=[method('binding_type'),method('nvmtl_vk_bind_storage_view'),method('nvmtl_vk_bind_texel_view'),
             one(r'^static VkDescriptorSet nvmtl_snapshot_set_m\([^;{]+?\);'),
             method('nvmtl_snapshot_set_t'),
+            one(r'^typedef struct \{\n    VkWriteDescriptorSet w\[NVMTL_NBIND\];.*?\} X5DescriptorBatch;'),
             one(r'^#define NVMTL_E78_HAS.*?^#define NVMTL_COPY_HAS[^\n]+'),
             method('nvmtl_snapshot_set_md'),method('nvmtl_snapshot_set_c')]
     (tmp/'Stages.inc').write_text('\n'.join(stages)+'\n',encoding='utf8')

@@ -120,12 +120,17 @@ static void allocation_cases(void){
         int result=nvmtl_vk_cmd_begin(NULL,&c);
         if(setup_fault>=NO_TIMER){
             assert(!result && g_state==1 && c.cb==primary && c.pool==fake_pool && !c.timing_pool);
+            assert(!c.x5Descriptors);
+            c.x5Descriptors=malloc(256);assert(c.x5Descriptors);
             x5_command_release(&c,-1);
+            assert(!c.x5Descriptors);
             assert(c.cb && c.pool && !pool_freed && !buffers_freed);
             x5_command_release(&c,1);
             assert(!c.cb && !c.pool && !pool_freed && buffers_freed==1 && g_keep_npool==1);
             assert(!nvmtl_vk_cmd_begin(NULL,&c) && !g_keep_npool);
+            c.x5Descriptors=malloc(256);assert(c.x5Descriptors);
             x5_command_release(&c,0);x5_command_release(&c,0);
+            assert(!c.x5Descriptors);
             assert(!c.pool && !c.cb && pool_freed==1 && buffers_freed==2);
         }else{
             assert(result==-1 && !c.cb && !c.pool && !c.timing_pool && !buffers_freed);
