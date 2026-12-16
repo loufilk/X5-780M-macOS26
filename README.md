@@ -200,3 +200,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R162](docs/R162.md) Reject unrepresentable physical pages and preserve existing leaves on rollback
 * [R163](docs/R163.md) Protect VMID lifetime with the current binding and its actual last submission
 * [R164](docs/R164.md) Exercise the real GEM VA selector across map, submit, completion and unmap
+* [R165](docs/R165.md) Walk every top-level RADV IB page in the bridged kernel before retirement

@@ -9,6 +9,45 @@ struct StandIn {
     Memory aperture;
     PhxBringup gpu{aperture};
     IOAccelPhxNativeClient client{gpu};
+    uint64_t maps=0,unmaps=0,pages=0;
+    void synchronize(const uint64_t *rows,unsigned count){
+        using Map=IOAccelPhxNativeClient::Map;
+        std::vector<Map> wanted;
+        for(unsigned i=0;i<count;i++,rows+=5){
+            assert(rows[0]>0 && rows[0]<PHXN_MAX_BOS && rows[1]<(1ull<<48) && rows[4]<=UINT32_MAX);
+            wanted.push_back({true,uint32_t(rows[0]),rows[1],rows[2],rows[3],uint32_t(rows[4])});
+        }
+        for(auto &m:client.maps){
+            if(!m.used)continue;
+            bool keep=false;
+            for(auto &w:wanted)if(w.used && m.va==w.va && m.handle==w.handle && m.size==w.size &&
+                                   m.off==w.off && m.flags==w.flags){
+                w.used=false;keep=true;break;
+            }
+            if(!keep){assert(!client.bind(m,false));++unmaps;}
+        }
+        for(auto &m:wanted)if(m.used){assert(!client.bind(m,true));++maps;}
+    }
+    void inspect(const phxn_cs_ib &ib){
+        const uint64_t va=ib.va_start&kVaMask;
+        for(uint64_t start=va&~4095ull;start<va+ib.ib_bytes;start+=4096){
+            const auto *pte=gpu.vmPte(gpu.vm[0],start,false);
+            assert(pte && (*pte&~kPtAddrMask)==kPteSysFlags);
+            bool found=false;
+            for(auto &m:client.maps)if(m.used && start>=m.va && start-m.va<m.size){
+                assert((*pte&kPtAddrMask)==client.pageBase(m.handle)+m.off+(start-m.va));
+                assert(m.flags&PHX_AMDGPU_VM_PAGE_EXECUTABLE);
+                found=true;break;
+            }
+            assert(found);++pages;
+        }
+    }
+    ~StandIn(){
+        synchronize(nullptr,0);
+        assert(maps && maps==unmaps && gpu.vmidFree(1,client.lastSeq));
+        fprintf(stderr,"X5 page walk %llu maps %llu unmaps %llu IB pages\\n",
+                (unsigned long long)maps,(unsigned long long)unmaps,(unsigned long long)pages);
+    }
     StandIn(){
         Inputs input;
         readInputs(input);
@@ -35,10 +74,7 @@ uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigne
     memcpy(&h,data,sizeof h);
     if(!h.ctx_id || h.ctx_id>PHXN_MAX_CTX)return 0;
     c.ctx[h.ctx_id]=true;
-    for(auto &m:c.maps)m={};
-    for(unsigned i=0;i<count;i++,rows+=5){
-        c.maps[i]={true,uint32_t(rows[0]),rows[1],rows[2],rows[3],uint32_t(rows[4])};
-    }
+    s.synchronize(rows,count);
     c.fenceHandle=h.fence_handle;
     c.fence.kva=memory;
     c.fence.size=size;
@@ -60,6 +96,7 @@ uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigne
     for(unsigned i=0;i<h.num_ibs;i++){
         phxn_cs_ib src{};
         memcpy(&src,static_cast<const uint8_t *>(data)+sizeof h+i*sizeof src,sizeof src);
+        s.inspect(src);
         assert(next()==0xc0023f00 && next()==uint32_t(src.va_start) && next()==uint32_t(src.va_start>>32));
         assert(next()==((src.ib_bytes/4)|(gfx?0x08000000u:0x08800000u)));
     }

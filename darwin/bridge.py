@@ -44,7 +44,11 @@ def bridge(work,include,base,archive):
             check(len(startup)==1,'missing or duplicated kernel startup')
             words,bursts,regs=map(int,startup[0])
             check(words==77731 and bursts==367 and 0<regs<1000,'unexpected initialization volume')
-            return dict(graphics=gfx,compute=compute,waits=len(waits),writes=bursts+regs,ibs=sum(e[2] for e in events),user_fences=sum(e[3] for e in events))
+            walk=re.findall(r'X5 page walk (\d+) maps (\d+) unmaps (\d+) IB pages',log)
+            check(len(walk)==1,'missing page-table teardown')
+            maps,unmaps,pages=map(int,walk[0])
+            check(maps and maps==unmaps and pages>=sum(e[2] for e in events),'incomplete address validation')
+            return dict(graphics=gfx,compute=compute,waits=len(waits),maps=maps,pages=pages,writes=bursts+regs,ibs=sum(e[2] for e in events),user_fences=sum(e[3] for e in events))
         queue=build(ROOT/'native/queue.cpp')
         result={'single':case(queue,{},2,0,'target regions remained untouched'),
                 'dual':case(queue,{'X5_TEST_SOAK':'1'},129,129,'timeline 258 words 2113536')}
