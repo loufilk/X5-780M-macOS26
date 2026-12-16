@@ -193,14 +193,27 @@ static id<MTLRenderPipelineState> x5Pipeline(id<MTLDevice> gpu){
     p.colorAttachments[0].pixelFormat=MTLPixelFormatBGRA8Unorm;
     return [gpu newRenderPipelineStateWithDescriptor:p error:&err];
 }
+#include "X5Progress.h"
+typedef int (*X5Meter)(uint64_t *,uint32_t);
+static X5Meter x5Meter;
+static uint64_t x5Epoch,x5Retired;
+static unsigned x5Verified;
 static int x5Complete(id<MTLCommandBuffer> cb){
     if(!cb)return 8;
     dispatch_semaphore_t done=dispatch_semaphore_create(0);
     if(!done)return 8;
     [cb addCompletedHandler:^(id<MTLCommandBuffer> completed){dispatch_semaphore_signal(done);}];
+    uint64_t start[X5_PROGRESS_LEN]={0},end[X5_PROGRESS_LEN]={0};
+    if(x5Meter && (x5Meter(start,X5_PROGRESS_LEN) || !x5_progress_valid(start) ||
+       start[X5_P_EPOCH]!=x5Epoch || start[X5_P_RETIRED]<x5Retired))return 22;
     [cb commit];
     if(dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC)))return 9;
     if(cb.status!=MTLCommandBufferStatusCompleted || cb.error)return 10;
+    if(x5Meter){
+        if(x5Meter(end,X5_PROGRESS_LEN) || !x5_progress_proves(start,end,2))return 23;
+        x5Retired=end[X5_P_RETIRED];
+        ++x5Verified;
+    }
     return 0;
 }
 static int x5Compute(id<MTLDevice> gpu){
@@ -249,6 +262,24 @@ static bool x5Provider(id<MTLDevice> gpu){
     dlclose(lib);
     return matched;
 }
+static void *x5Attach(id<MTLDevice> gpu){
+    const char *owner=class_getImageName(object_getClass(gpu));
+    char path[PATH_MAX],resolved[PATH_MAX];
+    if(!owner || !realpath(owner,path))return NULL;
+    void *handle=dlopen(path,RTLD_NOLOAD|RTLD_NOW|RTLD_LOCAL|RTLD_FIRST);
+    if(!handle)return NULL;
+    Dl_info info={0};
+    void *symbol=dlsym(handle,"x5_metal_progress_v1");
+    uint64_t a[X5_PROGRESS_LEN]={0};
+    if(!symbol || !dladdr(symbol,&info) || !info.dli_fname || !realpath(info.dli_fname,resolved) ||
+       strcmp(path,resolved) || ((X5Meter)symbol)(a,X5_PROGRESS_LEN) || !x5_progress_valid(a)){
+        dlclose(handle);
+        return NULL;
+    }
+    x5Meter=(X5Meter)symbol;
+    x5Epoch=a[X5_P_EPOCH];x5Retired=a[X5_P_RETIRED];x5Verified=0;
+    return handle;
+}
 static int x5Render(id<MTLDevice> gpu,bool draw);
 typedef enum { X5Clear,X5Draw,X5Compute,X5Native } X5ModeProbe;
 static int graphics(X5ModeProbe mode){
@@ -264,12 +295,18 @@ static int graphics(X5ModeProbe mode){
     // Check the already loaded sibling before and after using the same device.
     id<MTLCommandQueue> bootstrap=[gpu newCommandQueue];
     if(!bootstrap || !x5Provider(gpu))return 21;
+    void *handle=x5Attach(gpu);
+    if(!handle)return 22;
     int rc=x5Compute(gpu);
     if(!rc)rc=x5Render(gpu,false);
     if(!rc)rc=x5Render(gpu,true);
+    x5Meter=NULL;
+    dlclose(handle);
     if(rc)return rc;
-    if(!x5Provider(gpu))return 21;
-    puts("{\"target\":\"X5HP4NAG\",\"paired_radv\":true}");
+    if(!x5Provider(gpu) || x5Verified!=33)return 21;
+    printf("{\"target\":\"X5HP4NAG\",\"paired_radv\":true,\"verified_buffers\":%u,"
+           "\"epoch\":%llu,\"retired\":%llu,\"precompiled\":%s}\n",
+           x5Verified,x5Epoch,x5Retired,x5Precompiled?"true":"false");
     return 0;
 }
 static int x5Render(id<MTLDevice> gpu,bool draw){

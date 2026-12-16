@@ -41,6 +41,7 @@ def pair(runtime,work):
             check({'_OBJC_CLASS_$_NVMTLDevice','_x5_metal_progress_v1'}<=exports and
                   b'x5_radv_progress_v1' in raw,'Metal progress export')
         else:
+            check(b'x5_metal_progress_v1' in raw and b'verified_buffers' in raw,'Metal progress consumer')
             check({'_MTLCopyAllDevices','_class_getImageName','_CC_SHA256'}<=imports,'probe identity')
             # clang can emit the two vector comparison constants in reverse order.
             pin=bytes.fromhex(LIBRARY)
