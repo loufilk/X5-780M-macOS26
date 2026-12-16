@@ -405,6 +405,44 @@ int x5_plugin_begin(VkDevice dev,VkQueue queue,uint32_t family,VkCommandBuffer *
     *command=enc.cb;
     return 0;
 }
+#include "Volume.h"
+static unsigned planeCases;
+int x5_plugin_planes(VkCommandBuffer cb,VkImage target,VkBuffer storage,unsigned test){
+    if(!cb || enc.cb!=cb || !target || !storage || test!=planeCases || test>=X5_PLANE_COUNT)return -1;
+    const X5Plane p=x5_plane(test);
+    nvk_image i={0};
+    i.img=(void *)target;i.w=27;i.h=23;i.fmt=p.format;i.bpp=p.aspect==1?p.bytes:8;
+    i.bw=i.bh=p.block;i.mtl_type=p.volume?7:3;i.layers=p.volume?9:4;i.mips=2;i.samples=1;
+    nvk_buffer b={0};b.buf=(void *)storage;b.size=X5_PLANE_BUFFER;
+    const uint64_t opt=x5_nv_option(&i,p.aspect==1?0:p.aspect,2,4);
+    if(opt==UINT64_MAX)return -1;
+    const uint64_t saved=x5_nv_swap(opt);
+    int rc=0;
+    for(unsigned read=0;read<2 && !rc;++read){
+        const uint32_t pitch=read?p.dstPitch:p.srcPitch;
+        const uint32_t offset=read?X5_DST:X5_SRC;
+        const uint32_t step=pitch*(read?p.dstRows:p.srcRows);
+        X5Blit q={0,0,p.volume?1:0,13,11,p.volume?3:1,1,0,p.volume?0:1,0,i.layers,
+                  offset,pitch,step,b.size,(int)p.volume};
+        X5CopyPlan plan={0};
+        if(!x5_nv_plan(&i,&b,q,&plan) || plan.spacing!=step){rc=-1;break;}
+        for(unsigned z=0;z<3 && !rc;z++){
+            const size_t at=offset+z*plan.spacing;
+            rc=read?nvmtl_vk_cmd_copy_image_to_buffer_level_layer(&enc,&i,0,0,13,11,&b,at,pitch,1,z+1):
+                nvmtl_vk_cmd_copy_buffer_to_image_level_layer(&enc,&b,at,pitch,&i,0,0,13,11,1,z+1);
+        }
+    }
+    if(x5_nv_swap(saved)!=opt || rc || enc.encoding_error || i.layout!=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)return -1;
+    ++planeCases;
+    return 0;
+}
+int x5_plugin_planes_close(void){
+    drain();
+    if(enc.cb || enc.pool || planeCases!=4 || allocated!=4 || retired!=4 || g_cmd_begun!=4 ||
+       reuses!=3 || drained!=1 || g_copy_aspect_override || g_copy_bpp_override)return -1;
+    fprintf(stderr,"X5 NVMTL plane uploads 12 readbacks 12 pools 1\n");
+    return 0;
+}
 int x5_plugin_close(void){
     fprintf(stderr,"X5 NVMTL clipped %u\n",clips);
     fprintf(stderr,"X5 NVMTL draws %u\n",draws);

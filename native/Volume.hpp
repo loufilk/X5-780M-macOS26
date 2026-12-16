@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "Volume.h"
+#ifdef X5_PLANE_PLUGIN
+#ifndef X5_REFERENCE
+#error Windows hardware control only
+#endif
+extern "C" int x5_plugin_begin(VkDevice,VkQueue,uint32_t,VkCommandBuffer *,PFN_vkGetDeviceProcAddr);
+extern "C" int x5_plugin_planes(VkCommandBuffer,VkImage,VkBuffer,unsigned);
+extern "C" int x5_plugin_submit(VkQueue,VkCommandBuffer);
+extern "C" int x5_plugin_planes_close();
+#endif
 namespace x5volume {
 struct Counts { uint32_t payload=0,preserved=0; };
 static int run(VkPhysicalDevice p,VkDevice d,VkQueue queue,uint32_t q,PFN_vkGetDeviceProcAddr get,
@@ -11,10 +20,13 @@ static int run(VkPhysicalDevice p,VkDevice d,VkQueue queue,uint32_t q,PFN_vkGetD
     VOL_GET(vkAllocateMemory);VOL_GET(vkMapMemory);VOL_GET(vkFlushMappedMemoryRanges);
     VOL_GET(vkInvalidateMappedMemoryRanges);VOL_GET(vkUnmapMemory);VOL_GET(vkDestroyBuffer);
     VOL_GET(vkDestroyImage);VOL_GET(vkFreeMemory);VOL_GET(vkCmdPipelineBarrier);
-    VOL_GET(vkCreateFence);VOL_GET(vkDestroyFence);VOL_GET(vkWaitForFences);VOL_GET(vkQueueSubmit);
-    VOL_GET(vkCreateCommandPool);VOL_GET(vkDestroyCommandPool);VOL_GET(vkAllocateCommandBuffers);
+    VOL_GET(vkDestroyFence);VOL_GET(vkDestroyCommandPool);
+#ifndef X5_PLANE_PLUGIN
+    VOL_GET(vkCreateFence);VOL_GET(vkWaitForFences);VOL_GET(vkQueueSubmit);
+    VOL_GET(vkCreateCommandPool);VOL_GET(vkAllocateCommandBuffers);
     VOL_GET(vkBeginCommandBuffer);VOL_GET(vkEndCommandBuffer);
     VOL_GET(vkCmdCopyBufferToImage);VOL_GET(vkCmdCopyImageToBuffer);
+#endif
 #undef VOL_GET
     if(!p || test>=X5_PLANE_COUNT)return 1;
     const auto spec=x5_plane(test);
@@ -76,6 +88,9 @@ static int run(VkPhysicalDevice p,VkDevice d,VkQueue queue,uint32_t q,PFN_vkGetD
         range.memory=host;range.size=VK_WHOLE_SIZE;
         OK(vkFlushMappedMemoryRanges(d,1,&range));
         VkCommandBuffer cb{};
+#ifdef X5_PLANE_PLUGIN
+        if(x5_plugin_begin(d,queue,q,&cb,get) || !cb || x5_plugin_planes(cb,image,buf,test))return 11;
+#else
         VkCommandPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         poolInfo.queueFamilyIndex=q;
         OK(vkCreateCommandPool(d,&poolInfo,nullptr,&pool));
@@ -111,9 +126,14 @@ static int run(VkPhysicalDevice p,VkDevice d,VkQueue queue,uint32_t q,PFN_vkGetD
         region.bufferRowLength=spec.dstPitch/spec.bytes*spec.block;
         region.bufferImageHeight=spec.dstRows*spec.block;
         vkCmdCopyImageToBuffer(cb,image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,buf,1,&region);
+#endif
         VkMemoryBarrier hostBarrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         hostBarrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;hostBarrier.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
         vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,1,&hostBarrier,0,nullptr,0,nullptr);
+#ifdef X5_PLANE_PLUGIN
+        pending=true;
+        if(x5_plugin_submit(queue,cb))return 11;
+#else
         OK(vkEndCommandBuffer(cb));
         VkFenceCreateInfo f{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
         OK(vkCreateFence(d,&f,nullptr,&fence));
@@ -122,6 +142,7 @@ static int run(VkPhysicalDevice p,VkDevice d,VkQueue queue,uint32_t q,PFN_vkGetD
         OK(vkQueueSubmit(queue,1,&s,fence));
         pending=true;
         OK(vkWaitForFences(d,1,&fence,VK_TRUE,2000000000ull));
+#endif
         pending=false;
         OK(vkInvalidateMappedMemoryRanges(d,1,&range));
         for(unsigned n=0;n<sizeof expected;++n){

@@ -171,6 +171,9 @@ int wmain(int n,wchar_t**args){
 #endif
       }
       if(counts.payload!=4437 || counts.preserved!=61099)return 7;
+#ifdef X5_PLANE_PLUGIN
+      if(x5_plugin_planes_close())return 11;
+#endif
       vkDestroyDevice(d,nullptr);vkDestroyInstance(instance,nullptr);
 #ifdef __APPLE__
       printf("{\"backend\":\"Darwin RADV\",\"service\":%llu,\"parent\":%llu,\"cu\":%llu,\"rb\":%llu,"

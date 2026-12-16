@@ -328,3 +328,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R287](docs/R287.md) Preflight both Metal buffer and image paths before recording barriers
 * [R288](docs/R288.md) Select exactly one depth or stencil plane and restore nested Metal state
 * [R289](docs/R289.md) Exercise four guarded image paths through the paired Darwin queue probe
+* [R290](docs/R290.md) Compare real NVMTL plane encoders with the direct Windows 780M control
