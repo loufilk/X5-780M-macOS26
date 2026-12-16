@@ -384,3 +384,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R335](docs/R335.md) Scope dynamic threadgroup memory to one translation
 * [R336](docs/R336.md) Keep exact thread counts in indirect compute commands
 * [R337](docs/R337.md) Carry indirect threadgroup memory into Metal compute specialization
+* [R338](docs/R338.md) Reject wrapped and overwide linearized compute groups

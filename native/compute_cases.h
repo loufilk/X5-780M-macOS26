@@ -59,7 +59,41 @@ static void region_cases(void){
     assert(x5_air_region(grid,local,words) && !memcmp(expected,words,sizeof words));
     puts("1025 AIR regions, 12288 rejected field mutations");
 }
+static void group_limits(void){
+    const uint32_t dims[]={0,1,2,3,8,32,64,128,129,512,1024,1025,1u<<21,1u<<22,UINT32_MAX};
+    const uint32_t grid[]={1,1,1};
+    int before=g_state;
+    for(int state=-1;state<=1;state++){
+        g_state=state;
+        g_lim.maxComputeWorkGroupInvocations=1024;
+        for(int i=0;i<3;i++)g_lim.maxComputeWorkGroupSize[i]=1024;
+        assert(nvmtl_vk_tg_reject(grid,grid,0,0)==(state!=1));
+    }
+    unsigned cases=0;
+    for(unsigned i=0;i<2;i++){
+        const uint32_t cap[]={i?1024:512,1024,128};
+        g_lim.maxComputeWorkGroupInvocations=1024;
+        memcpy(g_lim.maxComputeWorkGroupSize,cap,sizeof cap);
+        for(unsigned x=0;x<15;x++)
+        for(unsigned y=0;y<15;y++)
+        for(unsigned z=0;z<15;z++)
+        for(unsigned flat=0;flat<2;flat++){
+            uint32_t l[]={dims[x],dims[y],dims[z]};
+            // Independent predicate, bounded before multiplying.
+            int possible=l[0] && l[1] && l[2] && l[0]<=1024 && l[1]<=1024 && l[2]<=1024;
+            int normal=l[0]<=cap[0] && l[1]<=cap[1] && l[2]<=cap[2];
+            int ok=possible && l[0]*l[1]*l[2]<=1024 && (normal || (flat && l[0]*l[1]*l[2]<=cap[0]));
+            assert(nvmtl_vk_tg_reject(l,grid,0,flat)==!ok);
+            assert(nvmtl_vk_tg_reject(l,0,"indirect",flat)==!ok);
+            cases+=2;
+        }
+    }
+    g_state=before;
+    assert(cases==27000);
+    puts("27000 threadgroup shape checks including 96-bit products");
+}
 static void compute_cases(void){
+    group_limits();
     region_cases();
     pvkCmdBindPipeline=test_bind;pvkCmdBindDescriptorSets=test_sets;
     pvkCmdPushConstants=test_push;pvkCmdDispatch=test_dispatch;
