@@ -14,7 +14,8 @@ def run(include):
         subprocess.run(['clang++','-O2','-std=c++17','-Wall','-Wextra','-Werror','-Wno-missing-field-initializers',
                         '-municode','-DX5_REFERENCE','-I'+str(include),'-I'+str(ROOT),ROOT/'native/queue.cpp','-o',exe],
                        env=env,cwd=tmp,check=True,timeout=90)
-        subprocess.run([exe,'--reference'],env=env,cwd=tmp,check=True,timeout=30)
+        for case in ('--reference','--dual-reference'):
+            subprocess.run([exe,case],env=env,cwd=tmp,check=True,timeout=30)
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--run-vulkan',action='store_true',required=True)

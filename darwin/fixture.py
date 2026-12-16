@@ -36,5 +36,7 @@ def fixture(work,include):
         results.append(case('bounded timeout',{'RADV_DARWIN_MOCK_LAG_MS':'3000'},2,
                             ['Submit OK','failed vkWaitForFences',') 2']))
         results.append(case('fresh connection',{},0,['Timeline 2 confirmed','2 submits, 2 seqs']))
+        results.append(case('graphics to compute',{'X5_TEST_DUAL':'1','RADV_DARWIN_MOCK_LAG_MS':'80'},0,
+                            ['Dedicated compute consumer','graphics 1 compute 1 pending switches 0','Timeline 2 confirmed']))
         return dict(transport='in-process mock',hardware=False,passed=results)
 if __name__=='__main__':print(json.dumps(fixture(*[Path(x).resolve() for x in sys.argv[1:]])))

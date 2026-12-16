@@ -15,7 +15,9 @@
 #define GET(x) auto x=(PFN_##x)proc(instance,#x); if(!x){fprintf(stderr,"missing %s\n",#x);return 1;}
 #ifdef __APPLE__
 int main(int n,char**args){
-   if(n!=2 || strcmp(args[1],"--native-submit"))return 5;
+   if(n!=2)return 5;
+   const bool dual=!strcmp(args[1],"--dual-queue");
+   if(!dual && strcmp(args[1],"--native-submit"))return 5;
    x5probe::Provider image{};
    if(!image.load())return 4;
    auto proc=(PFN_vkGetInstanceProcAddr)image.symbol("vk_icdGetInstanceProcAddr");
@@ -26,12 +28,15 @@ int main(int n,char**args){
 int wmain(int n,wchar_t**args){
    SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
 #ifdef X5_REFERENCE
-   if(n!=2 || wcscmp(args[1],L"--reference"))return 5;
+   if(n!=2)return 5;
+   const bool dual=!wcscmp(args[1],L"--dual-reference");
+   if(!dual && wcscmp(args[1],L"--reference"))return 5;
    HMODULE m=LoadLibraryExW(L"vulkan-1.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
    if(!m)return 4;
    auto proc=(PFN_vkGetInstanceProcAddr)GetProcAddress(m,"vkGetInstanceProcAddr");
 #else
    if(n!=3 || !AddDllDirectory(args[2]))return 5;
+   const bool dual=getenv("X5_TEST_DUAL")!=nullptr;
    const char *fixture=getenv("RADV_DARWIN_MOCK");
    if(!fixture || strcmp(fixture,"1"))return 5;
    HMODULE m=LoadLibraryExW(args[1],nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
@@ -92,6 +97,13 @@ int wmain(int n,wchar_t**args){
    float priority=0.25f;
    VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};qi.queueFamilyIndex=q;qi.queueCount=1;qi.pQueuePriorities=&priority;
    VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};di.queueCreateInfoCount=1;di.pQueueCreateInfos=&qi;
+   uint32_t secondFamily=q;
+   if(dual)for(unsigned i=0;i<count;++i)
+      if((qs[i].queueFlags&(VK_QUEUE_GRAPHICS_BIT|VK_QUEUE_COMPUTE_BIT))==VK_QUEUE_COMPUTE_BIT){secondFamily=i;break;}
+   if(dual && secondFamily==q)return 12;
+   VkDeviceQueueCreateInfo pair[]={qi,qi};
+   pair[1].queueFamilyIndex=secondFamily;
+   di.queueCreateInfoCount=dual?2:1;di.pQueueCreateInfos=pair;
    GET(vkGetPhysicalDeviceFeatures2);
    VkPhysicalDeviceTimelineSemaphoreFeatures timeline{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES};
    VkPhysicalDeviceSynchronization2Features sync2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES};
@@ -115,6 +127,7 @@ int wmain(int n,wchar_t**args){
    DEV(vkGetDeviceQueue);DEV(vkCreateFence);DEV(vkDestroyFence);DEV(vkWaitForFences);DEV(vkQueueSubmit);DEV(vkDestroyDevice);
    DEV(vkCreateCommandPool);DEV(vkDestroyCommandPool);DEV(vkAllocateCommandBuffers);DEV(vkBeginCommandBuffer);DEV(vkEndCommandBuffer);
    VkQueue queue=nullptr;vkGetDeviceQueue(d,q,0,&queue);if(!queue)return 1;
+   VkQueue queue2=nullptr;vkGetDeviceQueue(d,secondFamily,0,&queue2);if(!queue2 || (dual && queue==queue2))return 12;
    DEV(vkQueueSubmit2);DEV(vkCreateSemaphore);DEV(vkDestroySemaphore);
    DEV(vkWaitSemaphores);DEV(vkGetSemaphoreCounterValue);
    VkSemaphoreTypeCreateInfo kind{VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO};
@@ -132,6 +145,11 @@ int wmain(int n,wchar_t**args){
    constexpr VkDeviceSize span=words*sizeof(uint32_t);
    VkBufferCreateInfo bufInfo{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
    bufInfo.size=4*span;bufInfo.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+   uint32_t families[]={q,secondFamily};
+   if(dual){
+      bufInfo.sharingMode=VK_SHARING_MODE_CONCURRENT;
+      bufInfo.queueFamilyIndexCount=2;bufInfo.pQueueFamilyIndices=families;
+   }
    VkBuffer buffer{};OK(vkCreateBuffer(d,&bufInfo,nullptr,&buffer));
    VkMemoryRequirements req{};vkGetBufferMemoryRequirements(d,buffer,&req);
    VkPhysicalDeviceMemoryProperties ram{};vkGetPhysicalDeviceMemoryProperties(p,&ram);
@@ -167,6 +185,11 @@ int wmain(int n,wchar_t**args){
    vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
                         0,1,&barrier,0,nullptr,0,nullptr);
    OK(vkEndCommandBuffer(cb));
+   VkCommandPool pool2{};
+   pi.queueFamilyIndex=secondFamily;
+   OK(vkCreateCommandPool(d,&pi,nullptr,&pool2));
+   if(dual)fprintf(stderr,"Dedicated compute consumer\n");
+   ai.commandPool=pool2;
    VkCommandBuffer cb2{};OK(vkAllocateCommandBuffers(d,&ai,&cb2));
    OK(vkBeginCommandBuffer(cb2,&bi));
    VkBufferCopy second{span*2,span*3,span};
@@ -192,10 +215,10 @@ int wmain(int n,wchar_t**args){
    next.waitSemaphoreInfoCount=1;next.pWaitSemaphoreInfos=&wait;
    next.commandBufferInfoCount=1;next.pCommandBufferInfos=&packet;
    next.signalSemaphoreInfoCount=1;next.pSignalSemaphoreInfos=&signal;
-   OK(vkQueueSubmit2(queue,1,&next,fence));fprintf(stderr,"Submit OK\n");
+   OK(vkQueueSubmit2(queue2,1,&next,fence));fprintf(stderr,"Submit OK\n");
    OK(vkWaitForFences(d,1,&fence,1,2000000000));fprintf(stderr,"Fence OK\n");
 #ifdef __APPLE__
-   if(snapshot(d,after,X5_PROGRESS_LEN) || !x5_progress_proves(before,after,2))return 9;
+   if(snapshot(d,after,X5_PROGRESS_LEN) || !x5_progress_proves(before,after,dual?3:2))return 9;
 #endif
    VkSemaphoreWaitInfo tw{VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
    tw.semaphoreCount=1;tw.pSemaphores=&sem;tw.pValues=&lastValue;
@@ -215,15 +238,15 @@ int wmain(int n,wchar_t**args){
    vkUnmapMemory(d,mem);
    vkDestroyBuffer(d,buffer,nullptr);
    vkFreeMemory(d,mem,nullptr);
-   vkDestroyFence(d,fence,nullptr);vkDestroyCommandPool(d,pool,nullptr);vkDestroyDevice(d,nullptr);vkDestroyInstance(instance,nullptr);
+   vkDestroyFence(d,fence,nullptr);vkDestroyCommandPool(d,pool,nullptr);vkDestroyCommandPool(d,pool2,nullptr);vkDestroyDevice(d,nullptr);vkDestroyInstance(instance,nullptr);
 #ifndef __APPLE__
    FreeLibrary(m);
 #endif
 #ifdef __APPLE__
    if(!sourceOK || !executed || untouched)return 7;
    printf("{\"backend\":\"Darwin RADV\",\"epoch\":%llu,\"start\":%llu,\"submitted\":%llu,"
-          "\"retired\":%llu,\"graphics\":%llu,\"words\":16384}\n",after[X5_P_EPOCH],before[X5_P_SUBMIT],
-          after[X5_P_SUBMIT],after[X5_P_RETIRED],after[X5_P_GFX]-before[X5_P_GFX]);
+          "\"retired\":%llu,\"graphics\":%llu,\"compute\":%llu,\"words\":16384}\n",after[X5_P_EPOCH],before[X5_P_SUBMIT],
+          after[X5_P_SUBMIT],after[X5_P_RETIRED],after[X5_P_GFX]-before[X5_P_GFX],after[X5_P_COMPUTE]-before[X5_P_COMPUTE]);
 #elif defined(X5_REFERENCE)
    if(!sourceOK || !executed || untouched)return 7;
    fprintf(stderr,"Windows hardware. Source, copy and fill verified 16384 words.\n");
