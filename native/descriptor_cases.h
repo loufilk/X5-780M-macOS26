@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+// Only Vulkan, the address page and counters are substitutes. The actual
+// binding/dirty logic, allocation loop and descriptor emission come from the plugin.
+#define NVMTL_TABLES_PER_PAGE 256
+#define NVMTL_DESC_BATCH_MAX 32
+enum {NVMTL_E78_H3,E78C_WRITES,E78C_SETNEW,E78C_SETREUSE};
+typedef struct {nvk_buffer buffer;} nvmtl_address_page;
+static VkDevice g_dev;
+static VkDescriptorSetLayout g_setLayout;
+static pthread_mutex_t g_desc_lock=PTHREAD_MUTEX_INITIALIZER;
+static unsigned g_ndescPools=1;
+static int poolHandle;
+static VkDescriptorPool g_descPools[]={(VkDescriptorPool)&poolHandle};
+static int g_mutable=1,g_mutable_stex=1;
+static nvk_buffer g_dummyBuf;
+static nvk_image g_dummyImg,g_dummyStex;
+static VkBufferView g_dummyTexView;
+static VkSampler g_dummySampler;
+static int nvmtl_table_ubo(void){return 1;}
+static int nvmtl_address_snapshot(nvk_cmdbuf *c,uint32_t which,VkDescriptorBufferInfo *ai){
+    assert(c && which<2 && ai);
+    *ai=(VkDescriptorBufferInfo){(VkBuffer)c,0,64};
+    return 0;
+}
+static unsigned nvmtl_desc_batch(void){return 1;}
+static int ensure_descriptors_locked(void){return 0;}
+static int nvmtl_desc_pool_open(void){return -1;}
+static int nvmtl_enc78_on(int i){return i==NVMTL_E78_H3;}
+static int nvmtl_dirty_only_on(void){return 1;}
+static void nvmtl_enc78_count(int i,unsigned n){(void)i;(void)n;}
+static int handles[2048];
+static unsigned issued,updated,nwrites,ncopies,images[128];
+static void *views[128];
+static VkResult pvkAllocateDescriptorSets(VkDevice dev,const VkDescriptorSetAllocateInfo *a,VkDescriptorSet *out){
+    assert(dev==g_dev && a && a->descriptorSetCount==1 && issued<2048 && out);
+    *out=(VkDescriptorSet)&handles[issued++];
+    return VK_SUCCESS;
+}
+static VkResult pvkFreeDescriptorSets(VkDevice dev,VkDescriptorPool pool,uint32_t n,const VkDescriptorSet *p){
+    (void)dev;(void)pool;(void)n;(void)p;
+    return VK_SUCCESS;
+}
+static void pvkUpdateDescriptorSets(VkDevice dev,uint32_t nw,const VkWriteDescriptorSet *w,
+                                    uint32_t nc,const VkCopyDescriptorSet *cp){
+    assert(dev==g_dev && nw+nc<=NVMTL_NBIND);
+    ++updated;nwrites=nw;ncopies=nc;
+    memset(images,0,sizeof images);
+    for(unsigned i=0;i<nw;i++){
+        assert(w[i].descriptorCount==1 && w[i].dstSet==(VkDescriptorSet)&handles[issued-1]);
+        if(w[i].descriptorType==VK_DESCRIPTOR_TYPE_STORAGE_IMAGE){
+            unsigned k=w[i].dstBinding-NVMTL_STEX_BINDING_NUMBER;
+            assert(k<128 && w[i].pImageInfo && !images[k]++);
+            views[k]=(void *)w[i].pImageInfo->imageView;
+        }
+    }
+    for(unsigned i=0;i<nc;i++){
+        unsigned k=cp[i].dstBinding-NVMTL_STEX_BINDING_NUMBER;
+        assert(k<128 && cp[i].srcBinding==cp[i].dstBinding && !images[k]++);
+        assert(cp[i].srcSet && cp[i].srcSet!=cp[i].dstSet);
+    }
+}
+#include "Stages.inc"
+static void texture_cases(void){
+    for(unsigned set=0;set<2;++set){
+        nvk_cmdbuf c={0};nvk_pipeline p={0};p.bmask_ok=1;
+        int expected[256];
+        for(unsigned i=0;i<128;i++)assert(!nvmtl_vk_bind_storage_view(&c,set,i,&expected[i]));
+        for(unsigned i=0;i<128;i++){
+            p.stex_hi[set]=i+1;
+            VkDescriptorSet fresh=nvmtl_snapshot_set_c(&c,set,&p);
+            assert(fresh && nwrites==1 && ncopies==i && views[i]==&expected[i]);
+            for(unsigned j=0;j<=i;j++)assert(images[j]==1);
+            assert(nvmtl_snapshot_set_c(&c,set,&p)==fresh);
+        }
+        for(unsigned i=0;i<128;i++){
+            VkDescriptorSet old=nvmtl_snapshot_set_c(&c,set,&p);
+            assert(!nvmtl_vk_bind_storage_view(&c,set,i,&expected[128+i]));
+            VkDescriptorSet fresh=nvmtl_snapshot_set_c(&c,set,&p);
+            assert(fresh && fresh!=old && views[i]==&expected[128+i]);
+            assert(nvmtl_snapshot_set_c(&c,set,&p)==fresh);
+        }
+        assert(!c.encoding_error && !c.skipped && c.nsets==256);
+        assert(!nvmtl_snapshot_set_c(&c,2,&p) && c.encoding_error);
+        p.stex_hi[set]=129;c.encoding_error=0;
+        assert(!nvmtl_snapshot_set_c(&c,set,&p) && c.encoding_error);
+        assert(!nvmtl_vk_bind_texel_view(&c,set,127,&c,1));
+        assert(nvmtl_vk_bind_texel_view(&c,set,128,&c,1));
+        free(c.sets);free(c.table);
+    }
+    assert(issued==512 && updated==512);
+    puts("512 storage descriptor updates and 512 immediate reuses");
+}

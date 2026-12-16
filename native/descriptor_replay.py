@@ -26,6 +26,12 @@ def prepare(base,tmp):
             one(r'^enum \{ NVMTL_SLOT_NONE .*?^#define NVMTL_EMB_KEYMAX [0-9]+'),
             one(r'^typedef struct \{ nvmtl_slot s\[2\].*?\} nvmtl_bindtable;'),
             method('nvmtl_bind_slot'),method('nvmtl_vk_bind_buffer_offset')]
+    stages=[method('binding_type'),method('nvmtl_vk_bind_storage_view'),method('nvmtl_vk_bind_texel_view'),
+            one(r'^static VkDescriptorSet nvmtl_snapshot_set_m\([^;{]+?\);'),
+            method('nvmtl_snapshot_set_t'),
+            one(r'^#define NVMTL_E78_HAS.*?^#define NVMTL_COPY_HAS[^\n]+'),
+            method('nvmtl_snapshot_set_md'),method('nvmtl_snapshot_set_c')]
+    (tmp/'Stages.inc').write_text('\n'.join(stages)+'\n',encoding='utf8')
     (tmp/'Slots.inc').write_text('\n'.join(fields)+'\n',encoding='utf8')
 
 def test(base,include):

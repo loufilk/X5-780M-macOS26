@@ -38,7 +38,9 @@ static void slots(void){
     free(t);
     puts("642 isolated binding slots, both sets and all 128 storage textures");
 }
+#include "descriptor_cases.h"
 int main(void){
+    texture_cases();
     slots();
     return 0;
 }
