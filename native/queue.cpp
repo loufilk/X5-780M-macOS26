@@ -11,6 +11,9 @@
 #include <cstdlib>
 #include <cstring>
 #include "MetalCalls.hpp"
+#if defined(X5_TRANSFER_MODEL) && !defined(X5_TRANSFER_INSPECT)
+#error The model requires mapped views
+#endif
 #ifdef X5_TRANSFER_INSPECT
 #if defined(X5_REFERENCE) || defined(__APPLE__)
 #error Only for the in-process mock
@@ -273,6 +276,9 @@ int wmain(int n,wchar_t**args){
           "\"retired\":%llu,\"graphics\":%llu,\"compute\":%llu,\"words\":%u}\n",snapshot.pin[X5_B_SERVICE],snapshot.pin[X5_B_PARENT],snapshot.pin[X5_B_CU],snapshot.pin[X5_B_RB],
            after[X5_P_EPOCH],before[X5_P_SUBMIT],
           after[X5_P_SUBMIT],after[X5_P_RETIRED],after[X5_P_GFX]-before[X5_P_GFX],after[X5_P_COMPUTE]-before[X5_P_COMPUTE],rounds*4*words);
+#elif defined(X5_TRANSFER_MODEL)
+   if(!sourceOK || !executed || untouched)return 7;
+   fprintf(stderr,"CPU model only. Readback %u words. hardware=false\n",rounds*4*words);
 #elif defined(X5_REFERENCE)
    if(!sourceOK || !executed || untouched)return 7;
    fprintf(stderr,"Windows hardware. Source, copy and fill verified %u words.\n",rounds*4*words);

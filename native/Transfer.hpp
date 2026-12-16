@@ -57,7 +57,7 @@ struct Views {
 };
 struct Grid {
     const uint8_t *src=nullptr;
-    const uint8_t *dst=nullptr;
+    uint8_t *dst=nullptr;
     uint32_t groups=0,threads=0,last=0,pattern=0;
 };
 struct Plan {
@@ -105,7 +105,7 @@ struct Plan {
             Grid &g=grid[i];
             auto args=offset+20;
             g.src=isFill?nullptr:v.find(address(b,args),span,true);
-            g.dst=v.find(address(b,args+(isFill?0:2)),span,true);
+            const auto *dst=v.find(address(b,args+(isFill?0:2)),span,true);
             g.last=word(b,args+(isFill?2:4));
             g.pattern=isFill?word(b,args+3):0;
             g.groups=word(b,dispatch+1);
@@ -113,10 +113,38 @@ struct Plan {
             if(g.groups!=16 || g.threads!=64 || g.last!=span-16 ||
                word(b,dispatch+2)!=1 || word(b,dispatch+3)!=1 ||
                (isFill ? g.pattern!=0xf4316729u : g.src!=base+(second?2:0)*span) ||
-               g.dst!=base+(second?3:isFill?2:1)*span)return false;
+               dst!=base+(second?3:isFill?2:1)*span)return false;
+            g.dst=static_cast<uint8_t *>(target.load())+(dst-base);
             offset=prefetch+7;
         }
         count=n;
+        return true;
+    }
+
+    // This is a CPU model of only the two pinned kernels, not an ISA runtime.
+    // Validate all operations first. In particular the second submission must
+    // read the preceding fill from the mapped BO, never synthesize that copy.
+    bool apply(bool second) const {
+        auto *base=static_cast<uint8_t *>(target.load());
+        if(!base || count!=(second?1u:2u))return false;
+        for(unsigned i=0;i<count;++i){
+            const Grid &g=grid[i];
+            if(g.groups!=16 || g.threads!=64 || g.last!=span-16 ||
+               g.dst!=base+(second?3:i+1)*span ||
+               (i==0 ? g.src!=base+(second?2:0)*span : (g.src || g.pattern!=0xf4316729u)))return false;
+            for(unsigned j=0;j<span/4;++j)if(word(g.dst,j)!=0x2a581f36u)return false;
+        }
+        for(unsigned i=0;i<count;++i){
+            const Grid &g=grid[i];
+            for(unsigned group=0;group<g.groups;++group)
+                for(unsigned lane=0;lane<g.threads;++lane){
+                    const auto id=(group<<6)+lane;
+                    const auto off=(id<<4)<g.last?id<<4:g.last;
+                    uint32_t vec[4]={g.pattern,g.pattern,g.pattern,g.pattern};
+                    if(g.src)memcpy(vec,g.src+off,sizeof vec);
+                    memcpy(g.dst+off,vec,sizeof vec);
+                }
+        }
         return true;
     }
 };

@@ -136,6 +136,9 @@ uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigne
     x5transfer::Plan plan;
     if(!plan.parse({rows,count,views},pair,gfx,prior&1))return 0;
     fprintf(stderr,"X5 pinned grids %u\n",plan.count);
+#ifdef X5_TRANSFER_MODEL
+    if(!plan.apply(prior&1))return 0;
+#endif
 #endif
     complete(g,gfx,seq);
     assert(c.wait(seq,out)==kIOReturnSuccess && !out[0] && out[1]==seq && out[2]==seq);

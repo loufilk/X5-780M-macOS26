@@ -9,7 +9,8 @@ from pins import images
 from mes_replay import compile_mes
 from metal_queue import compile_queue
 
-def bridge(work,include,base,archive,views=False):
+def bridge(work,include,base,archive,views=False,model=False):
+    views=views or model
     dll=work/'b/src/amd/vulkan/vulkan_radeon.dll'
     check(os.name=='nt' and dll.resolve().is_relative_to(work) and digest(dll)==(work/'mock.sha256').read_text().strip(),
           'use the locally built Windows mock')
@@ -44,6 +45,11 @@ def bridge(work,include,base,archive,views=False):
             waits=[list(map(int,m)) for m in re.findall(r'X5 replay waited (\d+) of (\d+)',log)]
             check(waits and all(t<=e<=gfx+compute for t,e in waits),'wait did not reach the replay')
             check(all(e[3]==1 for e in events),'user fence not attached')
+            if exe.stem=='queue':
+                words=(gfx+compute)*8192
+                check(f'Queue rounds {(gfx+compute)//2} timeline {gfx+compute} words {words}' in log and
+                      ('target regions remained untouched' in log)!=model and
+                      ('CPU model only' in log)==model and 'Windows hardware' not in log,'queue result mismatch')
             if views:
                 check(re.findall(r'X5 pinned grids (\d+)',log)==['2','1']*((gfx+compute)//2),
                       'command and program coverage')
@@ -68,11 +74,17 @@ def bridge(work,include,base,archive,views=False):
             return dict(graphics=gfx,compute=compute,waits=len(waits),maps=maps,pages=pages,writes=bursts+regs,ibs=sum(e[2] for e in events),user_fences=sum(e[3] for e in events))
         if views:
             env.update(X5_TRANSFER_VIEWS='1')
-        queue=build(ROOT/'native/queue.cpp',['-DX5_TRANSFER_INSPECT','-lbcrypt'] if views else [])
-        result={'single':case(queue,{},2,0,'target regions remained untouched'),
-                'dual':case(queue,{'X5_TEST_SOAK':'1'},129,129,'timeline 258 words 2113536')}
+        inspect=['-DX5_TRANSFER_INSPECT','-lbcrypt'] if views else []
+        if model:inspect+=['-DX5_TRANSFER_MODEL']
+        queue=build(ROOT/'native/queue.cpp',inspect)
+        untouched='target regions remained untouched'
+        def marker(rounds):
+            return f'CPU model only. Readback {rounds*16384} words. hardware=false' if model else untouched
+        result={'single':case(queue,{},2,0,marker(1)),
+                'dual':case(queue,{'X5_TEST_SOAK':'1'},129,129,marker(129))}
         if views:
-            return dict(hardware=False,programs=2,grids=390,results=result)
+            submits=sum(x['user_fences'] for x in result.values())
+            return dict(hardware=False,programs=2,grids=3*submits//2,modeled_words=8192*submits if model else 0,results=result)
         from shaderpack import pack
         pack(tmp)
         plugin=compile_queue(base,include,tmp,env,[f for f in flags if f.startswith(('-fsanitize','-fno-sanitize'))])
@@ -82,4 +94,6 @@ def bridge(work,include,base,archive,views=False):
         return dict(hardware=False,plugin_submits=70,
                 plugin_pools=dict(allocated_buffers=70,pool_reuses=67,pools_destroyed=3),transport='RADV to replayed client and queues',results=result)
 if __name__=='__main__':
-    print(json.dumps(bridge(*(Path(x).resolve() for x in sys.argv[1:5]),views=sys.argv[5:]==['--views'])))
+    check(len(sys.argv)>=5 and sys.argv[5:] in ([],['--views'],['--model']),'invalid bridge arguments')
+    print(json.dumps(bridge(*(Path(x).resolve() for x in sys.argv[1:5]),
+                            views=sys.argv[5:]==['--views'],model=sys.argv[5:]==['--model'])))
