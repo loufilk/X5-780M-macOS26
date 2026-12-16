@@ -28,7 +28,7 @@ struct Scenario {
     unsigned live{},nlock{},badLock{},reads{},badRead{},configWrites{},published{},events{},pm{};
     uint64_t now=0;
     uint32_t flush=0x1000;
-    unsigned fenceReads=0;
+    unsigned fenceReads=0,cancels=0,waits=0;
     int badMap=-1,badVirtual=-1,badResource=-1;
 };
 static Scenario sim;
@@ -54,12 +54,18 @@ static void absolutetime_to_nanoseconds(uint64_t now,uint64_t *ns){*ns=now;}
 static void IOSleep(unsigned ms){sim.now+=ms*1000000ull;}
 #define bzero(ptr,len) memset(ptr,0,len)
 using thread_call_t=bool *;
+using thread_call_param_t=void *;
 static bool *thread_call_allocate(void (*)(void *,void *),void *){
     if(sim.noTimer)return nullptr;
     ++sim.live;return new bool(false);
 }
 static void thread_call_enter_delayed(bool *p,uint64_t d){assert(p && !*p && d);*p=true;++sim.events;}
-static void thread_call_cancel_wait(bool *p){assert(p);*p=false;}
+static Lock *watchedGpu;
+static bool thread_call_cancel_wait(bool *p){
+    assert(p && (!watchedGpu || !watchedGpu->held));
+    if(*p){*p=false;++sim.cancels;return true;}
+    ++sim.waits;return false;
+}
 static void thread_call_free(bool *p){assert(p && !*p && sim.live);delete p;--sim.live;}
 static void clock_interval_to_deadline(uint64_t ms,uint64_t scale,uint64_t *d){*d=ms*scale;}
 struct OSObject {

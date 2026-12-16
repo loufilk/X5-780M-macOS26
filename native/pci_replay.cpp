@@ -21,7 +21,13 @@ struct PhxBringup:IOService {
     struct VmCtx {IOBufferMemoryDescriptor *chunk[2]{};unsigned hw{};} vm[2]{};
     struct HwVmid {unsigned ctx{},binding{};uint64_t lastSeq{},lastUse{};} hwv[2]{};
     struct Queue {bool ready;uint64_t fence;} gq[2]{};
-    static void hangTick(void *,void *){assert(false);}
+    unsigned checks=0,reaps=0;
+    bool parkDuringCheck=false;
+    void x5ArmTick();
+    void x5CancelTick();
+    static void hangTick(void *,void *);
+    void hangCheck(){++checks;if(parkDuringCheck)isSleeping=true;}
+    void reapClients(){++reaps;}
     bool isStopped() const{return stopped;}
     uint64_t rawFence(const Queue &q)const{
         assert(gpuLock->held && lifecycleLock->held && isSleeping);
@@ -147,7 +153,36 @@ static void sleep_case(unsigned mode){
     d.stop(&dev);d.free();dev.balanced();assert(!sim.live && !sim.pm);
     sim={};
 }
+static void tick_case(){
+    IOPCIDevice dev;
+    PhxBringup d;
+    assert(d.start(&dev));
+    watchedGpu=d.gpuLock;
+    assert(*d.hangCall);
+    *d.hangCall=false;
+    d.hangTick(&d,nullptr);
+    assert(*d.hangCall && sim.events==2 && d.checks==1);
+    assert(!d.setPowerState(0,&dev) && !*d.hangCall && sim.cancels==1 && sim.waits==1);
+    d.hangTick(&d,nullptr);
+    d.x5ArmTick();
+    assert(!*d.hangCall && d.checks==1);
+    assert(!d.setPowerState(1,&dev) && *d.hangCall);
+    *d.hangCall=false;
+    d.parkDuringCheck=true;
+    d.hangTick(&d,nullptr);
+    assert(!*d.hangCall && d.checks==2 && sim.events==3);
+    d.isSleeping=false;d.parkDuringCheck=false;
+    d.x5ArmTick();
+    d.stop(&dev);
+    assert(sim.cancels==2 && sim.waits==2 && !d.hangCall);
+    d.hangTick(&d,nullptr);
+    assert(d.checks==2 && sim.events==4);
+    d.free();watchedGpu=nullptr;dev.balanced();assert(!sim.live);
+    sim={};
+}
 int main(){
+    tick_case();
+    puts("Watchdog arm serialized with sleep and stop, two final waits");
     for(unsigned mode=0;mode<22;++mode)sleep_case(mode);
     puts("22 PM transitions including both engine timeouts, retry and held wake");
     pin_test(false);pin_test(true);
