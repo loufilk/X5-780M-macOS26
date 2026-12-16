@@ -117,3 +117,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R79](docs/R79.md) Gate Metal readiness on queue and rendering entry points
 * [R80](docs/R80.md) Bind the runtime acceptance check to the rebuilt provider
 * [R81](docs/R81.md) Remove large automatic buffers from Metal logging
+* [R82](docs/R82.md) Publish a stable default logging destination once
