@@ -26,7 +26,7 @@ def prepare(base,tmp):
             one(r'^enum \{ NVMTL_SLOT_NONE .*?^#define NVMTL_EMB_KEYMAX [0-9]+'),
             one(r'^typedef struct \{ nvmtl_slot s\[2\].*?\} nvmtl_bindtable;'),
             method('nvmtl_bind_slot'),method('nvmtl_vk_bind_buffer_offset')]
-    stages=[method('binding_type'),method('nvmtl_vk_bind_storage_view'),method('nvmtl_vk_bind_texel_view'),
+    stages=[method('nvmtl_desc_pool_open'),method('binding_type'),method('nvmtl_vk_bind_storage_view'),method('nvmtl_vk_bind_texel_view'),
             one(r'^static VkDescriptorSet nvmtl_snapshot_set_m\([^;{]+?\);'),
             method('nvmtl_snapshot_set_t'),
             one(r'^typedef struct \{\n    VkWriteDescriptorSet w\[NVMTL_NBIND\];.*?\} X5DescriptorBatch;'),

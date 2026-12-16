@@ -8,9 +8,13 @@ typedef struct {nvk_buffer buffer;} nvmtl_address_page;
 static VkDevice g_dev;
 static VkDescriptorSetLayout g_setLayout;
 static pthread_mutex_t g_desc_lock=PTHREAD_MUTEX_INITIALIZER;
+#define NVMTL_MAX_POOLS 64
+#define NVMTL_MAX_SETS 4096
 static unsigned g_ndescPools=1;
+static _Atomic int g_state=1;
+static int g_mutable_layout=1;
 static int poolHandle;
-static VkDescriptorPool g_descPools[]={(VkDescriptorPool)&poolHandle};
+static VkDescriptorPool g_descPools[NVMTL_MAX_POOLS]={(VkDescriptorPool)&poolHandle};
 static int g_mutable=1,g_mutable_stex=1;
 static nvk_buffer g_dummyBuf;
 static nvk_image g_dummyImg,g_dummyStex;
@@ -22,9 +26,17 @@ static int nvmtl_address_snapshot(nvk_cmdbuf *c,uint32_t which,VkDescriptorBuffe
     *ai=(VkDescriptorBufferInfo){(VkBuffer)c,0,64};
     return 0;
 }
-static unsigned nvmtl_desc_batch(void){return 1;}
+static unsigned requested=1,attempts,opens,mode;
+static unsigned nvmtl_desc_batch(void){return requested;}
+static VkResult pvkCreateDescriptorPool(VkDevice dev,const VkDescriptorPoolCreateInfo *ci,
+        const VkAllocationCallbacks *a,VkDescriptorPool *out){
+    assert(dev==g_dev && ci && ci->maxSets==512 && !a && out);++opens;
+    if(mode==7)return VK_ERROR_DEVICE_LOST;
+    if(mode==8)return VK_SUCCESS;
+    *out=(VkDescriptorPool)&opens;
+    return VK_SUCCESS;
+}
 static int ensure_descriptors_locked(void){return 0;}
-static int nvmtl_desc_pool_open(void){return -1;}
 static int nvmtl_enc78_on(int i){return i==NVMTL_E78_H3;}
 static int nvmtl_dirty_only_on(void){return 1;}
 static void nvmtl_enc78_count(int i,unsigned n){(void)i;(void)n;}
@@ -32,8 +44,15 @@ static int handles[2048];
 static unsigned issued,updated,nwrites,ncopies,images[128];
 static void *views[128];
 static VkResult pvkAllocateDescriptorSets(VkDevice dev,const VkDescriptorSetAllocateInfo *a,VkDescriptorSet *out){
-    assert(dev==g_dev && a && a->descriptorSetCount==1 && issued<2048 && out);
-    *out=(VkDescriptorSet)&handles[issued++];
+    assert(dev==g_dev && a && a->descriptorSetCount && a->descriptorSetCount<=32 && issued+32<2048 && out);
+    ++attempts;
+    if(mode==1)return VK_ERROR_OUT_OF_HOST_MEMORY;
+    if(mode==2)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    if(mode==3)return VK_ERROR_DEVICE_LOST;
+    if(mode==4 && a->descriptorSetCount>1)return VK_ERROR_FRAGMENTED_POOL;
+    if(mode>=5 && a->descriptorPool==g_descPools[0])return VK_ERROR_OUT_OF_POOL_MEMORY;
+    if(mode==6 && a->descriptorSetCount>1)return VK_ERROR_FRAGMENTED_POOL;
+    for(uint32_t i=0;i<a->descriptorSetCount;i++)out[i]=(VkDescriptorSet)&handles[issued++];
     return VK_SUCCESS;
 }
 static VkResult pvkFreeDescriptorSets(VkDevice dev,VkDescriptorPool pool,uint32_t n,const VkDescriptorSet *p){
@@ -119,4 +138,24 @@ static void texture_cases(void){
     puts("256 single-view updates, 32512 retained copies, five missing storage or texel inputs refused");
     puts("Two descriptor workspaces for 512 updates, one allocation refusal");
     puts("512 storage descriptor updates and 512 immediate reuses");
+}
+
+static void pool_cases(void){
+    requested=32;
+    for(mode=1;mode<=8;mode++){
+        attempts=opens=0;g_state=1;g_ndescPools=1;
+        nvk_cmdbuf c={0};nvk_pipeline p={0};p.bmask_ok=1;
+        assert(!nvmtl_vk_bind_storage_view(&c,0,0,NULL));
+        VkDescriptorSet got=nvmtl_snapshot_set_c(&c,0,&p);
+        assert(!!got==(mode>=4 && mode<=6));
+        const unsigned calls[]={0,1,1,1,2,3,4,2,2};
+        assert(attempts==calls[mode] && opens==(mode>=5));
+        assert((g_state<0)==(mode==3 || mode==7));
+        assert(g_ndescPools==1+(unsigned)(mode==5 || mode==6));
+        assert(c.ndcache==(mode==5?31u:0u));
+        if(g_state<0)assert(!nvmtl_snapshot_set_c(&c,0,&p) && attempts==calls[mode]);
+        free(c.x5Descriptors);free(c.sets);free(c.table);
+    }
+    mode=0;g_state=1;g_ndescPools=1;requested=1;
+    puts("Eight pool paths, single-slot reuse and no retry on terminal errors");
 }

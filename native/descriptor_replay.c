@@ -41,6 +41,7 @@ static void slots(void){
 #include "descriptor_cases.h"
 int main(void){
     texture_cases();
+    pool_cases();
     slots();
     return 0;
 }
