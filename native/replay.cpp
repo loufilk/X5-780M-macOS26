@@ -17,6 +17,9 @@
 #include "X5Phoenix.hpp"
 #include "X5Submission.hpp"
 #include "Frame.inc"
+static uint64_t mach_absolute_time(){return 1;}
+static bool x5Wait(uint64_t started){assert(started==1);return false;}
+static constexpr uint32_t kFirstUserVmid=8,kNumUserVmids=8;
 #define IOLog(...) ((void)0)
 enum IOReturn {kIOReturnSuccess,kIOReturnNotReady,kIOReturnBadArgument,kIOReturnNotPermitted,
     kIOReturnExclusiveAccess,kIOReturnTimeout,kIOReturnIOError,kIOReturnUnsupported,kIOReturnBusy};
@@ -47,6 +50,10 @@ struct PhxBringup {
     IOLock gpu;
     IOLock *gpuLock=&gpu;
     uint32_t scratch[2]{},rb=0x20,gb=0x242;
+    bool isSleeping=false;
+    struct {uint64_t lastSeq=0,binding=17;} hwv[kNumUserVmids];
+    bool vmCtx(uint32_t handle) const{return handle==91;}
+    uint32_t vmBind(uint32_t handle) const{assert(vmCtx(handle) && gpuLock->held);return 8;}
     bool vmHealthy()const{return healthy;}
     bool gpuReady() const{return x5Start.ready() && x5Queues.ready();}
     IOLock mailbox;
@@ -236,6 +243,7 @@ int main(){
         assert(!g.mailbox.held);
         queues(g,i);
     }
+    puts("Posted and inspected both kernel PM4 routes, wrap and out-of-order retirement");
     puts("Both queue adoption orders passed, 20 invalid proof and topology cases rejected");
     puts("Two complete PSP and SMU replays passed in memory");
 }

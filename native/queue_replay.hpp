@@ -36,8 +36,70 @@ static void adopt(PhxBringup &g,unsigned which,bool noCsb=false){
     assert(g.gpuReady()==bool(initial) && g.queuePublished==g.gpuReady());
     assert(g.x5Queues.bits()==(initial|(1u<<which)));
 }
+static uint64_t read64(Memory &m,uint32_t at){return m.at(at)|(uint64_t(m.at(at+4))<<32);}
+static void complete(PhxBringup &g,bool gfx,uint64_t seq){
+    const auto &q=g.gq[gfx];
+    g.fbAper->at(q.fenceOff)=uint32_t(seq);
+    g.fbAper->at(q.fenceOff+4)=uint32_t(seq>>32);
+}
+static uint64_t post(PhxBringup &g,bool gfx,const uint64_t *va,const uint32_t *dw,uint32_t n){
+    const auto &q=g.gq[gfx];
+    const auto start=q.wptr;
+    const auto flushed=g.flushes;
+    const auto expect=g.gSeq+1;
+    const auto tail=q.tail;
+    uint64_t seq=0;
+    assert(g.gpuSubmit(91,gfx,va,dw,n,&seq)==kIOReturnSuccess);
+    assert(!g.gpuLock->held && g.flushes==flushed+2 && seq==expect && g.x5Last[gfx]==seq);
+    assert(g.hwv[0].lastSeq==seq && q.tail==tail+1 && q.fseq[tail%64]==seq);
+    assert(q.fend[tail%64]==q.wptr && q.fvmid[tail%64]==8 && q.fbinding[tail%64]==17);
+    uint64_t pos=start;
+    auto check=[&](uint32_t word){
+        assert(g.fbAper->at(q.ringOff+4*(pos%q.ringDw))==word);
+        ++pos;
+    };
+    if(!gfx){
+        const uint32_t ac[]={0xc0065800,0,0xffffffff,0xffffff,0,0,10,0xc3b1};
+        for(auto word:ac)check(word);
+    }
+    for(unsigned i=0;i<n;i++){
+        check(0xc0023f00);check(uint32_t(va[i]));
+        check(uint32_t(va[i]>>32)|(va[i]>=0x800000000000ull?0xffff0000u:0u));
+        check(dw[i]|(gfx?0x08000000u:0x08800000u));
+    }
+    check(0xc0064900);check(0x06603514);check(0x40000000);
+    const uint64_t fence=g.fbMcBase+q.fenceOff;
+    check(uint32_t(fence));check(uint32_t(fence>>32));check(uint32_t(seq));check(uint32_t(seq>>32));check(0);
+    assert(pos==q.wptr && read64(*g.fbAper,q.wbOff+16)==pos && read64(g.db,q.dbByte)==pos);
+    return seq;
+}
+static void submission(PhxBringup &g){
+    uint64_t va[PHXN_MAX_IBS];
+    uint32_t dw[PHXN_MAX_IBS];
+    for(unsigned j=0;j<PHXN_MAX_IBS;j++){
+        va[j]=0x10000+uint64_t(j)*0x100000+(uint64_t(j%2)<<47);
+        dw[j]=1+j*73;
+    }
+    for(unsigned i=0;i<129;i++){
+        uint32_t count=i%PHXN_MAX_IBS+1;
+        auto start=g.gpuRetired();
+        bool first=i%2;
+        auto a=post(g,first,va,dw,count);
+        auto b=post(g,!first,va,dw,count);
+        complete(g,!first,b);
+        assert(g.gpuRetired()==start);
+        complete(g,first,a);
+        assert(g.gpuRetired()==b && b==start+2);
+    }
+    for(auto &q:g.gq)assert(q.wptr>8*q.ringDw);
+    g.isSleeping=true;
+    assert(!g.gpuRetired());
+    g.isSleeping=false;
+}
 static void queues(PhxBringup &g,unsigned index){
+    if(index)g.gSeq=UINT32_MAX-16u;
     adopt(g,index,index==1);
     adopt(g,!index);
     assert(g.gpuReady() && g.x5Topology.enabled_rb_pipes_mask==13);
+    submission(g);
 }

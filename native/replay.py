@@ -12,6 +12,8 @@ PORT=['clearRing','pspWaitTos','pspRing','pspRunCmd','pspSubmit','fwStage','load
 
 PORT+=['rawFence', 'queueFence', 'adoptQueue']
 
+PORT+=['ringPut', 'gpuSubmit', 'gpuRetired', 'gpuRetiredLocked']
+
 def method(text,key):
     pattern=r'^(?:IOReturn|void|bool|uint32_t|uint64_t) PhxBringup::'+key+r'\([^;{]*?\)(?: const)? \{.*?^\}'
     matches=re.findall(pattern,text,re.M|re.S)
