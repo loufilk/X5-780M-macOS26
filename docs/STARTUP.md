@@ -31,4 +31,4 @@ The same build now also produces X5Ring. This diagnostic is separate from firmwa
 
 For each paired operation one engine writes a pattern to a private buffer. The other copies part of it in reverse order. The CPU checks every dword after both fences and compares per-connection engine counters. Both canonical VA halves and submission orders are required. If the submission outcome is uncertain, the client stops immediately and leaves GPU resource lifetimes to the driver's deferred close logic.
 
-Run \`python native/ring_replay.py BASE ARCHIVE\` to exercise the host interpreter. Its output never qualifies as Darwin execution. It does not establish hardware packet semantics, cache visibility, use of Metal, or WindowServer support.
+Run `python native/ring_replay.py BASE ARCHIVE` to exercise the host interpreter. Its output never qualifies as Darwin execution. It does not establish hardware packet semantics, cache visibility, use of Metal, or WindowServer support.

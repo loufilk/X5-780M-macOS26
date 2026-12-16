@@ -63,6 +63,8 @@ struct Engine {
     }
 };
 }
+#include "RingDirect.hpp"
+#include "RingHost.hpp"
 int main(){
     using namespace x5ring;
     Memory aperture;
@@ -93,6 +95,17 @@ int main(){
     }
     assert(!c.context(PHX_AMDGPU_CTX_OP_FREE_CTX,1,id) && g.vmidFree(1,g.gSeq));
     assert(trace.passed==260 && trace.submits==trace.waits && trace.graphics==130 && trace.compute==130);
+    for(unsigned rounds:{2u,65u}){
+        assert(g.vmidAlloc()==1);
+        lab::RingHost transport(g);
+        Direct driver(transport);
+        assert(driver.run(rounds));
+        assert(transport.maps==1 && transport.unmaps==1 && transport.frees==1);
+        assert(!transport.allocated && !transport.bound && !transport.mapped);
+        assert(driver.trace.passed==rounds*4 && transport.engine.submitted==rounds*4);
+        assert(!transport.c.ctx[1] && g.vmidFree(1,g.gSeq));
+    }
+    puts("Both direct client modes checked with one map, one unmap and one release each");
     printf("Host PM4 interpreter checked %u direct submissions, %u dwords, no GPU execution\n",
            trace.passed,trace.passed*words);
 }

@@ -249,3 +249,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R208](docs/R208.md) Add fixed indirect-buffer patterns with full arena verification
 * [R209](docs/R209.md) Replay cross-engine readback through real submit and wait handlers
 * [R210](docs/R210.md) Link a headless Darwin IOKit queue and readback diagnostic
+* [R211](docs/R211.md) Exercise the full direct client resource lifetime on the host
