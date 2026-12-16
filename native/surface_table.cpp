@@ -5,9 +5,12 @@
 #include <cstring>
 #include <cassert>
 #include <mutex>
+#include <thread>
+#include <vector>
 struct IOLock { std::mutex m; };
 static bool allow=true,server=true;
-static unsigned locks=0,wakeups=0;
+static std::atomic<unsigned> locks{0};
+static unsigned wakeups=0;
 static IOLock *IOLockAlloc(){if(!allow)return nullptr;++locks;return new IOLock;}
 static void IOLockFree(IOLock *l){assert(locks--);delete l;}
 static void IOLockLock(IOLock *l){l->m.lock();}
@@ -36,7 +39,8 @@ enum {kIOReturnSuccess,kIOReturnBusy,kIOReturnNoMemory};
 static constexpr int THREAD_UNINT=3,kMillisecondScale=1000000,kSurfGpuWaitMs=100;
 static int gSurfWaitMaxUs;
 static int64_t gCntSurfWaits,gCntSurfTimeouts;
-static uint64_t now,releaseAt;
+static std::atomic<uint64_t> now{0};
+static uint64_t releaseAt;
 static unsigned waits,lag,flips,symbols;
 static bool advancing;
 static uint64_t mach_absolute_time(){return now;}
@@ -71,7 +75,7 @@ struct OSSymbol {
     }
     void release()const{assert(symbols==1);--symbols;}
 };
-struct IOService {
+struct IOService:OSObject {
     int result=0;unsigned shown=0;
     int callPlatformFunction(const OSSymbol *s,bool wait,NVRMFlipRequest *r,void *,void *,void *){
         assert(!held(51) && s && symbols==1 && !wait && r);shown=r->frame;++flips;return result;
@@ -115,12 +119,9 @@ static unsigned gIopFlipLogs,signals;
 #define ALOG(...) ((void)0)
 static uint64_t nvAccelFlipWaitUs(IOService *){return 750;}
 static void _ZN18IOAccelDisplayPipe26signalTransactionInterruptEPv(void *p,void *){assert(p);++signals;}
-static void IOSleep(unsigned){assert(false);}
-static bool OSCompareAndSwapPtr(void *old,void *next,void *volatile *dest){
-    return __atomic_compare_exchange_n(dest,&old,next,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
-}
+static bool refuseCall=false;
 struct thread_call {void (*cb)(void *,void *);void *arg;bool pending;};
-static thread_call *thread_call_allocate(void (*f)(void *,void *),void *p){return new thread_call{f,p,false};}
+static thread_call *thread_call_allocate(void (*f)(void *,void *),void *p){return refuseCall?nullptr:new thread_call{f,p,false};}
 static void thread_call_enter(thread_call *c){assert(!c->pending);c->pending=true;}
 #include "AsyncData.inc"
 #include "AsyncWork.inc"
@@ -129,7 +130,7 @@ static void work(unsigned h){
 }
 static void frames(){
     IOService fb;IOSurface a,b,c;
-    NVRMFlipRequest r{1};int pipe=0;
+    NVRMFlipRequest r{1};OSObject pipe;
     auto send=[&](IOSurface &s,unsigned id){r.frame=id;assert(nvAccelIopAsyncStart(&pipe,&fb,0,&s,&r));};
     send(a,1);assert(!mark(0,false,3));send(b,2);
     assert(nvAccelIopAsyncBusy(&pipe) && a.refs==1 && b.refs==1);
@@ -148,7 +149,43 @@ static void frames(){
     gIopFlipPrev[0]=gIopFlipFront[0]=nullptr;
     delete gIopAs[0].call;gIopAs[0]={};
     IOLockFree(gIopAsLock);gIopAsLock=nullptr;
+    assert(!fb.refs && !pipe.refs);
     puts("Six async frames, three stale, one replaced, two shown");
+}
+static void contested(){
+    IOService fb;OSObject pipe,foreign;
+    IOSurface surfaces[32];
+    NVRMFlipRequest r{1};
+    assert(!nvAccelIopAsyncStart(&pipe,&fb,5,surfaces,&r));
+    allow=false;assert(!nvAccelIopAsyncStart(&pipe,&fb,1,surfaces,&r));allow=true;
+    refuseCall=true;assert(!nvAccelIopAsyncStart(&pipe,&fb,1,surfaces,&r));refuseCall=false;
+    assert(!nvAccelIopAsyncBusy(&pipe) && !fb.refs && !pipe.refs && !surfaces[0].refs);
+    IOLockFree(gIopAsLock);gIopAsLock=nullptr;
+    const auto old=gCntIopAsyncDrop;
+    std::atomic<unsigned> entered{0};
+    std::vector<std::thread> callers;
+    for(unsigned i=0;i<32;i++)callers.emplace_back([&,i]{
+        NVRMFlipRequest q{i+1};
+        ++entered;while(entered!=32)std::this_thread::yield();
+        assert(nvAccelIopAsyncStart(&pipe,&fb,1,&surfaces[i],&q));
+    });
+    for(auto &t:callers)t.join();
+    auto &e=gIopAs[1];
+    assert(locks==2 && e.busy && e.call && e.call->pending && pipe.refs==1 && fb.refs==1);
+    assert(e.s && e.next && e.s!=e.next && e.s==&surfaces[e.f.frame-1] && e.next==&surfaces[e.nextF.frame-1]);
+    assert(gCntIopAsyncDrop-old==30);
+    assert(nvAccelIopAsyncStart(&foreign,&fb,1,&surfaces[1],&r));
+    assert(!foreign.refs && !nvAccelIopAsyncBusy(&foreign) && gCntIopAsyncDrop-old==31);
+    for(auto &s:surfaces)assert(s.refs==unsigned(&s==e.s || &s==e.next));
+    const auto last=e.nextF.frame;
+    work(1);
+    assert(fb.shown==last && !e.busy && !pipe.refs && !fb.refs && !e.fb && !e.pipe && !e.next);
+    gIopFlipFront[1]->release();gIopFlipPrev[1]->release();
+    gIopFlipFront[1]=gIopFlipPrev[1]=nullptr;
+    for(auto &s:surfaces)assert(!s.refs);
+    delete e.call;e={};
+    IOLockFree(gIopAsLock);gIopAsLock=nullptr;
+    puts("32 concurrent presenters, one active and one queued, no cross-pipe replacement");
 }
 int main(){
     allow=false;
@@ -185,7 +222,7 @@ int main(){
     assert(mark(51,false,1)==NVRM_SS_BUSY && held(51) && mark(0,false,1)==NVRM_SS_BUSY);
     assert(!mark(0,false,2) && held(51) && !mark(51,false,2) && !held(51));
     puts("64 foreign providers refused, wake discarded the old flip and preserved the new hold");
-    frames();
+    frames();contested();
     IOLockFree(gSurfPendLock);assert(!locks);
     puts("1024 full-table refusals preserved all 32 pending surfaces");
 }

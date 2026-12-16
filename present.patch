@@ -368,54 +368,153 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
  static int nvAccelFlipOutcome(IOReturn rr)
  {
      return rr == kIOReturnSuccess ? kNvFlipShown : rr == kIOReturnBusy ? kNvFlipKept : kNvFlipRefused;
-@@ -2166,10 +2277,7 @@
+@@ -2157,19 +2268,23 @@
+ static bool nvAccelIopAsyncBusy(const void *pipe)
+ {
+     for (unsigned h = 0; h < kNvMaxFB; h++)
+-        if (gIopAs[h].pipe == pipe && __atomic_load_n(&gIopAs[h].busy, __ATOMIC_ACQUIRE)) return true;
++        if (__atomic_load_n(&gIopAs[h].busy,__ATOMIC_ACQUIRE) && __atomic_load_n(&gIopAs[h].pipe,__ATOMIC_ACQUIRE)==pipe) return true;
+     return false;
+ }
+ static void nvAccelIopAsyncRun(void *p0, void *)
+ {
+     NVIopAsync *e = (NVIopAsync *)p0;
      const unsigned head = (unsigned)(e - gIopAs);
-     IOSurface *s = e->s; e->s = nullptr;
+-    IOSurface *s = e->s; e->s = nullptr;
++    IOLock *l=__atomic_load_n(&gIopAsLock,__ATOMIC_ACQUIRE);
++    IOLockLock(l);
++    // A replacement may start between clearing busy and signalling the
++    // old pipe. Keep the original references until that signal returns.
++    void *const pipe=__atomic_load_n(&e->pipe,__ATOMIC_ACQUIRE);
++    IOService *const fb=e->fb;
++    IOSurface *s=e->s;e->s=nullptr;
++    IOLockUnlock(l);
    again:
 -    nvSurfWaitReady(s->getSurfaceID());   // WindowServer did not wait for this composite; the flip does, off its thread
 -    const OSSymbol *sym = OSSymbol::withCStringNoCopy("nvFlipToSurfacePure");
 -    IOReturn rr = sym ? e->fb->callPlatformFunction(sym, false, &e->f, nullptr, nullptr, nullptr) : kIOReturnNoMemory;
 -    if (sym) sym->release();
-+    IOReturn rr = nvAccelSubmitReady(e->fb,s,&e->f,&e->epoch);
++    IOReturn rr = nvAccelSubmitReady(fb,s,&e->f,&e->epoch);
      const int outcome = nvAccelFlipOutcome(rr);
      if (outcome == kNvFlipShown) {
          gIopAsyncRefuseRun = 0;
-@@ -2197,7 +2305,7 @@
-     if (gIopAsLock) {
-         IOLockLock(gIopAsLock);
-         queued = e->next; e->next = nullptr;
+@@ -2194,59 +2309,70 @@
+     }
+     // A frame queued behind this flip follows it at once; otherwise the worker is free and the waiter is woken.
+     IOSurface *queued = nullptr;
+-    if (gIopAsLock) {
+-        IOLockLock(gIopAsLock);
+-        queued = e->next; e->next = nullptr;
 -        if (queued) { for (unsigned i = 0; i < sizeof e->f; i++) ((volatile unsigned char *)&e->f)[i] = ((const volatile unsigned char *)&e->nextF)[i]; }
-+        if (queued) { e->epoch=e->nextEpoch; for (unsigned i = 0; i < sizeof e->f; i++) ((volatile unsigned char *)&e->f)[i] = ((const volatile unsigned char *)&e->nextF)[i]; }
-         else { __atomic_store_n(&e->busy, 0, __ATOMIC_RELEASE); IOLockWakeup(gIopAsLock, (event_t)&e->busy, false); }
-         IOLockUnlock(gIopAsLock);
-     } else {
-@@ -2208,6 +2316,7 @@
+-        else { __atomic_store_n(&e->busy, 0, __ATOMIC_RELEASE); IOLockWakeup(gIopAsLock, (event_t)&e->busy, false); }
+-        IOLockUnlock(gIopAsLock);
+-    } else {
+-        __atomic_store_n(&e->busy, 0, __ATOMIC_RELEASE);
+-    }
+-    _ZN18IOAccelDisplayPipe26signalTransactionInterruptEPv(e->pipe, nullptr);
+-    if (queued) { s = queued; goto again; }
++    IOLockLock(l);
++    queued=e->next;e->next=nullptr;
++    if(queued){
++        e->epoch=e->nextEpoch;
++        for(unsigned i=0;i<sizeof e->f;i++)((volatile unsigned char *)&e->f)[i]=((const volatile unsigned char *)&e->nextF)[i];
++    }else{
++        e->fb=nullptr;
++        __atomic_store_n(&e->pipe,(void *)nullptr,__ATOMIC_RELEASE);
++        __atomic_store_n(&e->busy,0,__ATOMIC_RELEASE);
++        IOLockWakeup(l,(event_t)&e->busy,false);
++    }
++    IOLockUnlock(l);
++    _ZN18IOAccelDisplayPipe26signalTransactionInterruptEPv(pipe,nullptr);
++    if(queued){s=queued;goto again;}
++    fb->release();
++    ((OSObject *)pipe)->release();
  }
  static bool nvAccelIopAsyncStart(void *pipe, IOService *fb, unsigned head, IOSurface *s, const struct NVRMFlipRequest *f)
  {
-+    const uint64_t epoch=nvSurfGeneration();
-     NVIopAsync *e = &gIopAs[head];
-     if (!gIopAsLock) { IOLock *l = IOLockAlloc(); if (l && !OSCompareAndSwapPtr(nullptr, l, (void *volatile *)&gIopAsLock)) IOLockFree(l); }
-     if (__atomic_load_n(&e->busy, __ATOMIC_ACQUIRE)) {
-@@ -2229,7 +2338,7 @@
-         if (__atomic_load_n(&e->busy, __ATOMIC_ACQUIRE) && e->pipe == pipe && e->fb == fb) {
-             IOSurface *old = e->next;
-             ((OSObject *)s)->retain();
+-    NVIopAsync *e = &gIopAs[head];
+-    if (!gIopAsLock) { IOLock *l = IOLockAlloc(); if (l && !OSCompareAndSwapPtr(nullptr, l, (void *volatile *)&gIopAsLock)) IOLockFree(l); }
+-    if (__atomic_load_n(&e->busy, __ATOMIC_ACQUIRE)) {
+-        uint64_t end = 0; clock_interval_to_deadline((uint32_t)nvAccelFlipWaitUs(fb), kMicrosecondScale, &end);
+-        while (__atomic_load_n(&e->busy, __ATOMIC_ACQUIRE) && mach_absolute_time() < end) {
+-            if (!gIopAsLock) { IOSleep(1); continue; }
+-            uint64_t next = 0; clock_interval_to_deadline(250, kMicrosecondScale, &next);
+-            if (next > end) next = end;
+-            IOLockLock(gIopAsLock);
+-            if (__atomic_load_n(&e->busy, __ATOMIC_ACQUIRE))
+-                IOLockSleepDeadline(gIopAsLock, (event_t)&e->busy, next, THREAD_UNINT);
+-            IOLockUnlock(gIopAsLock);
+-        }
+-    }
+-    if (__atomic_load_n(&e->busy, __ATOMIC_ACQUIRE) && gIopAsLock) {
+-        // Still in flight past the bound: this frame is queued for the worker instead of holding WindowServer any
+-        // longer, replacing an older queued frame (that one is the dropped frame the counter names).
+-        IOLockLock(gIopAsLock);
+-        if (__atomic_load_n(&e->busy, __ATOMIC_ACQUIRE) && e->pipe == pipe && e->fb == fb) {
+-            IOSurface *old = e->next;
+-            ((OSObject *)s)->retain();
 -            e->next = s;
-+            e->next = s; e->nextEpoch=epoch;
-             for (unsigned i = 0; i < sizeof *f; i++) ((volatile unsigned char *)&e->nextF)[i] = ((const unsigned char *)f)[i];
-             IOLockUnlock(gIopAsLock);
-             if (old) { OSAddAtomic64(1, &gCntIopAsyncDrop); ((OSObject *)old)->release(); }
-@@ -2244,7 +2353,7 @@
-     if (!e->call) e->call = thread_call_allocate(nvAccelIopAsyncRun, e);
-     if (!e->call) return false;
+-            for (unsigned i = 0; i < sizeof *f; i++) ((volatile unsigned char *)&e->nextF)[i] = ((const unsigned char *)f)[i];
+-            IOLockUnlock(gIopAsLock);
+-            if (old) { OSAddAtomic64(1, &gCntIopAsyncDrop); ((OSObject *)old)->release(); }
++    if(!pipe || !fb || head>=kNvMaxFB || !s || !f)return false;
++    const uint64_t epoch=nvSurfGeneration();
++    NVIopAsync *e=&gIopAs[head];
++    IOLock *l=__atomic_load_n(&gIopAsLock,__ATOMIC_ACQUIRE);
++    if(!l){
++        IOLock *fresh=IOLockAlloc();
++        if(!fresh)return false;
++        if(__atomic_compare_exchange_n(&gIopAsLock,&l,fresh,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))l=fresh;
++        else IOLockFree(fresh);
++    }
++    uint64_t end=0;
++    if(__atomic_load_n(&e->busy,__ATOMIC_ACQUIRE)){
++        const uint64_t us=nvAccelFlipWaitUs(fb);
++        clock_interval_to_deadline(us>50000?50000:(uint32_t)us,kMicrosecondScale,&end);
++    }
++    IOLockLock(l);
++    while(__atomic_load_n(&e->busy,__ATOMIC_ACQUIRE) && mach_absolute_time()<end){
++        uint64_t next=0;
++        clock_interval_to_deadline(250,kMicrosecondScale,&next);
++        IOLockSleepDeadline(l,(event_t)&e->busy,next>end?end:next,THREAD_UNINT);
++    }
++    if(__atomic_load_n(&e->busy,__ATOMIC_ACQUIRE)){
++        if(__atomic_load_n(&e->pipe,__ATOMIC_ACQUIRE)!=pipe || e->fb!=fb){
++            IOLockUnlock(l);
++            OSAddAtomic64(1,&gCntIopAsyncDrop);
+             return true;
+         }
+-        IOLockUnlock(gIopAsLock);
+-    }
+-    if (__atomic_load_n(&e->busy, __ATOMIC_ACQUIRE)) {
+-        OSAddAtomic64(1, &gCntIopAsyncDrop);
++        IOSurface *old=e->next;
++        ((OSObject *)s)->retain();
++        e->next=s;e->nextEpoch=epoch;
++        for(unsigned i=0;i<sizeof *f;i++)((volatile unsigned char *)&e->nextF)[i]=((const unsigned char *)f)[i];
++        IOLockUnlock(l);
++        if(old){OSAddAtomic64(1,&gCntIopAsyncDrop);((OSObject *)old)->release();}
+         return true;
+     }
+-    if (!e->call) e->call = thread_call_allocate(nvAccelIopAsyncRun, e);
+-    if (!e->call) return false;
++    if(!e->call)e->call=thread_call_allocate(nvAccelIopAsyncRun,e);
++    if(!e->call){IOLockUnlock(l);return false;}
++    ((OSObject *)pipe)->retain();
++    fb->retain();
      ((OSObject *)s)->retain();
 -    e->pipe = pipe; e->fb = fb; e->s = s;
-+    e->pipe = pipe; e->fb = fb; e->s = s; e->epoch=epoch;
-     for (unsigned i = 0; i < sizeof *f; i++) ((volatile unsigned char *)&e->f)[i] = ((const unsigned char *)f)[i];
-     __atomic_store_n(&e->busy, 1, __ATOMIC_RELEASE);
+-    for (unsigned i = 0; i < sizeof *f; i++) ((volatile unsigned char *)&e->f)[i] = ((const unsigned char *)f)[i];
+-    __atomic_store_n(&e->busy, 1, __ATOMIC_RELEASE);
++    e->fb=fb;e->s=s;e->epoch=epoch;
++    for(unsigned i=0;i<sizeof *f;i++)((volatile unsigned char *)&e->f)[i]=((const unsigned char *)f)[i];
++    __atomic_store_n(&e->pipe,pipe,__ATOMIC_RELEASE);
++    __atomic_store_n(&e->busy,1,__ATOMIC_RELEASE);
++    IOLockUnlock(l);
      thread_call_enter(e->call);
-@@ -2293,10 +2402,7 @@
+     return true;
+ }
+@@ -2293,10 +2419,7 @@
      struct NVRMFlipRequest f; nvSVZero(&f, sizeof f);
      f.version = NVRM_FLIP_ABI_VERSION; f.kapiMemory = kmem; f.allocationCookie = vm->fAllocationCookie; f.width = (unsigned)W; f.height = (unsigned)H; f.pitch = (unsigned)P;
      if (gIopAsync && pipe) return nvAccelIopAsyncStart(pipe, fb, head, s, &f);

@@ -424,3 +424,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R375](docs/R375.md) Keep the prior scanout when a compositor writer times out
 * [R376](docs/R376.md) Retire compositor holds only on a verified later queue generation
 * [R377](docs/R377.md) Carry the wake generation through both asynchronous flip slots
+* [R378](docs/R378.md) Serialize flip publication and retain the original display pipe
