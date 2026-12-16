@@ -9,7 +9,7 @@ def verify(b,r):
     sel=r['userland']['selectors']
     need(sel['duplicates']==0 and sel['bridges']>=45 and sel['methods']>=sel['bridges']*2,'Metal selector coverage')
     radv=r['userland']['source_radv']
-    need(radv['exports']==21 and radv['strong_dynamic']==0 and radv['pages']>0,'native RADV ABI')
+    need(radv['exports']==22 and radv['strong_dynamic']==0 and radv['pages']>0,'native RADV ABI')
     for key,label in [('libvulkan_radeon.dylib','sha256'),('radeon_icd.json','manifest')]:
         need(sha(b/'Runtime/nvmtl'/key)==radv[label]==r['userland']['runtime']['nvmtl/'+key],'native RADV integrity')
     c=r['compatibility']

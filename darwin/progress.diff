@@ -1,0 +1,99 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -6,6 +6,7 @@
+  */
+ 
+ #include "ac_darwin_kext.h"
++#include "X5Progress.h"
+ 
+ #include <errno.h>
+ #include <stdio.h>
+@@ -72,6 +73,7 @@
+ struct acd_kext {
+    struct acd_kext_ops ops;
+    void *ctx;
++   bool live_iokit;
+ };
+ 
+ /* G6: the service class of the N48N open. A pointer to one of the two string literals below (never to the caller's buffer). */
+@@ -129,7 +131,10 @@
+    const char *mock = getenv("RADV_DARWIN_MOCK");
+    if (mock && mock[0] == '1')
+       return acd_mock_open(out);
+-   return acd_kext_open_iokit(out);
++   int r = acd_kext_open_iokit(out);
++   if (!r && out && *out)
++      (*out)->live_iokit = true;
++   return r;
+ }
+ 
+ uint64_t
+@@ -688,3 +693,19 @@
+    if (r) return r;
+    return size == sizeof(*out) && phx_topology_valid(out) ? 0 : -EPROTO;
+ }
++
++int
++acd_kext_x5_progress(struct acd_kext *k, uint64_t *out)
++{
++   if (!k || !out || !k->live_iokit)
++      return -ENODEV;
++   uint64_t in = X5_PROGRESS_V1, data[X5_PROGRESS_LEN] = {0};
++   uint32_t n = X5_PROGRESS_LEN;
++   int r = kcall(k, X5_SEL_PROGRESS, &in, 1, NULL, 0, data, &n, NULL, NULL);
++   if (r)
++      return r;
++   if (n != X5_PROGRESS_LEN || !x5_progress_valid(data))
++      return -EPROTO;
++   memcpy(out, data, sizeof(data));
++   return 0;
++}
+--- a/src/amd/common/darwin/ac_darwin_kext.h
++++ b/src/amd/common/darwin/ac_darwin_kext.h
+@@ -131,6 +131,7 @@
+ 
+ int acd_kext_hello(struct acd_kext *k, struct acd_hello *out);
+ int acd_kext_query_info(struct acd_kext *k, struct n48n_info *info);
++int acd_kext_x5_progress(struct acd_kext *k, uint64_t *out);
+ int acd_kext_query_topology(struct acd_kext *k, struct phx_topology *out);
+ int acd_kext_read_regs(struct acd_kext *k, uint32_t dword_offset, uint32_t count, uint32_t *vals);
+ 
+--- a/src/amd/vulkan/winsys/amdgpu/radv_darwin_scanout.c
++++ b/src/amd/vulkan/winsys/amdgpu/radv_darwin_scanout.c
+@@ -10,6 +10,7 @@
+ #include <stdlib.h>
+ 
+ #include "common/darwin/ac_darwin_kext.h"
++#include "common/darwin/X5Progress.h"
+ #include "radv_amdgpu_bo.h"
+ #include "radv_amdgpu_winsys.h"
+ #include "radv_device.h"
+@@ -174,3 +175,26 @@
+    }
+    return r;
+ }
++
++API int x5_radv_progress_v1(VkDevice dev, uint64_t *out, uint32_t count);
++
++/* Only accepts a live dispatch handle produced by this ICD. Do not pass a
++ * loader-wrapped VkDevice. Never opens or borrows a separate connection. */
++API int
++x5_radv_progress_v1(VkDevice dev, uint64_t *out, uint32_t count)
++{
++   if (!out || count != X5_PROGRESS_LEN)
++      return -EINVAL;
++   for (uint32_t i = 0; i < count; i++)
++      out[i] = 0;
++   if (!dev || !x5_radv_contract_v1())
++      return -ENODEV;
++   VK_FROM_HANDLE(radv_device, device, dev);
++   if (!device->ws)
++      return -ENODEV;
++   uint32_t minor = 0;
++   struct acd_kext *k = ac_drm_darwin_kext(radv_amdgpu_winsys(device->ws)->dev, &minor);
++   if (!k || minor < 12)
++      return -ENODEV;
++   return acd_kext_x5_progress(k, out);
++}

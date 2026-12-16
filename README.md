@@ -149,3 +149,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R111](docs/R111.md) Build the complete RADV user-mode path as an isolated Windows fixture
 * [R112](docs/R112.md) Exercise the production board and ABI handshake in the host ICD
 * [R113](docs/R113.md) Reproduce direct ICD submission and device-failure cleanup without a system loader
+* [R114](docs/R114.md) Read retired progress from the VkDevice transport in Darwin RADV

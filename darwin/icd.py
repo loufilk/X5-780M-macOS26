@@ -3,7 +3,7 @@ import json,subprocess,struct,sys,re,collections
 from pathlib import Path
 from source import check,digest
 EXPORTS=set('''
-_x5_radv_contract_v1
+_x5_radv_contract_v1 _x5_radv_progress_v1
 _amdgpu_va_get_start_addr _amdgpu_va_manager_alloc _amdgpu_va_manager_deinit
 _amdgpu_va_manager_init _amdgpu_va_manager_init2 _amdgpu_va_manager_query_sw_info
 _amdgpu_va_range_alloc2 _amdgpu_va_range_free _radv_darwin_n48n_bo_handle
