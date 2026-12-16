@@ -334,7 +334,7 @@ int main(){
         vmTest(g);
     }
     puts("Posted and inspected both kernel PM4 routes, wrap and out-of-order retirement");
-    puts("Both queue adoption orders passed, 20 invalid proof and topology cases rejected");
+    puts("Both queue adoption orders passed, 60 invalid proof, packet, PTE and topology cases rejected");
     puts("Two complete PSP and SMU replays passed in memory");
     return 0;
 }

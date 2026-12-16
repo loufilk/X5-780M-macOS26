@@ -9,12 +9,26 @@ static void adopt(PhxBringup &g,unsigned which,bool noCsb=false){
     const unsigned initial=g.x5Queues.bits();
     const unsigned flushed=g.flushes;
     assert(!g.gpuReady());
+    const auto va=X5_GART_VA+0x2520000+64*which;
+    const auto page=X5_GART_PT+8*(0x2520000>>12);
+    const auto base=desc[0]+(desc[4]-8)*4;
+    const uint64_t pte=(g.fbPhys+0x2520000)|0x71;
+    v.at(page)=uint32_t(pte);v.at(page+4)=uint32_t(pte>>32);
+    const uint32_t cmd[]={0xc0017900u,0x40u+which,0xdeadbeefu,0xc0033700u,
+        0x00100500u,uint32_t(va),uint32_t(va>>32),which?0x6f7a6f7au:0xfeedf00du};
+    for(unsigned i=0;i<8;++i)v.at(base+4*i)=cmd[i];
     magic=0;
     v.at(desc[2]+16)=uint32_t(desc[4]);
     v.at(desc[2]+20)=0;
     g.scratch[which]=0xdeadbeef;
     assert(g.adoptQueue(desc,&g)==kIOReturnNotReady);
     magic=which?0x6f7a6f7a:0xfeedf00d;
+    for(unsigned i=0;i<10;++i){
+        auto &word=v.at(i<8?base+4*i:page+4*(i-8));
+        word^=1;
+        assert(g.adoptQueue(desc,&g)==kIOReturnNotReady);
+        word^=1;
+    }
     g.scratch[which]=0;
     assert(g.adoptQueue(desc,&g)==kIOReturnNotReady);
     g.scratch[which]=0xdeadbeef;
