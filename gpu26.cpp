@@ -8,6 +8,7 @@
 extern "C" int x5_plugin_begin(VkDevice,VkQueue,uint32_t,VkCommandBuffer *,PFN_vkGetDeviceProcAddr);
 extern "C" int x5_plugin_submit(VkQueue,VkCommandBuffer);
 extern "C" int x5_plugin_close(void);
+extern "C" int x5_plugin_draw(VkCommandBuffer,uint32_t);
 extern "C" int x5_plugin_clip(VkCommandBuffer,VkPipeline,uint32_t,uint32_t,const VkRect2D *);
 #endif
 #include <array>
@@ -303,7 +304,11 @@ struct Trial {
                 vkCmdSetScissor(cb,0,1,&sc);
 #endif
                 if(!translated)vkCmdPushConstants(cb,layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(i),&i);
+#ifdef X5_PLUGIN_QUEUE
+                require(!x5_plugin_draw(cb,translated?3*i:0),"plugin draw");
+#else
                 vkCmdDraw(cb,3,1,translated?3*i:0,0);
+#endif
             }
             vkCmdEndRendering(cb);
             b.oldLayout=b.newLayout;b.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;

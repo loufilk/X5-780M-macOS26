@@ -684,7 +684,31 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  }
  
  int nvmtl_vk_cmd_clear_image(nvk_cmdbuf *c, nvk_image *img, const float clear[4])
-@@ -5521,7 +5711,15 @@
+@@ -5490,18 +5680,19 @@
+  */
+ static int nvmtl_fetch_split(nvk_cmdbuf *c, uint32_t count, uint32_t instances)
+ {
+-    static int unordered = -1, maxTris = -1;
++    if (!c->fetch_draw) return 0;
++    static _Atomic int unordered = -1, maxTris = -1;
+     if (unordered < 0) { const char *e = getenv("NVMTL_FETCH_UNORDERED"); unordered = e && e[0] == '1'; }
+     if (maxTris < 0) { const char *e = getenv("NVMTL_FETCH_SPLIT_MAX"); maxTris = e ? atoi(e) : 256; if (maxTris < 0) maxTris = 0; }
+-    if (!c->fetch_draw || unordered) return 0;
++    if (unordered) return 0;
+     if (c->topo != 3) {
+-        static int said; if (said++ < 2) nvlog("vk: framebuffer fetch draw of MTLPrimitiveType %u is drawn whole - "
++        static _Atomic unsigned said; if (said++ < 2) nvlog("vk: framebuffer fetch draw of MTLPrimitiveType %u is drawn whole - "
+                                                "overlapping primitives in it can read stale colour", c->topo);
+         return 0;
+     }
+     const uint64_t tris = (uint64_t)(count / 3) * instances;
+     if (tris > (uint64_t)maxTris) {
+-        static int said2; if (said2++ < 2) nvlog("vk: framebuffer fetch draw of %llu triangles drawn whole (split limit %d)",
++        static _Atomic unsigned said2; if (said2++ < 2) nvlog("vk: framebuffer fetch draw of %llu triangles drawn whole (split limit %d)",
+                                                  (unsigned long long)tris, maxTris);
+         return 0;
+     }
+@@ -5521,7 +5712,15 @@
      NVMTL_SEMU_DRAW(c, pvkCmdDraw(c->cb, count, n, first, baseInstance));
  }
  void nvmtl_vk_cmd_set_scissor(nvk_cmdbuf *c, int32_t x, int32_t y, uint32_t w, uint32_t h)
@@ -701,7 +725,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  void nvmtl_vk_cmd_bind_pipeline(nvk_cmdbuf *c, nvk_pipeline *p) {
      if (p->pipe && c->graphics_pipeline == p->pipe) return;
      pvkCmdBindPipeline(c->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, (VkPipeline)p->pipe);
-@@ -5652,6 +5850,16 @@
+@@ -5652,6 +5851,16 @@
      if (c->pt_open && c->pt_pool) { pvkCmdWriteTimestamp(c->cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, (VkQueryPool)c->pt_pool, 2 * c->pt_n + 1); c->pt_n++; c->pt_open = 0; g_pt_left--; }
      (void)nvmtl_counter_flush(c); }
  
@@ -718,7 +742,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  static void nvmtl_cmd_retire(nvk_cmdbuf *c)
  {
      nvmtl_counter_retire(c);
-@@ -5689,12 +5897,7 @@
+@@ -5689,12 +5898,7 @@
          if (keep >= 0 && !(keep > 0 && nvmtl_keep_page_push(page))) { nvmtl_vk_buffer_destroy(&page->buffer); free(page); }
          page = next; }
      c->address_pages = NULL; c->address_count = 0;
@@ -732,7 +756,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  }
  
  int nvmtl_vk_cmd_abandon(nvk_cmdbuf *c)
-@@ -5811,13 +6014,18 @@
+@@ -5811,13 +6015,18 @@
  }
  int nvmtl_vk_submit_begin_at(nvk_cmdbuf *c, nvmtl_inflight *f, const char *who)
  {
@@ -753,7 +777,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      c->timing.clock = nvmtl_clock_snapshot();
      c->timing.host_before_ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
      if (c->timing_pool && !c->in_rp)
-@@ -5839,11 +6047,21 @@
+@@ -5839,11 +6048,21 @@
      }
      VkResult result = pvkEndCommandBuffer(c->cb);
      const uint64_t sB = nvmtl_perf_now();
@@ -778,7 +802,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      nvmtl_prologue *const pre = &f->pre;
      pthread_mutex_lock(&nvmtl_submit_mutex);
      if (pro && nvmtl_pre_submit_hook) {
-@@ -5856,14 +6074,29 @@
+@@ -5856,14 +6075,29 @@
      if (counter_reset) cbs[ncb++] = counter_reset;
      if (pre->begun) {
          VkResult pr = VK_SUCCESS;
@@ -810,7 +834,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
              nvmtl_cmd_retire(&pre->cb); nvmtl_pre_drop(pre); pre->begun = 0;
          }
      }
-@@ -5873,12 +6106,13 @@
+@@ -5873,12 +6107,13 @@
      nvmtl_wit_control(wseq);
      const uint64_t sE = nvmtl_perf_now();
      if (pt[0]) { pt[1] = pt[0] + (sA - pt[0]) + (sD - sC); pt[2] = pt[1] + (sB - sA) + (sE - sD); pt[3] = pt[2] + (sC - sB); }
@@ -827,7 +851,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
          nvlog("vk: queue submit -> %d; disabling backend and retaining uncertain in-flight resources", result);
          return -2;
      }
-@@ -5887,7 +6121,12 @@
+@@ -5887,7 +6122,12 @@
  }
  int nvmtl_vk_submit_finish(nvmtl_inflight *f)
  {
@@ -841,7 +865,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      nvmtl_prologue *const pre = &f->pre;
      const long budget_ms = nvmtl_gpu_wait_budget_ms();
      const uint64_t w0 = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
-@@ -5901,7 +6140,8 @@
+@@ -5901,7 +6141,8 @@
      // for ten budgets (50 s in WindowServer, ten minutes elsewhere) is given up as lost, so a stall nothing reports still ends.
      const long give_up_ms = budget_ms * 10;
      for (;;) {
@@ -851,7 +875,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
          wr = pvkWaitForFences(g_dev, 1, &fence, VK_TRUE, (uint64_t)slice_ms * 1000 * 1000);
          waited_ms = (long)((clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - w0) / 1000000ull);
          if (wr != VK_TIMEOUT) break;
-@@ -5966,7 +6206,6 @@
+@@ -5966,7 +6207,6 @@
      pvkDestroyFence(g_dev, fence, NULL);
      if (c->nsets > g_peak_sets) { g_peak_sets = c->nsets; nvlog("vk: commit high-water: %u descriptor sets = %u draws in one command buffer (%u pools open)", c->nsets, c->nsets / 2, g_ndescPools); }
      if (c->nfb > g_peak_fbs) g_peak_fbs = c->nfb;
@@ -859,7 +883,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      const unsigned perf_sets = c->nsets;
      pt[6] = nvmtl_perf_now();
      if (pre->begun) {
-@@ -6028,6 +6267,7 @@
+@@ -6028,6 +6268,7 @@
  {
      if (g_state != 1 || !i || !i->img) return;
      nvmtl_vk_image_upload_barrier(i);   // an async upload must finish before we free this image's memory (#96)
@@ -867,7 +891,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      g_img_gone++;
      if (i->view) pvkDestroyImageView(g_dev, (VkImageView)i->view, NULL);
      pvkDestroyImage(g_dev, (VkImage)i->img, NULL);
-@@ -6042,7 +6282,8 @@
+@@ -6042,7 +6283,8 @@
  {
      if (g_state != 1 || !i || !i->img || i->placed || !i->usage || i->vpair || i->samples > 1 || i->mtl_type == 4 || i->mtl_type > 7
          || (i->usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) return -1;
@@ -877,7 +901,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      if (!to_sysmem == !i->sysmem) return 1;
      const uint32_t t = i->mtl_type;
      VkImageCreateInfo ici = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, NULL, (VkImageCreateFlags)i->vkflags,
-@@ -6121,6 +6362,8 @@
+@@ -6121,6 +6363,8 @@
  {
      if (g_state != 1 || !i || !i->img || i->placed || !i->usage || i->vpair || i->samples > 1 || i->mtl_type == 4 || i->mtl_type > 7
          || (i->usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) return -1;
@@ -886,7 +910,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      if (!to_sysmem == !i->sysmem) return 1;
      const uint32_t t = i->mtl_type, mips = i->mips ? i->mips : 1, nl = t == 7 ? 1 : (i->layers ? i->layers : 1);
      VkImageCreateInfo ici = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, NULL, (VkImageCreateFlags)i->vkflags,
-@@ -6212,13 +6455,14 @@
+@@ -6212,13 +6456,14 @@
        pvkCmdCopyBuffer(c.cb, (VkBuffer)b->buf, tmp, 1, &bc);
        VkMemoryBarrier post = { VK_STRUCTURE_TYPE_MEMORY_BARRIER, NULL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT };
        pvkCmdPipelineBarrier(c.cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &post, 0, NULL, 0, NULL);
@@ -903,7 +927,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
          return -1;
      }
      pvkFreeMemory(g_dev, (VkDeviceMemory)b->mem, NULL);
-@@ -6308,8 +6552,9 @@
+@@ -6308,8 +6553,9 @@
  #endif
  static void nvmtl_copy_from_surface(void *dst, const void *src, size_t n)
  {
@@ -915,7 +939,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
          nvmtl_copy_surface_stream(dst, src, n); return;
      }
  #endif
-@@ -6362,7 +6607,8 @@
+@@ -6362,7 +6608,8 @@
  
  int nvmtl_vk_image_read(nvk_queue *q, nvk_image *img, void *dst, size_t row_bytes)
  {
@@ -925,7 +949,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      const size_t bpp = img->bpp ? img->bpp : 4;
      const uint32_t cols = nvmtl_blocks(img->w, img->bw), rows = nvmtl_blocks(img->h, img->bh);
      if (row_bytes < (size_t)cols * bpp) { nvlog("image_read: bytesPerRow %zu < %u blocks * %zu B", row_bytes, cols, bpp); return -1; }
-@@ -6400,7 +6646,8 @@
+@@ -6400,7 +6647,8 @@
      const size_t bpp = img->bpp ? img->bpp : 4;
      if (img->bw > 1 || img->bh > 1 || row_bytes % bpp || row_bytes / bpp < img->w || offset % 4 || offset % bpp
          || offset > hb->size || row_bytes * (img->h - 1) + (size_t)img->w * bpp > hb->size - offset) return -1;
@@ -935,7 +959,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      nvk_cmdbuf c; if (nvmtl_vk_cmd_begin(q, &c)) return -1;
      VkImageSubresourceRange range = { nvmtl_barrier_aspect(img), 0, 1, 0, 1 };
      VkBufferImageCopy bic = { offset, (uint32_t)(row_bytes / bpp), 0, { nvmtl_copy_aspect(img), 0, 0, 1 }, { 0, 0, 0 }, { img->w, img->h, 1 } };
-@@ -6434,7 +6681,7 @@
+@@ -6434,7 +6682,7 @@
                     VkAccessFlags srcA, VkAccessFlags dstA, VkPipelineStageFlags srcS, VkPipelineStageFlags dstS)
  {
      if ((VkImageLayout)img->layout == to) return;
@@ -944,7 +968,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      VkImageMemoryBarrier b = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, NULL, srcA, dstA,
          (VkImageLayout)img->layout, to, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, (VkImage)img->img, r };
      nvmtl_sample_pattern pattern = c->sample_pattern;
-@@ -6458,7 +6705,7 @@
+@@ -6458,7 +6706,7 @@
          VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
          VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
          VK_IMAGE_LAYOUT_UNDEFINED, to, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED,
@@ -953,7 +977,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      pvkCmdPipelineBarrier(c->cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0, NULL, 1, &b);
      img->layout = to;
  }
-@@ -6506,13 +6753,15 @@
+@@ -6506,13 +6754,15 @@
      pthread_mutex_unlock(&g_asyncup_mutex);
      return token;
  }
@@ -970,7 +994,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  }
  // Finish (fence-wait) and free a handle taken from an image. Called OUTSIDE the lock so one image's wait
  // never blocks uploads to another; a no-op on 0 (which is every call on the synchronous path).
-@@ -6520,7 +6769,9 @@
+@@ -6520,7 +6770,9 @@
  {
      if (!token) return;
      nvmtl_asyncup *au = (nvmtl_asyncup *)(uintptr_t)token;
@@ -981,7 +1005,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      nvmtl_vk_buffer_destroy(&au->stage);
      free(au);
  }
-@@ -6543,15 +6794,15 @@
+@@ -6543,15 +6795,15 @@
      const size_t bytes = (size_t)cols * rows * bpp;
      // Decide sync vs async. Async gives the upload its own staging buffer + command buffer so the submission
      // can be left in flight; sync keeps the shared per-thread staging buffer and waits (the default path).
@@ -1000,7 +1024,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
          au = (nvmtl_asyncup *)calloc(1, sizeof *au);
          if (!au || nvmtl_vk_buffer_create(bytes, 1, &au->stage)) { free(au); au = NULL; }   // fall back to sync
      }
-@@ -6572,9 +6823,13 @@
+@@ -6572,9 +6824,13 @@
      if (au) {
          // submit without waiting; queue order + the SHADER_READ barrier above order the copy before any later
          // draw that samples this image, and the handle is finished before a readback, destroy or re-upload.
@@ -1017,7 +1041,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      }
      return nvmtl_vk_submit_wait(c);
  }
-@@ -6585,7 +6840,8 @@
+@@ -6585,7 +6841,8 @@
  int nvmtl_vk_image_read_region_level_layer(nvk_queue *q, nvk_image *img, void *dst, size_t row_bytes,
                                       uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t level, uint32_t layer)
  {
@@ -1027,7 +1051,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      if (layer >= (img->layers ? img->layers : 1)) { nvlog("image_read_region: layer %u — this image has %u", layer, img->layers ? img->layers : 1); return -1; }
      { const uint32_t lw = img->w >> level ? img->w >> level : 1, lh = img->h >> level ? img->h >> level : 1;
        if (!w || !h || x > lw || w > lw - x || y > lh || h > lh - y) { nvlog("image_read_region: %ux%u at (%u,%u) is outside %ux%u (level %u)", w, h, x, y, lw, lh, level); return -1; } }
-@@ -6997,7 +7253,7 @@
+@@ -6997,7 +7254,7 @@
          VkComputePipelineCreateInfo pi = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, NULL, 0,
                                            stage, layout, VK_NULL_HANDLE, -1 };
          VkPipeline pipeline = VK_NULL_HANDLE;
@@ -1036,7 +1060,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
              g_visibility_sum_layout = layout; g_visibility_sum_pipeline = pipeline; rc = 0;
          } else {
              if (pipeline) pvkDestroyPipeline(g_dev, pipeline, NULL);
-@@ -7327,28 +7583,24 @@
+@@ -7327,28 +7584,24 @@
      return nvmtl_vk_cmd_copy_image_sub(c, src, 0, 0, sx, sy, dst, 0, 0, dx, dy, w, h);
  }
  
@@ -1073,7 +1097,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
                                { (int32_t)x, (int32_t)y, img->mtl_type == 7 ? (int32_t)layer : 0 }, { w, h, 1 } };
      pvkCmdCopyBufferToImage(c->cb, (VkBuffer)b->buf, (VkImage)img->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bic);
      img_to(c, img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
-@@ -7363,21 +7615,17 @@
+@@ -7363,21 +7616,17 @@
  int nvmtl_vk_cmd_copy_image_to_buffer_level_layer(nvk_cmdbuf *c, nvk_image *img, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
                                    nvk_buffer *b, size_t off, uint32_t row_bytes, uint32_t level, uint32_t layer)
  {

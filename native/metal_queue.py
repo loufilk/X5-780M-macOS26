@@ -32,6 +32,9 @@ def prepare_queue(base,tmp):
     def method(key):
         return one(r'^(?:static )?(?:inline )?\w+\s+'+key+r'\([^;{]*?\)\s*\{[^;]*?;.*?^\}')
     graphics=[method(key) for key in ('nvmtl_vk_cmd_set_viewport','nvmtl_vk_cmd_bind_pipeline','nvmtl_vk_cmd_set_scissor')]
+    graphics.extend([one(r'^#define NVMTL_STENCIL_EMU_OFFSET[^\n]+'),
+                     one(r'^#define NVMTL_SEMU_DRAW\(c, DRAW\).*?^\} while \(0\)')])
+    graphics.extend(method(key) for key in ('nvmtl_fetch_barrier','nvmtl_fetch_split','nvmtl_vk_cmd_draw'))
     (tmp/'Graphics.inc').write_text('\n'.join(graphics)+'\n',encoding='utf8')
     (tmp/'CommandPool.inc').write_text('\n'.join(setup)+'\n',encoding='utf8')
     extra=[one(r'^static int '+name+r'\([^;{]*\)\s*\{.*?^\}')

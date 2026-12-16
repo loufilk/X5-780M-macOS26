@@ -240,6 +240,11 @@ int main(void){
 static PFN_vkCmdSetViewport pvkCmdSetViewport;
 static PFN_vkCmdSetScissor pvkCmdSetScissor;
 static PFN_vkCmdBindPipeline pvkCmdBindPipeline;
+static PFN_vkCmdDraw pvkCmdDraw;
+static PFN_vkCmdPushConstants pvkCmdPushConstants;
+static PFN_vkCmdSetStencilReference pvkCmdSetStencilReference;
+static PFN_vkCmdSetStencilWriteMask pvkCmdSetStencilWriteMask;
+static PFN_vkCmdSetDepthWriteEnable pvkCmdSetDepthWriteEnable;
 #include "Graphics.inc"
 static X5Commands latest;
 static X5Commands counts(void){
@@ -248,7 +253,14 @@ static X5Commands counts(void){
     return a;
 }
 static nvk_cmdbuf enc;
-static unsigned allocated,reuses,drained,clips;
+static unsigned allocated,reuses,drained,clips,draws;
+int x5_plugin_draw(VkCommandBuffer cb,uint32_t first){
+    if(!cb || enc.cb!=cb || !enc.graphics_pipeline || enc.nobind || enc.skip_group ||
+       enc.semu_layout || enc.encoding_error || clips!=draws+1 || g_state!=1)return -1;
+    nvmtl_vk_cmd_draw(&enc,first,3,1,0);
+    ++draws;
+    return 0;
+}
 int x5_plugin_clip(VkCommandBuffer cb,VkPipeline pipe,uint32_t w,uint32_t h,const VkRect2D *sc){
     if(!cb || enc.cb!=cb || !pipe || !w || !h || !sc || g_state!=1)return -1;
     nvk_pipeline pipeline={0};
@@ -271,6 +283,8 @@ int x5_plugin_begin(VkDevice dev,VkQueue queue,uint32_t family,VkCommandBuffer *
     if(g_qfam!=family)drain();
     g_qfam=family;g_dev=dev;g_queue=queue;
 #define BIND(name) do { pvk##name=(PFN_vk##name)gdpa(dev,"vk" #name); if(!pvk##name)return -1; } while(0)
+    BIND(CmdDraw);BIND(CmdPushConstants);BIND(CmdSetStencilReference);
+    BIND(CmdSetStencilWriteMask);BIND(CmdSetDepthWriteEnable);
     BIND(CmdSetViewport);BIND(CmdSetScissor);BIND(CmdBindPipeline);
     BIND(CreateCommandPool);BIND(DestroyCommandPool);BIND(AllocateCommandBuffers);
     BIND(FreeCommandBuffers);BIND(BeginCommandBuffer);
@@ -286,7 +300,8 @@ int x5_plugin_begin(VkDevice dev,VkQueue queue,uint32_t family,VkCommandBuffer *
 }
 int x5_plugin_close(void){
     fprintf(stderr,"X5 NVMTL clipped %u\n",clips);
-    if(clips!=16)return -1;
+    fprintf(stderr,"X5 NVMTL draws %u\n",draws);
+    if(clips!=16 || draws!=16)return -1;
     drain();
     if(enc.cb || enc.pool || retired!=35 || allocated!=retired || g_cmd_begun!=retired ||
        (drained!=1 && drained!=2) || allocated-reuses!=drained)return -1;
