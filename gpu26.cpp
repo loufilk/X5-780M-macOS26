@@ -494,6 +494,9 @@ struct Trial {
         return reported;
     }
 };
+#ifdef X5_EDGES
+#include "native/EdgeTrial.hpp"
+#endif
 #ifndef X5_TRIAL_LIBRARY
 #ifdef X5_MOCK
 int wmain(int argc,wchar_t **argv){

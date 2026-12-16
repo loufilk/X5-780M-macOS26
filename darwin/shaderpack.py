@@ -1,15 +1,18 @@
-"""Produce a private compile-time shader table from the three reviewed translations.
+"""Produce a private compile-time shader table from the reviewed translations.
 The original Metal source and translation validation live in air.py and translate.py.
 """
 from pathlib import Path
 import struct,sys,json,tempfile
 from source import check,digest
 from translate import STAGES,translate
+from edge import MODULE,compile_edge
 ROOT=Path(__file__).resolve().parents[1]
 
-def header(folder):
+def header(folder,edges=False):
+    stages=dict(STAGES)
+    if edges:stages['edge']=('GLCompute',MODULE)
     code=['#pragma once','#include <stdint.h>','#include <string.h>','namespace x5shaders {']
-    for label,(_,pin) in STAGES.items():
+    for label,(_,pin) in stages.items():
         spv=folder/(label+'.spv')
         check(spv.is_file() and 20<=spv.stat().st_size<=65536 and digest(spv)==pin,'changed '+label)
         data=spv.read_bytes()
@@ -20,14 +23,17 @@ def header(folder):
             code.append('    '+','.join(hex(n)+'u' for n in words[pos:pos+8])+',')
         code.append('};')
     code.append('inline const uint32_t *find(const char *name,size_t &length){')
-    for name in STAGES:
+    for name in stages:
         code.append('    if(!strcmp(name,"'+name+'.spv")){length=sizeof('+name+');return '+name+';}')
     code.extend(['    length=0;return nullptr;','}','}',''])
     return '\n'.join(code)
 
-def pack(tmp):
+def pack(tmp,edges=False):
     proof=translate(ROOT/'X5Devices.m',tmp)
-    text=header(tmp)
+    if edges:
+        edge=compile_edge(tmp,proof)
+        proof.update(edge=edge['spv'],edge_source=edge['source'])
+    text=header(tmp,edges)
     path=tmp/'X5Shaders.hpp'
     with path.open('x',encoding='ascii',newline='\n') as f:f.write(text)
     proof['table']=digest(path)
@@ -36,16 +42,17 @@ def selftest():
     base=ROOT/'build';base.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=base) as folder:
         tmp=Path(folder)
-        proof=pack(tmp)
-        for label in STAGES:
+        proof=pack(tmp,True)
+        for label in (*STAGES,'edge'):
             path=tmp/(label+'.spv')
             raw=path.read_bytes()
             for value in (raw[:-4],raw+b'\0'*4,raw[:-1]+bytes([raw[-1]^1])):
                 path.write_bytes(value)
-                try:header(tmp)
+                try:header(tmp,True)
                 except ValueError:pass
                 else:raise AssertionError('accepted changed '+label)
             path.write_bytes(raw)
-        check(header(tmp)==(tmp/'X5Shaders.hpp').read_text(),'non-deterministic table')
-        return dict(proof=proof,rejected=9)
+        check(header(tmp,True)==(tmp/'X5Shaders.hpp').read_text(),'non-deterministic table')
+        check('edge.spv' not in header(tmp),'edge entry leaked into baseline table')
+        return dict(proof=proof,rejected=12)
 if __name__=='__main__':print(json.dumps(selftest()))

@@ -7,8 +7,8 @@ ROOT=Path(__file__).resolve().parents[1]
 SOURCE="931d6d5b46787fac704747b4b6ca6eda07cd55a24a4473788f60b32a2e27dd2a"
 MODULE="2f31a05f76172869ba85fd1a7a6472a274e449fa53a2ce5ba7131d5a28d81f38"
 
-def compile_edge(work):
-    proof=translate(ROOT/'X5Devices.m',work)
+def compile_edge(work,proof=None):
+    if proof is None:proof=translate(ROOT/'X5Devices.m',work)
     header=(ROOT/'native/X5Edge.h').read_text(encoding='utf8')
     text=ast.literal_eval('('+header.split('static const char x5_edge_source[]=',1)[1].split(';\nenum {',1)[0]+')')
     src=work/'edge.metal'
