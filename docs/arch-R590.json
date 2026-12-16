@@ -1,0 +1,316 @@
+{
+  "x86_64": [
+    {
+      "arch": "x86_64",
+      "kind": 2,
+      "platform": 1,
+      "minimum": [
+        26,
+        0,
+        0
+      ],
+      "assessment": "intel_candidate"
+    }
+  ],
+  "arm64": [
+    {
+      "arch": "arm64",
+      "kind": 2,
+      "platform": 1,
+      "minimum": [
+        26,
+        0,
+        0
+      ],
+      "assessment": "no_x86_64"
+    }
+  ],
+  "universal": [
+    {
+      "arch": "x86_64",
+      "kind": 2,
+      "platform": 1,
+      "minimum": [
+        26,
+        0,
+        0
+      ],
+      "assessment": "intel_candidate"
+    },
+    {
+      "arch": "arm64",
+      "kind": 2,
+      "platform": 1,
+      "minimum": [
+        26,
+        0,
+        0
+      ],
+      "assessment": "no_x86_64"
+    }
+  ],
+  "runtime": {
+    "nvmtl/libvulkan.1.4.362.dylib": [
+      {
+        "arch": "x86_64",
+        "kind": 6,
+        "platform": 1,
+        "minimum": [
+          15,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "nvmtl/libvulkan.1.dylib": [
+      {
+        "arch": "x86_64",
+        "kind": 6,
+        "platform": 1,
+        "minimum": [
+          15,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "nvmtl/libvulkan.dylib": [
+      {
+        "arch": "x86_64",
+        "kind": 6,
+        "platform": 1,
+        "minimum": [
+          15,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "nvmtl/libvulkan_radeon.dylib": [
+      {
+        "arch": "x86_64",
+        "kind": 6,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "NVMTLDriver.bundle/Contents/MacOS/air-runtime/libLLVM.dylib": [
+      {
+        "arch": "x86_64",
+        "kind": 6,
+        "platform": 1,
+        "minimum": [
+          14,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "NVMTLDriver.bundle/Contents/MacOS/air-runtime/libzstd.1.dylib": [
+      {
+        "arch": "x86_64",
+        "kind": 6,
+        "platform": 1,
+        "minimum": [
+          14,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "NVMTLDriver.bundle/Contents/MacOS/libnvmtl_translate.dylib": [
+      {
+        "arch": "x86_64",
+        "kind": 6,
+        "platform": 1,
+        "minimum": [
+          10,
+          12,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver": [
+      {
+        "arch": "x86_64",
+        "kind": 8,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "Startup/X5Boot": [
+      {
+        "arch": "x86_64",
+        "kind": 2,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "Startup/X5Mes": [
+      {
+        "arch": "x86_64",
+        "kind": 2,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "Startup/X5Preflight": [
+      {
+        "arch": "x86_64",
+        "kind": 2,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "Startup/X5Ring": [
+      {
+        "arch": "x86_64",
+        "kind": 2,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "X5Devices": [
+      {
+        "arch": "x86_64",
+        "kind": 2,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "X5Queue": [
+      {
+        "arch": "x86_64",
+        "kind": 2,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "X5Render": [
+      {
+        "arch": "x86_64",
+        "kind": 2,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ]
+  },
+  "diagnostics": {
+    "X5Peer": [
+      {
+        "arch": "x86_64",
+        "kind": 2,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "X5Power": [
+      {
+        "arch": "x86_64",
+        "kind": 2,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "X5Roundtrip": [
+      {
+        "arch": "x86_64",
+        "kind": 2,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "X5Sound": [
+      {
+        "arch": "x86_64",
+        "kind": 2,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ],
+    "X5VideoCaps": [
+      {
+        "arch": "x86_64",
+        "kind": 2,
+        "platform": 1,
+        "minimum": [
+          26,
+          0,
+          0
+        ],
+        "assessment": "intel_candidate"
+      }
+    ]
+  }
+}
