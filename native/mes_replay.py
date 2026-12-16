@@ -33,7 +33,7 @@ def exercise(base,archive):
                         HERE/'mes_replay.cpp',obj,'-o',exe],cwd=tmp,env=env,check=True,timeout=90)
         payload=b''.join(data for _,_,data in slices(archive))
         subprocess.run([exe],input=payload,env=env,cwd=tmp,timeout=60,check=True)
-        for case in range(1,23):
+        for case in range(1,33):
             run=subprocess.run([exe,str(case)],input=payload,env=env,cwd=tmp,timeout=60,
                                stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
             check(run.returncode==0 and b'MES failure contained' in run.stdout and

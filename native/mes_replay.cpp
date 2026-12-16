@@ -28,7 +28,13 @@ int main(int argc,char **argv){
         g.fbAperLen=saved;
     }
     test.fault=argc<2?0:unsigned(atoi(argv[1]));
-    assert(test.fault<=22);
+    assert(test.fault<=32);
+    if(test.fault>=23){
+        assert(startMes(test)==2 && test.closed==1 && !test.packets);
+        assert(test.tableReads==264 && !g.gpuReady() && !test.regs.at(0xc807*4));
+        puts("MES failure contained at VMID0 registers");
+        return 0;
+    }
     if(test.fault>=17){
         assert(startMes(test)==2 && test.closed==1);
         assert(!test.registers && !test.packets && !g.gpuReady());

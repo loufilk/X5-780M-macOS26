@@ -148,7 +148,15 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
         return rc;
     }
     assert(*size==in[1]*4 && *size<=16);
-    if(sel==2)memcpy(out,&activeHost->regs.at(in[0]*4),*size);
+    if(sel==2){
+        memcpy(out,&activeHost->regs.at(in[0]*4),*size);
+        const unsigned f=activeHost->fault;
+        if(f>=23 && f<=32){
+            constexpr unsigned pairs[]={0x1713,0x1733,0x16f3,0x15a8,0x15cb};
+            if(in[0]==0x1260+pairs[(f-23)/2]+(f-23)%2)
+                *static_cast<uint32_t *>(out)^=1;
+        }
+    }
     else return activeHost->readVram(in,n,out,size);
     return 0;
 }

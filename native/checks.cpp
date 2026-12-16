@@ -189,5 +189,16 @@ int main(){
             assert(!boot.begin(&a) && !boot.begin(&b));
         }
     }
+    {
+        X5Aperture a{};
+        X5Layout l{X5_GART_VA,0x300000000ull,256*X5_MIB,256*X5_MIB};
+        assert(!x5_aperture(l,&a));
+        l.mc-=256*X5_MIB;
+        assert(x5_aperture(l,&a));
+        l.mc+=16*X5_MIB;
+        assert(!x5_aperture(l,&a));
+        l.mc=X5_GART_VA+X5_GART_ENTRIES*4096ull;
+        assert(x5_aperture(l,&a));
+    }
     puts("X5 host checks passed");
 }
