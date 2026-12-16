@@ -495,6 +495,9 @@ struct Trial {
     }
 };
 #ifdef X5_EDGES
+#if defined(__APPLE__) && defined(X5_DIRECT)
+#define X5_EDGE_PROOF
+#endif
 #include "native/EdgeTrial.hpp"
 #endif
 #ifndef X5_TRIAL_LIBRARY
@@ -510,12 +513,12 @@ int main(){
         if(argc==2 && (!strcmp(argv[1],"--edges-graphics") || !strcmp(argv[1],"--edges-compute"))){
             EdgeTrial e;e.open(argc,argv);e.start();
             for(unsigned i=0;i<X5_EDGE_N;++i)e.grid(i);
-            require(e.verified==X5_EDGE_N && e.made==24 && e.commands==24,"incomplete native edges");
+            require(e.proof.count==X5_EDGE_N && e.verified==X5_EDGE_N && e.made==24 && e.commands==24,"incomplete native edges");
             std::printf("{\"backend\":\"Darwin RADV\",\"edge_grids\":%u,\"dispatches\":%u,\"positions\":9641,"
-                        "\"checked_bytes\":%u,\"service\":%llu,\"parent\":%llu,\"cu\":%llu,\"rb\":%llu,"
+                        "\"checked_bytes\":%u,\"grid_sha256\":[%s],\"service\":%llu,\"parent\":%llu,\"cu\":%llu,\"rb\":%llu,"
                         "\"epoch\":%llu,\"dedicated\":%s,\"start\":%llu,\"submitted\":%llu,\"retired\":%llu,"
                         "\"graphics\":%llu,\"compute\":%llu}\n",
-                        e.verified,e.commands,e.total*X5_EDGE_N,e.snapshot.pin[X5_B_SERVICE],e.snapshot.pin[X5_B_PARENT],
+                        e.verified,e.commands,e.total*X5_EDGE_N,e.proof.items,e.snapshot.pin[X5_B_SERVICE],e.snapshot.pin[X5_B_PARENT],
                         e.snapshot.pin[X5_B_CU],e.snapshot.pin[X5_B_RB],e.previous[X5_P_EPOCH],
                         e.dedicated()?"true":"false",e.first[X5_P_SUBMIT],e.previous[X5_P_SUBMIT],e.previous[X5_P_RETIRED],
                         e.previous[X5_P_GFX]-e.first[X5_P_GFX],e.previous[X5_P_COMPUTE]-e.first[X5_P_COMPUTE]);

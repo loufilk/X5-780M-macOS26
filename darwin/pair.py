@@ -58,7 +58,7 @@ def inspect_runtime(runtime):
                   b'x5_metal_binding_v1' in raw and b'nvmtl_vk_cmd_counts' in raw and b'plugin_submissions' in raw and
                   b'x5_metal_refusals_v1' in raw and b'refusals' in raw and b'setScissorRect:' in raw and
                   b'copyFromBuffer:sourceOffset:sourceBytesPerRow:' in raw and b'roundtrip_pixels' in raw and
-                  b'--metal-edges' in raw and b'metal_3d_grids' in raw and b'x5edge' in raw and
+                  b'--metal-edges' in raw and b'grid_sha256' in raw and b'metal_3d_grids' in raw and b'x5edge' in raw and
                   b'dispatchThreads:threadsPerThreadgroup:' in raw,'Metal progress consumer')
             check({'_MTLCopyAllDevices','_class_getImageName','_CC_SHA256'}<=imports,'probe identity')
             # clang can emit the two vector comparison constants in reverse order.

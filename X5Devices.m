@@ -454,7 +454,7 @@ static int x5BlitTrial(id<MTLDevice> gpu){
         payload,4*X5_BLIT_LENGTH-payload);
     return 0;
 }
-#include "native/X5Edge.h"
+#include "native/X5EdgeProof.h"
 static int x5Edges(id<MTLDevice> gpu){
     NSError *err=nil;
     NSString *program=[NSString stringWithUTF8String:x5_edge_source];
@@ -467,6 +467,7 @@ static int x5Edges(id<MTLDevice> gpu){
     id<MTLCommandQueue> queue=[gpu newCommandQueue];
     if(!queue)return 7;
     unsigned positions=0;
+    X5EdgeProof proof={0};
     for(unsigned i=0;i<X5_EDGE_N;i++)@autoreleasepool {
         const X5EdgeShape *s=&x5_edge_shapes[i];
         id<MTLBuffer> data=[gpu newBufferWithLength:X5_EDGE_BYTES options:MTLResourceStorageModeShared];
@@ -482,12 +483,12 @@ static int x5Edges(id<MTLDevice> gpu){
         [enc endEncoding];
         int rc=x5Complete(cb);
         if(rc)return rc;
-        if(!x5_edge_match(data.contents,X5_EDGE_BYTES,i))return 29;
+        if(!x5_edge_record(&proof,data.contents,X5_EDGE_BYTES,i))return 29;
         positions+=s->grid[0]*s->grid[1]*s->grid[2];
     }
-    if(positions!=9641)return 29;
-    printf("{\"metal_3d_grids\":%u,\"positions\":%u,\"checked_bytes\":%u}\n",
-           X5_EDGE_N,positions,X5_EDGE_N*X5_EDGE_BYTES);
+    if(positions!=9641 || proof.count!=X5_EDGE_N)return 29;
+    printf("{\"metal_3d_grids\":%u,\"positions\":%u,\"checked_bytes\":%u,\"grid_sha256\":[%s]}\n",
+           X5_EDGE_N,positions,X5_EDGE_N*X5_EDGE_BYTES,proof.items);
     return 0;
 }
 typedef enum { X5Clear,X5Draw,X5Compute,X5Native,X5Volumes,X5Edges } X5ModeProbe;

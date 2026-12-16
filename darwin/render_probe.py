@@ -14,10 +14,10 @@ def inspect(file,dylib):
     for word in (b'x5_radv_contract_v1',b'x5_radv_progress_v1',b'x5_radv_binding_v1',b'vk_icdGetInstanceProcAddr',
                  b'vkCmdDispatch',b'vkCmdDraw',b'vkCmdSetScissor',b'raster_pixels',b'guard_bytes',b'roundtrip_pixels',b'vkQueueSubmit',b'vkCmdCopyImageToBuffer',b'vkCmdCopyBufferToImage',
                  b'vkCreateComputePipelines',b'vkCreateGraphicsPipelines',b'vkWaitForFences',b'--native-render',b'--native-compute',
-                 b'--edges-graphics',b'--edges-compute',b'edge_grids',b'checked_bytes'):
+                 b'--edges-graphics',b'--edges-compute',b'edge_grids',b'checked_bytes',b'grid_sha256'):
         check(word in raw,'missing queue entry '+word.decode())
     imports=set(output('llvm-nm','-ju',file).splitlines())
-    check({'_dlopen','_dladdr','_dlsym','_CC_SHA256_Update','__NSGetExecutablePath'}<=imports,'probe identity')
+    check({'_dlopen','_dladdr','_dlsym','_CC_SHA256_Update','_CC_SHA256','__NSGetExecutablePath'}<=imports,'probe identity')
     check(not any(sym.startswith('_vk') for sym in imports),'Vulkan loader dependency')
     return dict(sha256=digest(file),icd=pin,pages=pages)
 def build(rt,sdk,include):
