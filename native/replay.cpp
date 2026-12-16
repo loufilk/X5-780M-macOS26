@@ -143,7 +143,7 @@ struct PhxBringup {
     x5::Startup x5Start;
     x5::Queues x5Queues;
     mutable unsigned layoutReads=0;
-    unsigned loseLayoutAt=0;
+    unsigned loseLayoutAt=0,moveAfter=0;
     bool x5Current(X5Layout &v)const{
         v={fbMcBase,fbPhys,fbSize,fbAperLen};
         return ++layoutReads!=loseLayoutAt && live && x5_valid(v);
@@ -277,6 +277,7 @@ struct PhxBringup {
             fbAper->at(cmdOff+PHX_PSP_GFX_RESP_OFFSET+12)=0xbadd00d;
         }
         fbAper->at(fenceOff)=f.fence_value-(posted==drop);
+        if(moveAfter==posted)fbPhys+=64*X5_MIB;
     }
 #include "Decls.inc"
 };

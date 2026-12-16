@@ -122,6 +122,21 @@ int main(){
         }
     }
     for(unsigned n=1;n<=20;++n){
+        // A completed fence on a valid-looking but relocated window is stale.
+        PhxBringup g(aperture);
+        Channel c(g);
+        Receipt r{};
+        g.moveAfter=n;
+        if(n%2==0)g.reject=n;
+        assert(!BootClient(c,r).start(set,g.x5Epoch()));
+        assert(r.failed==r.calls && r.command==n && r.transport==kIOReturnNotReady);
+        assert(g.posted==n && !g.x5Start.ready() && !g.x5Fw.sealed() && !g.pspStop);
+        assert(!g.x5Start.command() && g.smuMessages==0 && !g.mailbox.held);
+        if(n==1)assert(!g.tmrSize);
+        if(n<=2)assert(!g.tmrSetUp);
+    }
+    puts("20 relocated aperture completions refused");
+    for(unsigned n=1;n<=20;++n){
         PhxBringup g(aperture);
         Channel c(g);
         Receipt r{};

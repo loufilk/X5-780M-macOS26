@@ -354,3 +354,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R305](docs/R305.md) Qualify SMU parameter reads and refuse an unavailable mailbox
 * [R306](docs/R306.md) Preserve the firmware stop across a late ring teardown request
 * [R307](docs/R307.md) Validate the live aperture on both sides of PSP ring creation
+* [R308](docs/R308.md) Reject stale PSP completions after a framebuffer remap
