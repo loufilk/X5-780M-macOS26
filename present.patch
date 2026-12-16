@@ -162,3 +162,85 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
          if (v && t0 > v) { uint64_t ns; absolutetime_to_nanoseconds(t0 - v, &ns); OSAddAtomic64((SInt64)(ns / 1000), &gIopPhaseUsSum); }
      }
      // 8 bytes (two pixels) per access when both sides allow it: half the uncached-side transactions of the dword loop.
+@@ -1539,39 +1597,47 @@
+ static SInt64 gCntSurfMarks, gCntSurfWaits, gCntSurfTimeouts;
+ static int gSurfWaitMaxUs;
+ static const unsigned kSurfGpuWaitMs = 100;   // a GPU that has not finished a composite in 100 ms is hung; flip anyway
+-struct NVSurfPending { unsigned int id; unsigned int seq; };
++// A composite may have more surfaces than the table can hold. Report
++// backpressure to Metal instead of dropping an older GPU writer.
++struct NVSurfPending { unsigned int id; };
+ static NVSurfPending gSurfPend[32];
+-static unsigned int gSurfPendSeq;
+ static IOLock *gSurfPendLock;
+ static IOLock *nvSurfLock()
+ {
+-    if (!gSurfPendLock) { IOLock *l = IOLockAlloc(); if (l && !OSCompareAndSwapPtr(nullptr, l, (void *volatile *)&gSurfPendLock)) IOLockFree(l); }
+-    return gSurfPendLock;
+-}
+-static void nvSurfMark(unsigned int id, bool pending)
+-{
+-    IOLock *l = nvSurfLock();
+-    if (!l || !id) return;
++    IOLock *l=__atomic_load_n(&gSurfPendLock,__ATOMIC_ACQUIRE);
++    if(!l){
++        IOLock *fresh=IOLockAlloc();
++        if(!fresh)return nullptr;
++        if(__atomic_compare_exchange_n(&gSurfPendLock,&l,fresh,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))
++            l=fresh;
++        else IOLockFree(fresh);
++    }
++    return l;
++}
++static bool nvSurfMark(unsigned int id, bool pending)
++{
++    IOLock *l=nvSurfLock();
++    if(!l || !id)return false;
+     IOLockLock(l);
+-    unsigned slot = 32, oldest = 0;
+-    for (unsigned i = 0; i < 32; i++) {
+-        if (gSurfPend[i].id == id) { slot = i; break; }
+-        if (slot == 32 && !gSurfPend[i].id) slot = i;
+-        if (gSurfPend[i].seq < gSurfPend[oldest].seq) oldest = i;
+-    }
+-    if (pending) {
+-        if (slot == 32) slot = oldest;   // 32 surfaces in flight at once is not a compositor; the oldest mark goes
+-        gSurfPend[slot].id = id; gSurfPend[slot].seq = ++gSurfPendSeq;
+-    } else if (slot < 32 && gSurfPend[slot].id == id) {
+-        gSurfPend[slot].id = 0;
+-        IOLockWakeup(l, gSurfPend, false);
++    unsigned slot=32;
++    for(unsigned i=0;i<32;++i){
++        if(gSurfPend[i].id==id){slot=i;break;}
++        if(slot==32 && !gSurfPend[i].id)slot=i;
++    }
++    const bool accepted=!pending || slot<32;
++    if(pending){
++        if(accepted)gSurfPend[slot].id=id;
++    }else if(slot<32 && gSurfPend[slot].id==id){
++        gSurfPend[slot].id=0;
++        IOLockWakeup(l,gSurfPend,false);
+     }
+     IOLockUnlock(l);
+-    OSAddAtomic64(1, &gCntSurfMarks);
++    if(accepted)OSAddAtomic64(1,&gCntSurfMarks);
++    return accepted;
+ }
+ static bool nvSurfWaitReady(unsigned int id)
+ {
+-    IOLock *l = gSurfPendLock;
++    IOLock *l = __atomic_load_n(&gSurfPendLock,__ATOMIC_ACQUIRE);
+     if (!l || !id || !gSurfGpuOn) return true;   // switched off: marks left from before never hold a swap
+     uint64_t start = mach_absolute_time(), deadline = 0;
+     clock_interval_to_deadline(kSurfGpuWaitMs, kMillisecondScale, &deadline);
+@@ -1872,8 +1938,8 @@
+     char nm[32] = { 0 };
+     proc_selfname(nm, sizeof nm);
+     if (strcmp(nm, "WindowServer")) return NVRM_SS_OFF;
+-    if (p->surfaceID) nvSurfMark(p->surfaceID, (p->plane & 1u) != 0);
+-    return 0;
++    if (!p->surfaceID) return nvSurfLock()?0:NVRM_SS_BUSY;
++    return nvSurfMark(p->surfaceID,(p->plane & 1u)!=0)?0:NVRM_SS_BUSY;
+ }
+ static IOReturn nvAccelSurfVram(struct NVRMSurfShareEsc *p, task_t task, unsigned cmd)
+ {

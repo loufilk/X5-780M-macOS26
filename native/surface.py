@@ -31,4 +31,8 @@ def exercise(base):
         gpu=patched('gpu','phxbringup/PhxBringup.cpp')
         section(gpu,'MarkRoute.inc','struct PhxSurfShareEsc {','IOReturn IOAccelPhxNativeClient::doWaitSeq(')
         run('surface_route.cpp')
+        accel=patched('present','phxaccel/accel/nvrm-accel.cpp')
+        section(accel,'MarkTable.inc','struct NVSurfPending {','static bool nvSurfWaitReady(unsigned int id)\n{')
+        section(accel,'MarkEscape.inc','static unsigned nvSurfGpuEscape(', 'static IOReturn nvAccelSurfVram(struct NVRMSurfShareEsc *p, task_t task, unsigned cmd)\n{')
+        run('surface_table.cpp')
 if __name__=='__main__':exercise(Path(sys.argv[1]).resolve())

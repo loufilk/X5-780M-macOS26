@@ -784,12 +784,18 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  }
  - (void)updateFence:(id<MTLFence>)f {}
  - (void)waitForFence:(id<MTLFence>)f { nvmtl_vk_cmd_barrier(&_cb->_c); }
-@@ -5171,7 +5529,7 @@
+@@ -5166,12 +5524,12 @@
+     if (ws < 0) ws = (getprogname() && !strcmp(getprogname(), "WindowServer")) ? 1 : 0;
+     if (internalWait < 0) { const char *e = getenv("NVMTL_WS_WAIT_INTERNAL"); internalWait = e && e[0] == '1'; }
+     [self commit];
+-    // nvmtl_ws_kernel_waits: the swap waits for this composite in NVAccel instead (nvmtl_ws_mark_pending at commit).
++    // Only a complete set of per-buffer acknowledgements delegates this wait.
+     // Without it WindowServer still waits here only for a command buffer that wrote an IOSurface. CoreAnimation's
      // offscreen passes (its set_surface flushes) draw into the plugin's own textures, which only later work on this
      // in-order queue reads; waiting for each of them serialised CPU and GPU, 1.8 ms a frame while a Phone window was
      // dragged (2026-10-21). NVMTL_WS_WAIT_INTERNAL=1 waits for those again.
 -    if (ws && !nvmtl_ws_kernel_waits() && (internalWait || nvmtl_cb_writes_surfaces(self))) [self waitUntilCompleted];
-+    if (ws && !nvmtl_ws_kernel_waits() && (internalWait || _x5SurfaceWrite)) [self waitUntilCompleted];
++    if (ws && !_x5KernelMarked && (internalWait || _x5SurfaceWrite)) [self waitUntilCompleted];
      else [self waitUntilScheduled];
      return self.status != MTLCommandBufferStatusError;
  }

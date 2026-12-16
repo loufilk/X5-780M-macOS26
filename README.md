@@ -420,3 +420,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R371](docs/R371.md) Pin the compositor mark channel to the active RADV device
 * [R372](docs/R372.md) Close the lock-independent mark path on stale wake epochs
 * [R373](docs/R373.md) Retain one same-parent accelerator for the lifetime of a mark channel
+* [R374](docs/R374.md) Preserve pending composites when the accelerator table fills

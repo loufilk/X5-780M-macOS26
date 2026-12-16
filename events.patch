@@ -12,7 +12,40 @@ Base-SHA256: 3d7c515d6067a60536e5ae814466482f26e97e8ee9efd043d162ad8105e6da92
  static inline id<NSCopying> nvmtl_surface_writer_key(NVMTLTexture *t) {
      return nvmtl_surface_plane_key((uint32_t)IOSurfaceGetID(t->_surf), t->_plane);
  }
-@@ -301,6 +297,53 @@
+@@ -101,7 +97,7 @@
+     return atomic_load(&nvmtl_ws_marks_on) == 1;
+ }
+ static const void *const nvmtl_ws_marks_key = &nvmtl_ws_marks_key;
+-static void nvmtl_ws_mark(uint32_t sid, BOOL pending) { (void)nvmtl_vk_surface_gpu_mark(sid, pending); }
++static BOOL nvmtl_ws_mark(uint32_t sid, BOOL pending) { return nvmtl_vk_surface_gpu_mark(sid, pending)==0; }
+ // Marking WindowServer's surfaces newest in VRAM at commit is only safe when NVAccel's page-off waits for a pending
+ // surface (NVAccelSurfaceWait). Without that wait a CPU lock or a copied present pages the surface off while the GPU
+ // is still drawing it: blank window panes, a torn band, a Dock without its icons. Such an accelerator (a package that
+@@ -195,6 +191,7 @@
+ // still in flight took the CPU path (page-off, wait, 8 MB upload) on the compositor's thread, and a 144 Hz desktop ran
+ // at 90 frames a second.
+ static void nvmtl_ws_mark_pending(NVMTLCommandBuffer *cb) {
++    cb->_x5KernelMarked=NO;
+     if (!nvmtl_ws_kernel_waits()) return;
+     NSMutableSet *ids = nil;
+     for (NVMTLSubmissionPart *part in cb->_parts) {
+@@ -218,7 +215,14 @@
+     }
+     @synchronized (nvmtl_ws_lock()) {
+         if (!nvmtl_ws_pending_holds) nvmtl_ws_pending_holds = [NSCountedSet new];
+-        for (NSNumber *n in ids) { [nvmtl_ws_pending_holds addObject:n]; nvmtl_ws_mark(n.unsignedIntValue, YES); }
++        BOOL accepted=ids.count!=0;
++        for (NSNumber *n in ids) {
++            [nvmtl_ws_pending_holds addObject:n];
++            if (!nvmtl_ws_mark(n.unsignedIntValue, YES)) accepted=NO;
++        }
++        // Keep all releases paired, even if a transport error hid an
++        // accepted hold. Never rely on an earlier process-wide probe.
++        cb->_x5KernelMarked=accepted;
+     }
+     objc_setAssociatedObject(cb, nvmtl_ws_marks_key, holds, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+ }
+@@ -301,6 +305,53 @@
      if (on < 0) { const char *e = getenv("NVMTL_SKIP_EMPTY"); on = !(e && e[0] == '0');
          nvlog("commit: empty submission parts %s (NVMTL_SKIP_EMPTY=%s)", on ? "are NOT submitted" : "are submitted as before b78", e ? e : "unset"); }
      return on;
@@ -66,7 +99,7 @@ Base-SHA256: 3d7c515d6067a60536e5ae814466482f26e97e8ee9efd043d162ad8105e6da92
  }
  
  @implementation NVMTLCommandBuffer (EventSubmission)
-@@ -482,6 +525,7 @@
+@@ -482,6 +533,7 @@
      [self nvmtlDispatchHandlers:handlers scheduled:NO];
      _completionReady = YES;
      [_completionCondition broadcast]; [_completionCondition unlock];
@@ -74,7 +107,7 @@ Base-SHA256: 3d7c515d6067a60536e5ae814466482f26e97e8ee9efd043d162ad8105e6da92
  }
  static unsigned nvmtl_gsub_cap(void) {
      static int cap = -1;
-@@ -713,6 +757,7 @@
+@@ -713,6 +765,7 @@
          if (!__atomic_load_n(&_rep, __ATOMIC_ACQUIRE)) __atomic_store_n(&_rep, nvmtl_ep_enter(), __ATOMIC_RELEASE);
          [_completionCondition lock]; _cbstatus = MTLCommandBufferStatusCommitted; [_completionCondition unlock];
          [self nvmtlSealPartWithSignal:nil value:0 restart:NO];
@@ -82,7 +115,7 @@ Base-SHA256: 3d7c515d6067a60536e5ae814466482f26e97e8ee9efd043d162ad8105e6da92
      }
      // the commit's kernel marks can wait for the accelerator lock, so they go in outside the class lock (see
      // nvmtl_ws_mark_pending). This command buffer is committed and holds its queue reservation, but nothing submits it
-@@ -762,7 +807,10 @@
+@@ -762,7 +815,10 @@
  static void nvmtl_pump_buffers(void) {
      static dispatch_once_t once; static dispatch_queue_t worker;
      const BOOL async = nvmtl_async_commit_on();
