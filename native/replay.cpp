@@ -20,7 +20,8 @@
 #include "Frame.inc"
 // Nanosecond host clock. Simulated scheduling delays consume the same budget.
 static uint64_t fakeTime=1,preempt=0,spins=0,sleeps=0;
-static int gHangMs=3000;
+static int gHangMs=3000,gHangKills=0;
+static void OSIncrementAtomic(int *p){assert(p==&gHangKills);++*p;}
 static void nanoseconds_to_absolutetime(uint64_t t,uint64_t *out){*out=t;}
 static uint64_t mach_absolute_time(){return fakeTime;}
 static void absolutetime_to_nanoseconds(uint64_t t,uint64_t *out){*out=t;}
@@ -87,10 +88,8 @@ struct PhxBringup {
     uint64_t tmrOff{},tmrMc{},tmrSize{},fwBufOff{},fwBufMc{},fwBufSize{};
     uint32_t fenceCounter{},tail{},arg{},resp{},flushes{},posted{},startup{};
     unsigned aborts=0,abortedVmid=0;
-    void killWaves(uint32_t vmid,bool all){
-        assert(gpuLock->held && !vmHealthy() && !all);
-        ++aborts;abortedVmid=all?UINT32_MAX:vmid;
-    }
+    uint32_t rlcStatus=2;
+    unsigned enters=0,exits=0;
     uint32_t requestedTmr=X5_TMR_LEN;
     uint32_t reject=0,drop=0,enableReply=1,queries=0;
     bool createTimeout=false;
@@ -117,6 +116,7 @@ struct PhxBringup {
     uint32_t rreg(uint32_t reg)const{
         if(gpuLock->held){
             switch(reg){
+            case kRegRlcSafeMode:return rlcStatus;
             case kRegInvEng17Ack:return ack;
             case 0xc040:case 0xc041:return scratch[reg-0xc040];
             case 0x1260+0x13dd:return rb;
@@ -136,6 +136,16 @@ struct PhxBringup {
     }
     void wreg(uint32_t reg,uint32_t val){
         if(gpuLock->held){
+            if(reg==kRegRlcSafeMode){
+                assert(!vmHealthy() && (val==3 || val==1));
+                if(val==3)++enters;else ++exits;
+                return;
+            }
+            if(reg==kRegSqCmd){
+                assert(!vmHealthy() && (val&0x0fffffff)==0x93 && enters==exits+1);
+                ++aborts;abortedVmid=val>>28;
+                return;
+            }
             assert(reg>=0x28e8 && reg<=0x29b2);
             ctxRegs.at(reg*4)=val;
             if(reg==kRegInvEng17Req)ack=dropFlush?UINT32_MAX:val&0xffff;
@@ -361,6 +371,15 @@ int main(){
         g.hwv[0].binding=binding;
         g.hangCheck();
         assert(g.aborts==1 && g.abortedVmid==8 && !g.vmHealthy());
+        assert(g.enters==1 && g.exits==1);
+        IOLockLock(g.gpuLock);
+        assert(!g.killWaves(7) && !g.killWaves(16));
+        for(uint32_t status : {1u, UINT32_MAX}){
+            g.rlcStatus=status;
+            assert(!g.killWaves(8) && g.aborts==1);
+        }
+        assert(g.enters==3 && g.exits==3);
+        IOLockUnlock(g.gpuLock);
         complete(g,which,seq);
         fakeTime+=6000000000ull;
         g.hangCheck();

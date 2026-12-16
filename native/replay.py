@@ -10,7 +10,7 @@ from apply26 import patch_data,check,digest
 from firmware import slices
 PORT=['clearRing','pspWaitTos','pspRing','pspRunCmd','pspSubmit','fwStage','loadIpFw','pspCtl','pspRaw','smuPoll','smuMessage']
 
-PORT+=['hangCheck','rawFence', 'queueFence', 'adoptQueue']
+PORT+=['killWaves','hangCheck','rawFence', 'queueFence', 'adoptQueue']
 
 PORT+=['ringPut', 'gpuSubmit', 'gpuRetired', 'gpuRetiredLocked']
 
@@ -38,7 +38,9 @@ def prepare(base,tmp):
     (tmp/'VmFields.inc').write_text(fields,encoding='utf8',newline='\n')
     begin=text.index('static constexpr uint32_t kFirstUserVmid')
     end=text.index('static inline void flushLine',begin)
-    (tmp/'VmConstants.inc').write_text(text[begin:end],encoding='utf8',newline='\n')
+    regs=re.findall(r"^static constexpr uint32_t kRegSqCmd = .*?;",text,re.M)
+    check(len(regs)==1,"watchdog constants")
+    (tmp/'VmConstants.inc').write_text(regs[0]+'\n'+text[begin:end],encoding='utf8',newline='\n')
     sleeper = re.findall(r"^static bool x5Wait\([^;{]*?\) \{.*?^\}",text,re.M|re.S)
     check(len(sleeper)==1,"shared wait function")
     (tmp/"Wait.inc").write_text(sleeper[0]+"\n")
