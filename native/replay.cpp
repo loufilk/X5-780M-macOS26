@@ -235,17 +235,20 @@ static void failures(Memory &memory,Inputs &input){
     assert(g.smuMessage(2,0,&status,&a)==kIOReturnBusy && !g.mailbox.held);
     puts("42 command failures and 4 setup failures contained");
 }
-int main(){
+static void readInputs(Inputs &input){
 #ifdef _WIN32
     assert(_setmode(_fileno(stdin),_O_BINARY)!=-1);
 #endif
-    Memory aperture;
-    Inputs input;
     for(unsigned i=0;i<18;i++){
         auto &p=input[i];p.resize(x5::payloads[i].size);
         assert(fread(p.data(),1,p.size(),stdin)==p.size());
     }
     assert(fgetc(stdin)==EOF);
+}
+int main(){
+    Memory aperture;
+    Inputs input;
+    readInputs(input);
     failures(aperture,input);
     for(unsigned i=0;i<2;i++){
         PhxBringup g(aperture);
@@ -258,4 +261,5 @@ int main(){
     puts("Posted and inspected both kernel PM4 routes, wrap and out-of-order retirement");
     puts("Both queue adoption orders passed, 20 invalid proof and topology cases rejected");
     puts("Two complete PSP and SMU replays passed in memory");
+    return 0;
 }

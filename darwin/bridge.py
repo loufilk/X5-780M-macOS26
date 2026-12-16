@@ -1,0 +1,43 @@
+"""Feed actual RADV request bytes into the host-compiled kernel methods. Windows test only."""
+from pathlib import Path
+import json,os,re,shutil,subprocess,sys,tempfile
+from source import check,digest
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'native'))
+from replay import prepare,slices
+
+def bridge(work,include,base,archive):
+    dll=work/'b/src/amd/vulkan/vulkan_radeon.dll'
+    check(os.name=='nt' and dll.resolve().is_relative_to(work) and digest(dll)==(work/'mock.sha256').read_text().strip(),
+          'use the locally built Windows mock')
+    with tempfile.TemporaryDirectory(dir=work) as name:
+        tmp=Path(name)
+        prepare(base,tmp)
+        payload=b''.join(data for _,_,data in slices(archive))
+        env={k:v for k,v in os.environ.items() if not k.upper().startswith(('RADV_','MESA_','X5_','VK_','AMD_'))}
+        env.update(TEMP=name,TMP=name,TMPDIR=name,MESA_SHADER_CACHE_DISABLE='true',MESA_SHADER_CACHE_DIR=name,
+                   XDG_CACHE_HOME=name,RADV_DARWIN_MOCK='1',RADV_DARWIN_MOCK_PROFILE='x5-test',
+                   X5_MOCK_REPLAY='1',ASAN_OPTIONS='detect_leaks=0',UBSAN_OPTIONS='halt_on_error=1')
+        flags=['-O1','-std=c++17','-Wall','-Wextra','-Werror','-Wno-missing-field-initializers',
+               '-I'+str(include),'-I'+name,'-I'+str(ROOT),'-I'+str(tmp/'src'),'-I'+str(tmp/'src/phxbringup')]
+        if os.getenv('X5_SANITIZE')=='1':flags+=['-fsanitize=address,undefined','-fno-sanitize-recover=all']
+        def build(src,extra=()):
+            exe=tmp/(src.stem+'.exe')
+            subprocess.run(['clang++',*flags,*extra,'-municode',src,ROOT/'native/bridge.cpp','-o',exe],
+                           env=env,cwd=tmp,check=True,timeout=120)
+            return exe
+        def case(exe,options,gfx,compute,expected):
+            result=subprocess.run([exe,dll,Path(shutil.which('clang++')).resolve().parent],env={**env,**options},
+                                  cwd=tmp,input=payload,timeout=60,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+            log=result.stdout.decode('utf8','replace')
+            check(result.returncode==0 and expected in log and 'in-process mock kext (no GPU)' in log and
+                  'AddressSanitizer' not in log and 'runtime error:' not in log,log[-1600:])
+            events=[list(map(int,m)) for m in re.findall(r'X5 replay submit (\d+) engine (\d+) ibs (\d+) fence (\d+)',log)]
+            check([e[0] for e in events]==list(range(1,gfx+compute+1)),'noncontiguous submission')
+            check(sum(e[1] for e in events)==compute and all(1<=e[2]<=64 for e in events),'unexpected route')
+            return dict(graphics=gfx,compute=compute,ibs=sum(e[2] for e in events),user_fences=sum(e[3] for e in events))
+        queue=build(ROOT/'native/queue.cpp')
+        result={'single':case(queue,{},2,0,'target regions remained untouched'),
+                'dual':case(queue,{'X5_TEST_SOAK':'1'},129,129,'timeline 258 words 2113536')}
+        return dict(hardware=False,transport='RADV to replayed client and queues',results=result)
+if __name__=='__main__':print(json.dumps(bridge(*(Path(x).resolve() for x in sys.argv[1:]))))

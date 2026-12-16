@@ -1,0 +1,68 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_mock.c
++++ b/src/amd/common/darwin/ac_darwin_mock.c
+@@ -22,6 +22,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <malloc.h>
++#include <windows.h>
+ static int x5_align(void **p, size_t a, size_t n) { *p = _aligned_malloc(n, a);return *p?0:ENOMEM; }
+ #include <string.h>
+ #include <time.h>
+@@ -333,6 +334,35 @@
+    m->x5_unparsed++;
+ }
+ 
++/* Optional synchronous software replay of the patched C++ methods in the test EXE.
++ * Share only validated input bytes, active mapping descriptors and the host fence buffer.
++ * No driver registration, GPU pointers dereferenced, raw trace files or external IPC. */
++typedef uint64_t (*x5_submit_fn)(const void *, size_t, const uint64_t *, unsigned, uint8_t *, uint64_t, uint64_t);
++
++static uint64_t
++x5_bridge(struct mock *m, const uint8_t *in, size_t len, struct mock_bo *fb)
++{
++   union { FARPROC proc; x5_submit_fn fn; } hook;
++   hook.proc = GetProcAddress(GetModuleHandleW(NULL), "x5_submit_host");
++   if (!hook.proc || m->lag_ns)
++      return 0;
++   uint64_t *data = calloc(MOCK_MAX_MAPS, 5 * sizeof(*data));
++   if (!data)
++      return 0;
++   unsigned n = 0;
++   for (unsigned i = 0; i < MOCK_MAX_MAPS; ++i) {
++      const struct mock_map *p = &m->maps[i];
++      if (!p->used)
++         continue;
++      uint64_t row[] = {p->handle, p->va, p->size, p->off, p->flags};
++      memcpy(data + n * 5, row, sizeof(row));
++      ++n;
++   }
++   uint64_t seq = hook.fn(in, len, data, n, fb ? fb->mem : NULL, fb ? fb->size : 0, m->emitted);
++   free(data);
++   return seq;
++}
++
+ static int
+ do_submit(struct mock *m, const uint8_t *in, size_t insz, uint64_t *seq_out)
+ {
+@@ -382,6 +412,10 @@
+       REFUSE(ACD_KR_BAD_ARGUMENT, "} else if (h.fence_handle || h.fence_offset) {");
+    }
+ 
++   const bool replay = getenv("X5_MOCK_REPLAY") != NULL;
++   if (replay && x5_bridge(m, in, insz, fb) != m->emitted + 1)
++      REFUSE(ACD_KR_BAD_ARGUMENT, "kernel software replay declined submit");
++
+    if (getenv("X5_TRACE_IB")) {
+       for (uint32_t i = 0; i < h.num_ibs; ++i) {
+          struct n48n_cs_ib ib;
+@@ -398,7 +432,7 @@
+    else
+       m->x5_gfx++;
+    const uint64_t seq = ++m->emitted;
+-   if (fb)
++   if (fb && !replay)
+       memcpy(fb->mem + h.fence_offset, &seq, sizeof(seq));
+    m->retired_at_submit = retired_before;
+    m->last_submit_ns = mnow();
