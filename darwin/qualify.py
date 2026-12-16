@@ -50,7 +50,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('native/test_results',[runtime/'pair.json'],['rejected 1099 malformed transcripts'])
         run('native/test_session',[runtime/'pair.json'],['rejected 1148 corrupt records across 18 steps'])
         run('native/test_collect',[runtime],['checked 21 runtime files and rejected 46 invalid inputs'])
-        run('native/test_edges',[runtime],['24-step generated fixture','Six alternate shader identities'])
+        run('native/test_edges',[runtime],['24-step generated fixture','Six alternate shader identities','4608 altered digest bits'])
         run('native/test_observation',[runtime],['20-step fixtures only, rejected 172','21-step fixtures only, rejected 145'])
         run('darwin/test_icd',[darwin],['rejected 15'])
         run('darwin/test_air',markers=['rejected 16','six stage swaps'])

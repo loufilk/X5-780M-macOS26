@@ -58,7 +58,7 @@ def runtime_hashes(runtime, pair, version=3):
     check(expected.keys() == FILES.keys(), 'missing runtime roles')
     actual = {}
     capability = {'probe':(b'--metal-edges',b'metal_3d_grids',b'grid_sha256'),
-                      'render':(b'--edges-graphics',b'--edges-compute',b'grid_sha256')}
+                  'render':(b'--edges-graphics',b'--edges-compute',b'grid_sha256')}
     for role, name in FILES.items():
         actual[role] = fingerprint(runtime, name, capability.get(role,()) if version>=6 else ())
         check(expected[role] == actual[role], 'changed '+role)

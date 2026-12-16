@@ -42,10 +42,59 @@ def example6(pair):
     return record, logs
 
 
+def mutations(pair,record,logs):
+    # Recompute the outer text hash after every change. This exercises
+    # semantic checks, not just the integrity of the surrounding file.
+    invalid = 0
+    def reject(mode,text):
+        nonlocal invalid
+        changed=dict(record,stdout={**record['stdout'],mode:digest(text)})
+        try:
+            review(pair,changed,{**logs,mode:text})
+        except (ValueError,KeyError,TypeError):
+            invalid+=1
+        else:
+            raise RuntimeError('accepted invalid record '+mode)
+    changed_bits = 0
+    for mode in ('edges-graphics','edges-compute','metal-edges'):
+        rows = [decode(line) for line in logs[mode].splitlines()]
+        hashes = rows[0]['grid_sha256']
+        for i,h in enumerate(hashes):
+            for bit in range(256):
+                hashes[i] = f'{int(h,16)^(1<<bit):064x}'
+                reject(mode,encode(*rows))
+                changed_bits+=1
+            hashes[i]=h
+            for j in range(i+1,6):
+                hashes[i],hashes[j]=hashes[j],hashes[i]
+                reject(mode,encode(*rows))
+                hashes[i],hashes[j]=hashes[j],hashes[i]
+        for bad in ([],hashes[:-1],hashes+hashes[:1],hashes[::-1],None,hashes[0],['a'*64]*6):
+            rows[0]['grid_sha256']=bad
+            reject(mode,encode(*rows))
+        rows[0]['grid_sha256']=hashes
+        for row in rows:
+            for key,value in tuple(row.items()):
+                for wrong in (None,[],(not value) if type(value) is bool else False):
+                    row[key]=wrong
+                    reject(mode,encode(*rows))
+                row[key]=value
+            reject(mode,encode(*rows).replace('{','{"extra":1,',1))
+        for key in ('service','parent','epoch','rb','cu','retired','submitted'):
+            rows[-1][key]+=1
+            reject(mode,encode(*rows))
+            rows[-1][key]-=1
+        rows[-1]['graphics'],rows[-1]['compute']=rows[-1]['compute'],rows[-1]['graphics']
+        reject(mode,encode(*rows))
+    check(changed_bits==4608 and invalid>4800,'V6 invalid coverage')
+    print('4608 altered digest bits and',invalid-changed_bits,'other edge transcript faults refused')
+
+
 def test(runtime):
     pair = decode(load(runtime/'pair.json'))
     record, logs = example6(pair)
     result = review(pair,record,logs)
+    mutations(pair,record,logs)
     check(result['stages']==24 and result['provider_routes']==12 and result['minimum_submissions']==692 and
           not result['hardware_attested'] and not result['probes_launched'],'V6 totals')
     with tempfile.TemporaryDirectory(dir=runtime.parent) as temp:
