@@ -1,0 +1,90 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_mock.c
++++ b/src/amd/common/darwin/ac_darwin_mock.c
+@@ -61,6 +61,8 @@
+    uint64_t vis_used, hi_used, gtt_used;
+    uint64_t emitted, retired_at_submit, last_submit_ns;
+    uint64_t lag_ns;
++   unsigned x5_ibs, x5_dispatch, x5_draw, x5_acquire, x5_chain, x5_unparsed;
++   uint64_t x5_bytes;
+    uint64_t submits;
+    /* scanout model (ABI 1.1): a 60 Hz OTG frame counter from a timer, VUPDATE-latched flips */
+    uint64_t t0_ns;
+@@ -285,6 +287,51 @@
+    return true;
+ }
+ 
++/* Inspect top-level packet boundaries only. Never follow a link or execute a packet.
++ * The counters describe this fixture, not a security check on command streams. */
++static void
++x5_summarize(struct mock *m, const struct n48n_cs_ib *ib)
++{
++   const uint64_t va = ib->va_start & MOCK_VA_MASK;
++   const uint32_t n = ib->ib_bytes / 4;
++   m->x5_ibs++;
++   m->x5_bytes += ib->ib_bytes;
++   for (int i = 0; i < MOCK_MAX_MAPS; ++i) {
++      const struct mock_map *map = &m->maps[i];
++      if (!map->used || va < map->va || map->size < ib->ib_bytes ||
++          va - map->va > map->size - ib->ib_bytes)
++         continue;
++      const struct mock_bo *bo = find_bo(m, map->handle);
++      if (!bo || !bo->mem || bo->size < map->size || map->off > bo->size - map->size)
++         break;
++      const uint8_t *data = bo->mem + map->off + (va - map->va);
++      uint32_t pos = 0;
++      while (pos < n) {
++         uint32_t header;
++         memcpy(&header, data + 4 * pos, sizeof(header));
++         /* GFX11 type-2 and header-only type-3 NOP padding (sid.h). */
++         if ((header >> 30) == 2 || (header & 0xffffff00u) == 0xffff1000u) {
++            pos++;
++            continue;
++         }
++         uint32_t words = 2 + ((header >> 16) & 0x3fff);
++         if ((header >> 30) != 3 || words > n - pos) {
++            m->x5_unparsed++;
++            return;
++         }
++         switch ((header >> 8) & 0xff) {
++         case 0x15: m->x5_dispatch++; break;
++         case 0x2d: m->x5_draw++; break;
++         case 0x58: m->x5_acquire++; break;
++         case 0x3f: m->x5_chain++; break;
++         }
++         pos += words;
++      }
++      return;
++   }
++   m->x5_unparsed++;
++}
++
+ static int
+ do_submit(struct mock *m, const uint8_t *in, size_t insz, uint64_t *seq_out)
+ {
+@@ -331,6 +378,13 @@
+       REFUSE(ACD_KR_BAD_ARGUMENT, "} else if (h.fence_handle || h.fence_offset) {");
+    }
+ 
++   if (getenv("X5_TRACE_IB")) {
++      for (uint32_t i = 0; i < h.num_ibs; ++i) {
++         struct n48n_cs_ib ib;
++         memcpy(&ib, in + sizeof(h) + i * sizeof(ib), sizeof(ib));
++         x5_summarize(m, &ib);
++      }
++   }
+    const uint64_t retired_before = retired_locked(m);
+    const uint64_t seq = ++m->emitted;
+    if (fb)
+@@ -798,6 +852,10 @@
+    for (uint32_t h = 1; h < N48N_MAX_BOS; h++)
+       if (m->bo[h].used)
+          _aligned_free(m->bo[h].mem);
++   if (m->x5_ibs)
++      fprintf(stderr, "X5 mock IBs %u bytes %llu dispatch %u draw %u acquire %u links %u unparsed %u\n",
++              m->x5_ibs, (unsigned long long)m->x5_bytes, m->x5_dispatch, m->x5_draw,
++              m->x5_acquire, m->x5_chain, m->x5_unparsed);
+    fprintf(stderr, "radv-darwin: mock client closed: %llu submits, %llu seqs\n",
+            (unsigned long long)m->submits, (unsigned long long)m->emitted);
+    pthread_mutex_destroy(&m->lock);

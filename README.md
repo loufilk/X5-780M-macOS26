@@ -158,3 +158,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R120](docs/R120.md) Propagate GPU loss through Vulkan waits without misreporting an ordinary timeout
 * [R121](docs/R121.md) Pin a private three-stage Metal translation table for direct RADV tests
 * [R122](docs/R122.md) Compile translated Metal compute and graphics pipelines in RADV and submit 35 command buffers
+* [R123](docs/R123.md) Count top-level GFX11 commands at the actual RADV mock submit boundary

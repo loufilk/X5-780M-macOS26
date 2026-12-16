@@ -1,5 +1,6 @@
 """Submit the pinned translated shaders to the complete Windows RADV fixture."""
 from pathlib import Path
+import re
 import os,json,shutil,subprocess,sys,tempfile
 from source import check,digest
 from shaderpack import pack,ROOT
@@ -10,7 +11,7 @@ def submit(work,include,tmp,options=None):
           'requires the same trusted local test ICD')
     env={k:v for k,v in os.environ.items() if not k.upper().startswith(('RADV_','MESA_','X5_','VK_','AMD_'))}
     env.update(TEMP=str(tmp),TMP=str(tmp),TMPDIR=str(tmp),MESA_SHADER_CACHE_DISABLE='true',MESA_SHADER_CACHE_DIR=str(tmp),
-               XDG_CACHE_HOME=str(tmp),RADV_DARWIN_MOCK='1',RADV_DARWIN_MOCK_PROFILE='x5-test',
+               XDG_CACHE_HOME=str(tmp),RADV_DARWIN_MOCK='1',RADV_DARWIN_MOCK_PROFILE='x5-test',X5_TRACE_IB='1',
                ASAN_OPTIONS='detect_leaks=0')
     flags=['-fsanitize=address,undefined','-fno-sanitize-recover=all'] if os.getenv('X5_SANITIZE')=='1' else []
     exe=tmp/'shader.exe'
@@ -23,6 +24,11 @@ def submit(work,include,tmp,options=None):
           'AddressSanitizer' not in p.stderr and 'runtime error:' not in p.stderr,p.stderr[-1600:])
     record=json.loads(p.stdout)
     check(record==dict(hardware=False,submissions=35,dispatches=3,clears=16,draws=16,untouched=True),'unexpected work')
+    hits=re.findall(r'X5 mock IBs (\d+) bytes (\d+) dispatch (\d+) draw (\d+) acquire (\d+) links (\d+) unparsed (\d+)',p.stderr)
+    check(len(hits)==1,'missing or duplicate IB report')
+    n,size,comp,draw,acquire,links,gaps=map(int,hits[0])
+    check(n>=35 and size>=n*4 and comp>=3 and draw>=16 and acquire and not gaps,'incomplete top-level packets')
+    record['packets']=dict(ibs=n,bytes=size,dispatch=comp,draw=draw,acquire=acquire,links=links,unparsed=gaps)
     return record
 
 def trial(work,include):

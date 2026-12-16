@@ -25,7 +25,7 @@ def main():
     extract(a.archive,tree)
     apply(tree,a.cobalt,a.phoenix)
     extra(tree)
-    for patch in ['windows','fixture']:
+    for patch in ['windows','fixture','observe']:
         subprocess.run(['git','-c','core.autocrlf=false','apply','--whitespace=nowarn','-'],
                        cwd=tree,input=(HERE/(patch+'.diff')).read_bytes().replace(b'\r\n',b'\n'),
                        env=dict(os.environ,GIT_CEILING_DIRECTORIES=str(out)),check=True)
