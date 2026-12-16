@@ -1,0 +1,52 @@
+{
+  "source": "Windows PnP",
+  "macos_executed": false,
+  "matches": {
+    "gpu": true,
+    "wlan": true,
+    "codec": true,
+    "touchpad": true,
+    "bluetooth": true,
+    "camera": true,
+    "camera0": true,
+    "camera1": true,
+    "lcd": true,
+    "15B9": true,
+    "15BA": true,
+    "15C0": true,
+    "15C1": true,
+    "keyboard_present": true
+  },
+  "panel": {
+    "modes": [
+      {
+        "width": 2560,
+        "height": 1600,
+        "pixel_hz": 554880000,
+        "htotal": 2720,
+        "vtotal": 1700,
+        "hz": 120.0
+      },
+      {
+        "width": 2560,
+        "height": 1600,
+        "pixel_hz": 277440000,
+        "htotal": 2720,
+        "vtotal": 1700,
+        "hz": 60.0
+      }
+    ],
+    "displayid_ranges": [
+      [
+        30,
+        60
+      ],
+      [
+        48,
+        120
+      ]
+    ],
+    "fixed_modes_present": true
+  },
+  "checksum_negatives": 256
+}
