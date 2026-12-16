@@ -88,7 +88,7 @@ struct PhxBringup {
     uint32_t fenceCounter{},tail{},arg{},resp{},flushes{},posted{},startup{};
     unsigned aborts=0,abortedVmid=0;
     void killWaves(uint32_t vmid,bool all){
-        assert(gpuLock->held);
+        assert(gpuLock->held && !vmHealthy() && !all);
         ++aborts;abortedVmid=all?UINT32_MAX:vmid;
     }
     uint32_t requestedTmr=X5_TMR_LEN;
@@ -341,6 +341,34 @@ int main(){
         watchdogIdle(g,i);
         vmTest(g);
     }
+    for(unsigned which=0;which<2;which++){
+        PhxBringup g(aperture);
+        assert(!boot(g,input,false));
+        uint64_t state[X5_MES_WORDS]{};
+        assert(!g.mesState(&g,1,state));
+        adopt(g,0);adopt(g,1);
+        assert(g.vmidAlloc()==1);
+        IOAccelPhxNativeClient c(g);
+        uint64_t va=0x20000,word=0,out[3]={91,92,93};
+        uint32_t dw=4;
+        auto seq=post(g,which,&va,&dw,1);
+        c.lastSeq=c.emitted=seq;
+        const auto binding=g.hwv[0].binding;
+        ++g.hwv[0].binding;
+        fakeTime+=3000000001ull;
+        g.hangCheck();
+        assert(!g.aborts && g.vmHealthy());
+        g.hwv[0].binding=binding;
+        g.hangCheck();
+        assert(g.aborts==1 && g.abortedVmid==8 && !g.vmHealthy());
+        complete(g,which,seq);
+        fakeTime+=6000000000ull;
+        g.hangCheck();
+        assert(g.aborts==1 && !g.gpuRetired() && !g.vmidFree(1,seq));
+        assert(c.wait(seq,out)==kIOReturnIOError && out[0]==91 && out[1]==92);
+        assert(g.gpuSubmit(1,!which,&va,&dw,1,&word)==kIOReturnNotReady && !word);
+    }
+    puts("Both watchdog loss paths rejected delayed completion and retained VM ownership");
     puts("Posted and inspected both kernel PM4 routes, wrap and out-of-order retirement");
     puts("Both queue adoption orders passed, 60 invalid proof, packet, PTE and topology cases rejected");
     puts("Two complete PSP and SMU replays passed in memory");

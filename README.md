@@ -240,3 +240,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R199](docs/R199.md) Reject stale queue markers before ringing either doorbell
 * [R200](docs/R200.md) Exercise the firmware client and translated MES proofs in the RADV bridge
 * [R201](docs/R201.md) Start the queue watchdog on the first pending submission
+* [R202](docs/R202.md) Stop publishing completions after watchdog intervention
