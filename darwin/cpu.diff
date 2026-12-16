@@ -1,0 +1,30 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG downstream delta. Retain Mesa notices.
+--- a/src/amd/addrlib/src/core/addrswizzlersimd.h
++++ b/src/amd/addrlib/src/core/addrswizzlersimd.h
+@@ -59,6 +59,9 @@
+ #include <Windows.h>
+ #endif
+ #include <immintrin.h>
++#if defined(__APPLE__)
++#include <sys/sysctl.h>
++#endif
+ 
+ // Certain compiler versions lack this intrinsic.
+ #if (defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 8) || (_MSC_VER && !defined(_mm256_set_m128i))
+@@ -84,6 +87,15 @@
+     // Use compiler builtins to check for support
+ #if _MSC_VER
+     return IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE);
++#elif defined(__APPLE__)
++    // The cross compiler has no Darwin compiler-rt CPU model object.
++    static const bool available = [] {
++        int enabled = 0;
++        size_t bytes = sizeof(enabled);
++        return sysctlbyname("hw.optional.avx2_0", &enabled, &bytes, nullptr, 0) == 0 &&
++               bytes == sizeof(enabled) && enabled == 1;
++    }();
++    return available;
+ #elif defined(__GNUC__)
+     return __builtin_cpu_supports("avx2");
+ #else
