@@ -24,7 +24,11 @@ def main():
             '-syslibroot',sdk,'-L'+str(sdk/'usr/lib'),'-F'+str(sdk/'System/Library/Frameworks'),
             '-lSystem','-lobjc',*[a for fw in frameworks for a in ('-framework',fw)],
             'devices.o','-o','X5Devices')
-        magic,cpu,_,kind=struct.unpack_from('<4I',(Path(tmp)/'X5Devices').read_bytes())
+        image=(Path(tmp)/'X5Devices').read_bytes()
+        magic,cpu,_,kind=struct.unpack_from('<4I',image)
+        for token in (b'--links',b'--panel-clock',b'AirportMtkBtFw',b'SimpleMtkBtFw',b'FirmwareLoaded',
+                      b'io.miniyv.yt6801ethernet',b'debug.phxfb_refresh_mhz'):
+            if token+b'\0' not in image:raise ValueError('missing probe marker '+token.decode())
         if (magic,cpu,kind)!=(0xfeedfacf,0x1000007,2):raise ValueError('Mach-O architecture or type')
         imports=set(run(env.get('LLVM_NM','llvm-nm'),'-ju','X5Devices').splitlines())
         required={'_MTLCopyAllDevices','_IORegistryEntryIDMatching','_AudioObjectGetPropertyData',

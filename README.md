@@ -4,11 +4,13 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 本项目针对无界 X5HP4NAG（1002:1900 BA、1D05:5008）。当前公开的是原生驱动研究代码，Windows 宿主测试和交叉链接都无法证明 macOS 能启动。请勿把其他机型的成功案例当作这台机器的验证结果。不要运行上游硬件初始化脚本。
 
-[本地社区候选](community/README.md) · MT7922 与 YT6801 离线核对、网络及面板只读探针。尚未在本机 macOS 运行。
+## [R300.2 · MT7922、YT6801 与面板只读检测](community/README.md)
+
+可按需获取并核验上游固定版本的纯 Wi-Fi、Wi-Fi 加蓝牙或有线网卡包。三个方案各用独立目录。检测工具增加 `--links` 和 `--panel-clock`。本次没有更改 GPU 驱动或提供 EFI，联网和面板实际帧率需要真机验证。
 
 ## [R300 · 780M 启动、队列回读和 Metal 验证](docs/R300.md)
 
-[R300.1 检查工具修订](docs/R300.1.md) 修正旧整包脚本对 23 个 RADV 导出的误报，增加独立目录检查。源码和验证步骤请优先使用 R300.1。
+[R300.1 检查工具修订](docs/R300.1.md) 修正旧整包脚本对 23 个 RADV 导出的误报，增加独立目录检查。R300.2 保留这项修订。
 
 **当前是开发者源码预览。X5HP4NAG 尚未在真实 macOS 上完成 GPU 初始化、队列回读或 Metal 加速，暂不适合作为主力系统。**
 
@@ -344,3 +346,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R299](docs/R299.md) Link the Metal and RADV image readbacks to the same Darwin session
 * [R300](docs/R300.md) Rebuild Phoenix kernel modules and verify the full X5 graphics path offline
 * [R300.1](docs/R300.1.md) Share the RADV export audit and verify standalone X5 runtime pairs
+* [R300.2](community/README.md) Integrate pinned MT7922 and YT6801 profiles and read-only link and refresh probes

@@ -22,5 +22,8 @@ def main():
         test('test_r50')
         import sys
         run(sys.executable,'-B',root/'test_io.py')
+        if env.get('X5_NETWORK_ARCHIVES'):
+            archives=Path(env['X5_NETWORK_ARCHIVES']).resolve(strict=True)
+            run(sys.executable,'-B',root/'community/test_network.py',archives,tmp)
         run(sys.executable,'-B',root/'test_r10.py')
 if __name__=='__main__':main()

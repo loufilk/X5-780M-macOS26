@@ -1,15 +1,19 @@
 """Exercise the release archives locally, including wrong variants and component mixes."""
-import argparse
+import argparse, json, subprocess, sys
 from copy import deepcopy
+from unittest.mock import Mock
 from io import BytesIO
 from pathlib import Path
 import plistlib
 import tempfile
 import zipfile
-from network import BUNDLES, ETH, FW, LAYOUT, LIB, PATCH, PIN, WLAN, check, construct, load_archive, package, personality, validate_set
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from community.fetch import ReleaseRedirect, fetch
+from community.network import BUNDLES, ETH, FW, LAYOUT, LIB, PATCH, PIN, WLAN, check, audit_profile, construct, load_archive, package, personality, validate_set
 
 
-def test(archives, work):
+def exercise(archives, work):
     rejected=0
 
     def refuse(run, *args):
@@ -59,9 +63,47 @@ def test(archives, work):
         refuse(package,source,bundle)
         refuse(package,source,tmp/'EFI')
         refuse(package,source,source/'out')
+        for url in ('http://github.com/example','https://github.com.example.org/file'):
+            refuse(ReleaseRedirect().redirect_request,None,None,302,'',{},url)
         for mode in LAYOUT:
             _,checked=construct(bundle/mode,mode)
             check(records[mode]==checked,'round trip')
+            sub=bundle/mode
+            # Fake every response. Host tests must remain offline.
+            opener=Mock()
+            blobs=[(sub/PIN[role]['name']).read_bytes() for role in LAYOUT[mode]]
+            opener.open.side_effect=[BytesIO(blob) for blob in blobs]
+            check(fetch(mode,tmp/('fetch-'+mode),opener)=={mode:checked},'pinned fetch')
+            requested=[call.args[0].full_url for call in opener.open.call_args_list]
+            check(requested==[PIN[role]['url'] for role in LAYOUT[mode]],'unexpected request')
+            bad=tmp/('bad-'+mode)
+            for corrupt in (blobs[-1][:-1],blobs[-1]+b'!',bytes(len(blobs[-1]))):
+                opener.open.side_effect=[BytesIO(blob) for blob in blobs[:-1]+[corrupt]]
+                refuse(fetch,mode,bad,opener)
+                check(not bad.exists(),'partial download published')
+            cli=Path(__file__).resolve().parents[1]/'devices26.py'
+            check(json.loads(subprocess.check_output(
+                [sys.executable,'-B',cli,sub,'--profile',mode],timeout=30))==checked,'public audit')
+            single=tmp/('only-'+mode)
+            check(package(sub,single,mode)=={mode:checked},'one profile from only its inputs')
+            check(list(single.iterdir())==[single/mode],'unexpected sibling profile')
+            for wrong in set(LAYOUT)-{mode}:
+                refuse(audit_profile,sub,wrong)
+            marker=sub/'SimpleMtkBtFw.kext'
+            marker.mkdir()
+            refuse(audit_profile,sub,mode)
+            marker.rmdir()
+            manifest=sub/'profile.json'
+            original=manifest.read_bytes()
+            manifest.write_bytes(original.replace(b'"installed": false',b'"installed": true'))
+            refuse(audit_profile,sub,mode)
+            manifest.write_bytes(original)
+            archive=sub/checked['archives'][0]['name']
+            blob=archive.read_bytes()
+            archive.write_bytes(blob[:-1]+bytes([blob[-1]^1]))
+            refuse(audit_profile,sub,mode)
+            archive.write_bytes(blob)
+            check(audit_profile(sub,mode)==checked,'restored profile')
             modules=[m['bundle'] for m in checked['modules']]
             deps=checked['independent_prerequisites']
             for extra in ['SimpleMtkWlan.kext','SimpleMtkBtFw.kext','SimpleMtkBtPatcher.kext',
@@ -86,4 +128,4 @@ if __name__=='__main__':
     parser.add_argument('archives',type=Path)
     parser.add_argument('scratch',type=Path)
     args=parser.parse_args()
-    test(args.archives.resolve(strict=True),args.scratch.resolve(strict=True))
+    exercise(args.archives.resolve(strict=True),args.scratch.resolve(strict=True))

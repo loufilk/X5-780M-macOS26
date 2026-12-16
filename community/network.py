@@ -108,24 +108,49 @@ def construct(folder, mode):
     return files,meta
 
 
-def package(folder,dest):
-    folder = folder.resolve(strict=True)
+def profile_bytes(record):
+    return (json.dumps(record,indent=2)+'\n').encode('utf8')
+
+
+def audit_profile(folder, mode):
+    """Rebuild the report from the original ZIPs, never trust declared device matches."""
+    check(mode in LAYOUT, 'unknown network profile')
+    folder=folder.resolve(strict=True)
+    expected={PIN[key]['name'] for key in LAYOUT[mode]} | {'profile.json'}
+    entries=list(folder.iterdir())
+    check({p.name for p in entries} == expected, 'incomplete or mixed network profile')
+    check(all(p.is_file() and not p.is_symlink() for p in entries), 'redirected profile')
+    _,record=construct(folder,mode)
+    manifest=folder/'profile.json'
+    data=profile_bytes(record)
+    check(manifest.stat().st_size==len(data) and manifest.read_bytes()==data, 'modified profile manifest')
+    return record
+
+
+def new_directory(dest):
     check(dest.parent.is_dir() and not dest.is_symlink() and not dest.exists(), 'choose a new directory')
-    dest=dest.resolve()
-    check('efi' not in [p.lower() for p in dest.parts] and not dest.is_relative_to(folder),
-          'keep outside EFI and source archives')
+    check('efi' not in [p.lower() for p in dest.absolute().parts+dest.resolve().parts],
+          'keep outside EFI')
+    return dest.resolve()
+
+
+def package(folder,dest,only=None):
+    folder = folder.resolve(strict=True)
+    dest=new_directory(dest)
+    check(not dest.is_relative_to(folder), 'keep outside source archives')
+    check(only is None or only in LAYOUT, 'unknown network profile')
     results={}
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         output=Path(tmp)/'candidates'
         output.mkdir()
-        for mode in LAYOUT:
+        for mode in (LAYOUT if only is None else [only]):
             blobs, record = construct(folder, mode)
             sub=output/mode
             sub.mkdir()
             for name,body in blobs.items():
                 (sub/name).write_bytes(body)
-            (sub/'profile.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf8',newline='\n')
-            results[mode]=record
+            (sub/'profile.json').write_bytes(profile_bytes(record))
+            results[mode]=audit_profile(sub,mode)
         check(not dest.exists(),'output appeared')
         output.rename(dest)
     return results
@@ -135,5 +160,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archives',type=Path)
     parser.add_argument('new_directory',type=Path)
+    parser.add_argument('--profile',choices=LAYOUT)
     args=parser.parse_args()
-    print(json.dumps(package(args.archives,args.new_directory),indent=2))
+    print(json.dumps(package(args.archives,args.new_directory,args.profile),indent=2))

@@ -60,6 +60,13 @@ From linux-firmware (https://gitlab.com/kernel-firmware/linux-firmware, `amdgpu/
 [`LICENSES/LICENSE.amdgpu.txt`](LICENSES/LICENSE.amdgpu.txt): Copyright (C) Advanced Micro Devices, Inc.;
 redistribution in binary form only; no reverse engineering, decompilation or disassembly.
 
+## Optional network profiles
+
+[AirportMtkWlan and AirportMtkBt 2.4.6](https://github.com/Arxusion/AirportMtkWlan/releases/tag/v2.4.6)
+and [YT6801 1.0.13](https://github.com/MiniYv/yt6801-for-macOS/releases/tag/v1.0.13) are obtained separately.
+This repository ships the [release metadata](community/sources.json) and X5 checks only.
+The optional fetch command leaves the original ZIP files intact. Consult each upstream project for its own terms.
+
 ## Not included
 
 - **Apple software.** Nothing from macOS or Xcode is redistributed. In particular NullMoth's `air-opt` (an Apple
