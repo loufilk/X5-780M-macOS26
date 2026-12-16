@@ -429,3 +429,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R380](docs/R380.md) Link the Metal notification path through both kernel endpoints in replay
 * [R381](docs/R381.md) Compare live AMD Vulkan readbacks with independent grid digests
 * [R382](docs/R382.md) Emit comparable readback hashes from the Darwin render and Metal probes
+* [R383](docs/R383.md) Validate a 24-step Darwin session with three independent edge probes
