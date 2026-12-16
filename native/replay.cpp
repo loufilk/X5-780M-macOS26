@@ -129,6 +129,9 @@ struct PhxBringup {
     uint32_t rlcStatus=2;
     unsigned enters=0,exits=0;
     uint32_t requestedTmr=X5_TMR_LEN;
+    mutable unsigned parameterReads=0;
+    unsigned smuMessages=0;
+    uint32_t versionReply=1;
     uint32_t reject=0,drop=0,enableReply=1,queries=0;
     uint32_t rejection=0x104;
     uint64_t pspStop=0;
@@ -186,7 +189,7 @@ struct PhxBringup {
         case PHX_PSP_C2PMSG_64:return control;
         case PHX_PSP_C2PMSG_67:return tail;
         case PHX_SMU_RESP_REG:return resp;
-        case PHX_SMU_ARG_REG:return arg;
+        case PHX_SMU_ARG_REG:++parameterReads;return arg;
         default:assert(false);return 0;
         }
     }
@@ -227,7 +230,8 @@ struct PhxBringup {
         case PHX_SMU_ARG_REG:arg=val;break;
         case PHX_SMU_RESP_REG:resp=val;break;
         case PHX_SMU_MSG_REG:
-            resp=val==0x16?enableReply:1;
+            ++smuMessages;
+            resp=val==0x16?enableReply:versionReply;
             if(val==2 || val==3)arg=0x5300+val;
             break;
         default:assert(false);
@@ -348,6 +352,20 @@ static void failures(Memory &memory,Inputs &input){
     g.smuUsed=true;
     uint32_t status=0,a=0;
     assert(g.smuMessage(2,0,&status,&a)==kIOReturnBusy && !g.mailbox.held);
+    for(uint32_t reply: {0u,0xfeu,0xffu,UINT32_MAX,1u}){
+        PhxBringup t(memory);
+        t.versionReply=reply;
+        uint32_t value=0x1234,code=0x5678;
+        const auto rc=t.smuMessage(3,0,&code,&value);
+        assert(rc==(!reply?kIOReturnTimeout:reply==UINT32_MAX?kIOReturnIOError:kIOReturnSuccess));
+        assert(code==(reply==UINT32_MAX?0:reply) && value==(reply==1?0x5303u:0u));
+        assert(!t.mailbox.held && t.parameterReads==(reply==1) && t.smuMessages==1);
+        if(!reply || reply==UINT32_MAX){
+            assert(t.smuMessage(2,0,&code,&value)==(reply?kIOReturnIOError:kIOReturnBusy));
+            assert(!code && !value && !t.mailbox.held && !t.parameterReads && t.smuMessages==1);
+        }
+    }
+    puts("Five SMU response classes and two blocked follow-ups");
     {
         PhxBringup delayed(memory);
         delayed.drop=1;
