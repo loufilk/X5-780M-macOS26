@@ -18,7 +18,9 @@
 #include "X5BlitTrial.h"
 #include "store_test.hpp"
 #include "group_test.hpp"
+#include "edge_test.hpp"
 int main(){
+    edges::check();
     groups::test();
     store_test::check();
     {
