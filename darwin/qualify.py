@@ -80,7 +80,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
               'fixture shader identity')
         reference=None
         if hardware:
-            run('darwin/reference',['--run-vulkan',include],['verified 2113536 words'])
+            run('darwin/reference',['--run-vulkan',include],['verified 2113536 words','Four image cases, 4437 payload bytes, 61099 unchanged bytes'])
             capture=run('darwin/air_run',['--run-vulkan','--plugin-base',base],structured=True)
             check(capture['plugin_regions']==32 and capture['plugin_submits']==70 and capture['result']==capture['dedicated'] and
                   capture['direct_control'] and all(capture['translation'][k]==pair['translation'][k]

@@ -22,12 +22,16 @@ extern "C" void x5_bind_target(void *);
 #endif
 #define OK(e) do{VkResult err=e; if(err){fprintf(stderr,"failed %s %d\n",#e,err);return 2;}}while(0)
 #define GET(x) auto x=(PFN_##x)proc(instance,#x); if(!x){fprintf(stderr,"missing %s\n",#x);return 1;}
+#if defined(__APPLE__) || defined(X5_REFERENCE)
+#include "Volume.hpp"
+#endif
 #ifdef __APPLE__
 int main(int n,char**args){
    if(n!=2)return 5;
    const bool soak=!strcmp(args[1],"--dual-soak");
    const bool dual=soak || !strcmp(args[1],"--dual-queue");
-   if(!dual && strcmp(args[1],"--native-submit"))return 5;
+   const bool volume=!strcmp(args[1],"--native-volume");
+   if(!dual && !volume && strcmp(args[1],"--native-submit"))return 5;
    x5probe::Provider image{};
    if(!image.load())return 4;
    auto proc=(PFN_vkGetInstanceProcAddr)image.symbol("vk_icdGetInstanceProcAddr");
@@ -41,7 +45,8 @@ int wmain(int n,wchar_t**args){
    if(n!=2)return 5;
    const bool soak=!wcscmp(args[1],L"--soak-reference");
    const bool dual=soak || !wcscmp(args[1],L"--dual-reference");
-   if(!dual && wcscmp(args[1],L"--reference"))return 5;
+   const bool volume=!wcscmp(args[1],L"--volume-reference");
+   if(!dual && !volume && wcscmp(args[1],L"--reference"))return 5;
    HMODULE m=LoadLibraryExW(L"vulkan-1.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
    if(!m)return 4;
    auto proc=(PFN_vkGetInstanceProcAddr)GetProcAddress(m,"vkGetInstanceProcAddr");
@@ -125,6 +130,14 @@ int wmain(int n,wchar_t**args){
    vkGetPhysicalDeviceFeatures2(p,&supported);
    if(!timeline.timelineSemaphore || !sync2.synchronization2)return 5;
    di.pNext=&timeline;
+#if defined(__APPLE__) || defined(X5_REFERENCE)
+   VkPhysicalDeviceFeatures imageFeatures{};
+   if(volume){
+      if(!supported.features.textureCompressionBC)return 5;
+      imageFeatures.textureCompressionBC=VK_TRUE;
+      di.pEnabledFeatures=&imageFeatures;
+   }
+#endif
    VkDevice d{};
    const VkResult created=vkCreateDevice(p,&di,nullptr,&d);
    if(created!=VK_SUCCESS) {
@@ -139,6 +152,41 @@ int wmain(int n,wchar_t**args){
    DEV(vkGetDeviceQueue);DEV(vkCreateFence);DEV(vkDestroyFence);DEV(vkWaitForFences);DEV(vkQueueSubmit);DEV(vkDestroyDevice);
    DEV(vkCreateCommandPool);DEV(vkDestroyCommandPool);DEV(vkAllocateCommandBuffers);DEV(vkBeginCommandBuffer);DEV(vkEndCommandBuffer);
    VkQueue queue=nullptr;vkGetDeviceQueue(d,q,0,&queue);if(!queue)return 1;
+#if defined(__APPLE__) || defined(X5_REFERENCE)
+   if(volume){
+      GET(vkGetPhysicalDeviceMemoryProperties);
+      VkPhysicalDeviceMemoryProperties types{};
+      vkGetPhysicalDeviceMemoryProperties(p,&types);
+      x5volume::Counts counts{};
+#ifdef __APPLE__
+      if(snapshot(d,before,X5_PROGRESS_LEN) || !x5_progress_valid(before))return 9;
+      uint64_t previous[X5_PROGRESS_LEN];memcpy(previous,before,sizeof before);
+#endif
+      for(unsigned i=0;i<X5_PLANE_COUNT;++i){
+         if(auto rc=x5volume::run(p,d,queue,q,vkGetDeviceProcAddr,types,i,counts))return rc;
+#ifdef __APPLE__
+         if(snapshot(d,after,X5_PROGRESS_LEN) || !x5_progress_proves(previous,after,2) ||
+            after[X5_P_COMPUTE]!=previous[X5_P_COMPUTE])return 9;
+         memcpy(previous,after,sizeof after);
+#endif
+      }
+      if(counts.payload!=4437 || counts.preserved!=61099)return 7;
+      vkDestroyDevice(d,nullptr);vkDestroyInstance(instance,nullptr);
+#ifdef __APPLE__
+      printf("{\"backend\":\"Darwin RADV\",\"service\":%llu,\"parent\":%llu,\"cu\":%llu,\"rb\":%llu,"
+             "\"epoch\":%llu,\"start\":%llu,\"submitted\":%llu,\"retired\":%llu,"
+             "\"graphics\":%llu,\"compute\":0,\"planes\":4,\"payload\":%u,\"preserved\":%u}\n",
+             snapshot.pin[X5_B_SERVICE],snapshot.pin[X5_B_PARENT],snapshot.pin[X5_B_CU],snapshot.pin[X5_B_RB],
+             after[X5_P_EPOCH],before[X5_P_SUBMIT],after[X5_P_SUBMIT],after[X5_P_RETIRED],
+             after[X5_P_GFX]-before[X5_P_GFX],counts.payload,counts.preserved);
+#else
+      FreeLibrary(m);
+      fprintf(stderr,"Windows hardware. Four image cases, %u payload bytes, %u unchanged bytes.\n",
+              counts.payload,counts.preserved);
+#endif
+      return 0;
+   }
+#endif
    VkQueue queue2=nullptr;vkGetDeviceQueue(d,secondFamily,0,&queue2);if(!queue2 || (dual && queue==queue2))return 12;
    DEV(vkQueueSubmit2);DEV(vkCreateSemaphore);DEV(vkDestroySemaphore);
    DEV(vkWaitSemaphores);DEV(vkGetSemaphoreCounterValue);
