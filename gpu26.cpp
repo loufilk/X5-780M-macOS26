@@ -10,6 +10,8 @@ extern "C" int x5_plugin_submit(VkQueue,VkCommandBuffer);
 extern "C" int x5_plugin_close(void);
 extern "C" int x5_plugin_transfer(VkCommandBuffer,VkImage,VkBuffer,uint32_t,uint32_t,size_t,size_t,size_t,uint32_t);
 extern "C" int x5_plugin_read(VkCommandBuffer,VkImage,VkBuffer,uint32_t,uint32_t,size_t,size_t,uint32_t);
+extern "C" int x5_plugin_dispatch(VkCommandBuffer,VkPipeline,VkPipelineLayout,VkDescriptorSet,
+                                  VkDescriptorSet,const VkPhysicalDeviceLimits *,uint32_t,int);
 extern "C" int x5_plugin_draw(VkCommandBuffer,uint32_t);
 extern "C" int x5_plugin_clip(VkCommandBuffer,VkPipeline,uint32_t,uint32_t,const VkRect2D *);
 #endif
@@ -53,6 +55,8 @@ struct Trial {
     bool control=false;
     VkQueue asyncQueue{};
 #ifdef X5_PLUGIN_QUEUE
+    VkPipelineLayout dispatchLayout{};
+    VkDescriptorSet second{};
     uint32_t family{},asyncFamily{};
 #endif
     VkCommandBuffer asyncBuffer{};
@@ -96,6 +100,9 @@ struct Trial {
             vkDestroyShaderModule(d,vert,nullptr);
             vkDestroyShaderModule(d,frag,nullptr);
             vkDestroyPipelineCache(d,cache,nullptr);
+#ifdef X5_PLUGIN_QUEUE
+            vkDestroyPipelineLayout(d,dispatchLayout,nullptr);
+#endif
             vkDestroyPipelineLayout(d,layout,nullptr);
             vkDestroyDescriptorPool(d,descriptors,nullptr);
             vkDestroyDescriptorSetLayout(d,desc,nullptr);
@@ -364,7 +371,11 @@ struct Trial {
         li.bindingCount=1;li.pBindings=&binding;OK(vkCreateDescriptorSetLayout(d,&li,nullptr,&desc));
         VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1};
         VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        dpi.poolSizeCount=1;dpi.pPoolSizes=&size;dpi.maxSets=1;OK(vkCreateDescriptorPool(d,&dpi,nullptr,&descriptors));
+        dpi.poolSizeCount=1;dpi.pPoolSizes=&size;dpi.maxSets=1;
+#ifdef X5_PLUGIN_QUEUE
+        dpi.maxSets=2;size.descriptorCount=2;
+#endif
+        OK(vkCreateDescriptorPool(d,&dpi,nullptr,&descriptors));
         VkDescriptorSetAllocateInfo si{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         si.descriptorPool=descriptors;si.descriptorSetCount=1;si.pSetLayouts=&desc;OK(vkAllocateDescriptorSets(d,&si,&set));
         VkDescriptorBufferInfo info{buffer,0,bytes};
@@ -375,6 +386,14 @@ struct Trial {
         VkPushConstantRange range{translated?VK_SHADER_STAGE_COMPUTE_BIT:VK_SHADER_STAGE_FRAGMENT_BIT,0,translated?64u:4u};
         pl.pushConstantRangeCount=1;pl.pPushConstantRanges=&range;
         pl.setLayoutCount=1;pl.pSetLayouts=&desc;OK(vkCreatePipelineLayout(d,&pl,nullptr,&layout));
+#ifdef X5_PLUGIN_QUEUE
+        OK(vkAllocateDescriptorSets(d,&si,&second));
+        write.dstSet=second;vkUpdateDescriptorSets(d,1,&write,0,nullptr);
+        const VkDescriptorSetLayout pair[2]={desc,desc};
+        range={VK_SHADER_STAGE_COMPUTE_BIT,0,64};
+        pl.setLayoutCount=2;pl.pSetLayouts=pair;
+        OK(vkCreatePipelineLayout(d,&pl,nullptr,&dispatchLayout));
+#endif
         load("comp.spv",shader);load("vert.spv",vert);load("frag.spv",frag);
         VkPipelineCacheCreateInfo infoCache{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
         OK(vkCreatePipelineCache(d,&infoCache,nullptr,&cache));
@@ -443,13 +462,22 @@ struct Trial {
         const uint32_t sizeX=128;
         const VkSpecializationInfo spec{2,entries,4,&sizeX};
         if(translated)ci.stage.pSpecializationInfo=&spec;
+#ifdef X5_PLUGIN_QUEUE
+        ci.layout=dispatchLayout;
+#endif
         OK(vkCreateComputePipelines(d,cache,1,&ci,nullptr,&pipe));
+#ifdef X5_PLUGIN_QUEUE
+        begin();
+        require(!x5_plugin_dispatch(cb,pipe,dispatchLayout,set,second,&props.limits,words,translated),"plugin compute");
+#else
         begin();vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipe);
         vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_COMPUTE,layout,0,1,&set,0,nullptr);
         // One dispatch region, zero base group, no buffer offset or deep threadgroup.
-        const uint32_t zero[16]={};
-        if(translated)vkCmdPushConstants(cb,layout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof zero,zero);
-        vkCmdDispatch(cb,words/128,1,1);finish(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
+        const uint32_t region[16]={0,0,0,127,words,1,1};
+        if(translated)vkCmdPushConstants(cb,layout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof region,region);
+        vkCmdDispatch(cb,words/128,1,1);
+#endif
+        finish(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
 #ifdef X5_MOCK
         unchanged();++recorded;
         vkDestroyPipeline(d,pipe,nullptr);pipe=VK_NULL_HANDLE;

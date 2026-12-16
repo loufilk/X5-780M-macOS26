@@ -28,6 +28,7 @@ def trial(tmp,plugin=None,proof=None):
         check(re.findall(r'X5 NVMTL draws (\d+)',p.stderr)==(['16'] if plugin else []),'plugin draw routing')
         check(re.findall(r'X5 NVMTL readbacks (\d+)',p.stderr)==(['32'] if plugin else []),'plugin readback routing')
         check(re.findall(r'X5 NVMTL transfers (\d+)',p.stderr)==(['32'] if plugin else []),'plugin transfer routing')
+        check(re.findall(r'X5 NVMTL dispatches (\d+)',p.stderr)==(['3'] if plugin else []),'plugin dispatch routing')
         expected=('35','33','2') if options else ('35','34','1')
         check(pools==([expected] if plugin else []),'unexpected command pool lifetime')
         calls=[int(n) for n in re.findall(r'X5 NVMTL queue (\d+)',p.stderr)]

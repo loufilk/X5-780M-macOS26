@@ -15,6 +15,7 @@ typedef uint32_t mach_port_t;
 #include "X5Budget.h"
 #include "X5Metal.h"
 #include "MetalTypes.inc"
+#include "AirRegion.h"
 #define NVMTL_WSEQ_BLIND 0xffffffffu
 #define F(name) static PFN_vk##name pvk##name
 F(QueueBindSparse);F(QueueSubmit);F(EndCommandBuffer);F(CreateFence);F(DestroyFence);F(WaitForFences);
@@ -276,7 +277,52 @@ static X5Commands counts(void){
     return a;
 }
 static nvk_cmdbuf enc;
-static unsigned allocated,reuses,drained,clips,draws,copies,rounds;
+static unsigned allocated,reuses,drained,clips,draws,copies,rounds,computes;
+// The offline AIR translator uses a different push ABI than the kext plugin translator.
+// Adapt only the checked uniform compute kernel. Reject malformed parameters before dispatch.
+static PFN_vkCmdPushConstants realPush;
+static PFN_vkCmdDispatch realDispatch;
+static uint32_t nextGroup,queuedBase;
+static int pendingRegion;
+static VKAPI_ATTR void VKAPI_CALL push_region(VkCommandBuffer cb,VkPipelineLayout layout,VkShaderStageFlags stage,
+                                              uint32_t off,uint32_t size,const void *data){
+    uint32_t words[16];
+    if(cb!=enc.cb || !layout || stage!=VK_SHADER_STAGE_COMPUTE_BIT || off || size!=48 || pendingRegion ||
+       !x5_air_region(data,variant,words) || words[0]!=nextGroup || words[1] || words[2] || words[3]!=127 ||
+       words[4]!=8192 || words[5]!=1 || words[6]!=1){enc.encoding_error=1;return;}
+    queuedBase=words[0];pendingRegion=1;
+    realPush(cb,layout,stage,0,sizeof words,words);
+}
+static VKAPI_ATTR void VKAPI_CALL dispatch_region(VkCommandBuffer cb,uint32_t x,uint32_t y,uint32_t z){
+    if(cb!=enc.cb || enc.encoding_error || !pendingRegion || queuedBase!=nextGroup || nextGroup>=64 ||
+       !x || x>64-nextGroup || y!=1 || z!=1){enc.encoding_error=1;return;}
+    pendingRegion=0;nextGroup+=x;
+    realDispatch(cb,x,y,z);
+}
+int x5_plugin_dispatch(VkCommandBuffer cb,VkPipeline pipe,VkPipelineLayout layout,VkDescriptorSet first,
+                       VkDescriptorSet second,const VkPhysicalDeviceLimits *limits,uint32_t words,int air){
+    if(!cb || enc.cb!=cb || !pipe || !layout || !first || !second || !limits ||
+       words!=8192 || limits->maxComputeWorkGroupCount[0]<64 || g_state!=1)return -1;
+    nvk_pipeline p={0};p.pipe=(void *)pipe;p.layout=(void *)layout;
+    snapshots[0]=first;snapshots[1]=second;
+    const uint32_t grid[3]={words,1,1},local[3]={128,1,1};
+    memset(variant,0,sizeof variant);
+    g_lim=*limits;
+    if(air){
+        pendingRegion=0;nextGroup=0;
+        realPush=pvkCmdPushConstants;realDispatch=pvkCmdDispatch;
+        pvkCmdPushConstants=push_region;pvkCmdDispatch=dispatch_region;
+    }
+    nvmtl_vk_cmd_dispatch_threads(&enc,&p,grid,local);
+    if(air){
+        pvkCmdPushConstants=realPush;pvkCmdDispatch=realDispatch;
+        if(nextGroup!=64 || pendingRegion)enc.encoding_error=1;
+    }
+    snapshots[0]=snapshots[1]=VK_NULL_HANDLE;
+    if(enc.encoding_error || enc.nobind || enc.skipped || memcmp(local,variant,sizeof variant))return -1;
+    ++computes;
+    return 0;
+}
 int x5_plugin_transfer(VkCommandBuffer cb,VkImage target,VkBuffer storage,uint32_t w,uint32_t h,
                        size_t size,size_t from,size_t to,uint32_t pitch){
     if(!cb || enc.cb!=cb || !target || !storage || copies!=rounds+1 || g_state!=1)return -1;
@@ -336,6 +382,7 @@ int x5_plugin_begin(VkDevice dev,VkQueue queue,uint32_t family,VkCommandBuffer *
     g_qfam=family;g_dev=dev;g_queue=queue;
 #define BIND(name) do { pvk##name=(PFN_vk##name)gdpa(dev,"vk" #name); if(!pvk##name)return -1; } while(0)
     BIND(CmdCopyBufferToImage);BIND(CmdCopyImageToBuffer);
+    BIND(CmdDispatch);BIND(CmdBindDescriptorSets);
     BIND(CmdDraw);BIND(CmdPushConstants);BIND(CmdSetStencilReference);
     BIND(CmdSetStencilWriteMask);BIND(CmdSetDepthWriteEnable);
     BIND(CmdSetViewport);BIND(CmdSetScissor);BIND(CmdBindPipeline);
@@ -356,7 +403,8 @@ int x5_plugin_close(void){
     fprintf(stderr,"X5 NVMTL draws %u\n",draws);
     fprintf(stderr,"X5 NVMTL readbacks %u\n",copies);
     fprintf(stderr,"X5 NVMTL transfers %u\n",rounds);
-    if(clips!=16 || draws!=16 || copies!=32 || rounds!=32)return -1;
+    fprintf(stderr,"X5 NVMTL dispatches %u\n",computes);
+    if(computes!=3 || clips!=16 || draws!=16 || copies!=32 || rounds!=32)return -1;
     drain();
     if(enc.cb || enc.pool || retired!=35 || allocated!=retired || g_cmd_begun!=retired ||
        (drained!=1 && drained!=2) || allocated-reuses!=drained)return -1;

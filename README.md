@@ -291,3 +291,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R250](docs/R250.md) Run distinct padded texture uploads and readbacks on the 780M
 * [R251](docs/R251.md) Require real Metal buffer to texture to buffer evidence
 * [R252](docs/R252.md) Keep Metal dispatch chunks and partial groups in range
+* [R253](docs/R253.md) Run the Metal compute encoder through both Phoenix queue families

@@ -40,7 +40,27 @@ static VKAPI_ATTR void VKAPI_CALL test_dispatch(VkCommandBuffer c,uint32_t x,uin
     }
     ++count;
 }
+static void region_cases(void){
+    uint32_t words[16];
+    for(uint32_t n=1;n<=1024;n++){
+        uint32_t local[3]={n,1,1},src[12]={8*n,2,1,5*n,1,0,5,1,0,8,2,1};
+        assert(x5_air_region(src,local,words));
+        const uint32_t expected[16]={5,1,0,n-1,8*n,2,1};
+        assert(!memcmp(expected,words,sizeof words));
+        for(int i=0;i<12;i++){
+            src[i]^=0x80000000u;
+            assert(!x5_air_region(src,local,words));
+            assert(!memcmp(expected,words,sizeof words));
+            src[i]^=0x80000000u;
+        }
+    }
+    const uint32_t grid[12]={8192,1,1,0,0,0,0,0,0,64,1,1},local[3]={128,1,1};
+    const uint32_t expected[16]={0,0,0,127,8192,1,1};
+    assert(x5_air_region(grid,local,words) && !memcmp(expected,words,sizeof words));
+    puts("1025 AIR regions, 12288 rejected field mutations");
+}
 static void compute_cases(void){
+    region_cases();
     pvkCmdBindPipeline=test_bind;pvkCmdBindDescriptorSets=test_sets;
     pvkCmdPushConstants=test_push;pvkCmdDispatch=test_dispatch;
     nvk_cmdbuf cb={0};cb.cb=(VkCommandBuffer)&cb;
