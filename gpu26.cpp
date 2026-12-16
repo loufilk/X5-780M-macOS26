@@ -8,6 +8,7 @@
 extern "C" int x5_plugin_begin(VkDevice,VkQueue,uint32_t,VkCommandBuffer *,PFN_vkGetDeviceProcAddr);
 extern "C" int x5_plugin_submit(VkQueue,VkCommandBuffer);
 extern "C" int x5_plugin_close(void);
+extern "C" int x5_plugin_read(VkCommandBuffer,VkImage,VkBuffer,uint32_t,uint32_t,size_t,size_t,uint32_t);
 extern "C" int x5_plugin_draw(VkCommandBuffer,uint32_t);
 extern "C" int x5_plugin_clip(VkCommandBuffer,VkPipeline,uint32_t,uint32_t,const VkRect2D *);
 #endif
@@ -311,6 +312,9 @@ struct Trial {
 #endif
             }
             vkCmdEndRendering(cb);
+#ifdef X5_PLUGIN_QUEUE
+            require(!x5_plugin_read(cb,image,buffer,width,height,bytes,X5_OFFSET,X5_STRIDE),"plugin image readback");
+#else
             b.oldLayout=b.newLayout;b.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
             b.srcAccessMask=b.dstAccessMask;b.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
             vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
@@ -319,6 +323,7 @@ struct Trial {
             copy.bufferOffset=X5_OFFSET;copy.bufferRowLength=X5_STRIDE/4;copy.bufferImageHeight=height;
             copy.imageExtent={width,height,1};
             vkCmdCopyImageToBuffer(cb,image,b.newLayout,buffer,1,&copy);
+#endif
             finish(VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
 #ifdef X5_MOCK
             unchanged();++recorded;continue;

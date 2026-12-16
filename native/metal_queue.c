@@ -246,6 +246,9 @@ static PFN_vkCmdSetStencilReference pvkCmdSetStencilReference;
 static PFN_vkCmdSetStencilWriteMask pvkCmdSetStencilWriteMask;
 static PFN_vkCmdSetDepthWriteEnable pvkCmdSetDepthWriteEnable;
 #include "Graphics.inc"
+static PFN_vkCmdCopyImageToBuffer pvkCmdCopyImageToBuffer;
+static int g_sample_locations;
+#include "Transfers.inc"
 static X5Commands latest;
 static X5Commands counts(void){
     X5Commands a={0};
@@ -253,7 +256,22 @@ static X5Commands counts(void){
     return a;
 }
 static nvk_cmdbuf enc;
-static unsigned allocated,reuses,drained,clips,draws;
+static unsigned allocated,reuses,drained,clips,draws,copies;
+int x5_plugin_read(VkCommandBuffer cb,VkImage src,VkBuffer dst,uint32_t w,uint32_t h,size_t size,
+                   size_t offset,uint32_t pitch){
+    if(!cb || enc.cb!=cb || !src || !dst || g_state!=1)return -1;
+    nvk_image image={0};
+    image.img=(void *)src;image.w=w;image.h=h;
+    image.layout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    image.fmt=VK_FORMAT_B8G8R8A8_UNORM;image.bpp=4;image.mtl_type=2;
+    image.mips=image.layers=image.samples=1;
+    nvk_buffer buffer={0};
+    buffer.buf=(void *)dst;buffer.size=size;
+    int r=nvmtl_vk_cmd_copy_image_to_buffer_level_layer(&enc,&image,0,0,w,h,&buffer,offset,pitch,0,0);
+    if(r || enc.encoding_error || image.layout!=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)return -1;
+    ++copies;
+    return 0;
+}
 int x5_plugin_draw(VkCommandBuffer cb,uint32_t first){
     if(!cb || enc.cb!=cb || !enc.graphics_pipeline || enc.nobind || enc.skip_group ||
        enc.semu_layout || enc.encoding_error || clips!=draws+1 || g_state!=1)return -1;
@@ -283,6 +301,7 @@ int x5_plugin_begin(VkDevice dev,VkQueue queue,uint32_t family,VkCommandBuffer *
     if(g_qfam!=family)drain();
     g_qfam=family;g_dev=dev;g_queue=queue;
 #define BIND(name) do { pvk##name=(PFN_vk##name)gdpa(dev,"vk" #name); if(!pvk##name)return -1; } while(0)
+    BIND(CmdCopyImageToBuffer);
     BIND(CmdDraw);BIND(CmdPushConstants);BIND(CmdSetStencilReference);
     BIND(CmdSetStencilWriteMask);BIND(CmdSetDepthWriteEnable);
     BIND(CmdSetViewport);BIND(CmdSetScissor);BIND(CmdBindPipeline);
@@ -301,7 +320,8 @@ int x5_plugin_begin(VkDevice dev,VkQueue queue,uint32_t family,VkCommandBuffer *
 int x5_plugin_close(void){
     fprintf(stderr,"X5 NVMTL clipped %u\n",clips);
     fprintf(stderr,"X5 NVMTL draws %u\n",draws);
-    if(clips!=16 || draws!=16)return -1;
+    fprintf(stderr,"X5 NVMTL readbacks %u\n",copies);
+    if(clips!=16 || draws!=16 || copies!=32)return -1;
     drain();
     if(enc.cb || enc.pool || retired!=35 || allocated!=retired || g_cmd_begun!=retired ||
        (drained!=1 && drained!=2) || allocated-reuses!=drained)return -1;

@@ -286,3 +286,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R245](docs/R245.md) Honor volume depth and compressed image edges in Vulkan copies
 * [R246](docs/R246.md) Route viewport, graphics pipeline and scissors through the NVMTL encoder
 * [R247](docs/R247.md) Execute the plugin draw encoder on the Windows Phoenix control
+* [R248](docs/R248.md) Execute NVMTL image transitions and readback on the 780M control
