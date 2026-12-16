@@ -224,3 +224,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R183](docs/R183.md) Run the PSP and SMU sequence through one typed transport
 * [R184](docs/R184.md) Link a Darwin file verifier and unique IOKit service probe
 * [R185](docs/R185.md) Drive the patched Darwin startup selectors from the actual client
+* [R186](docs/R186.md) Reserve one connection for the entire firmware transaction

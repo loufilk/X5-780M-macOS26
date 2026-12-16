@@ -33,4 +33,43 @@ public:
     }
     void reset(){__atomic_store_n(&token,uintptr_t(0),__ATOMIC_RELEASE);}
 };
+
+// Each mutating call is serialized by the owning user client's lock. The
+// lifecycle writer drains external methods before reset. Other clients only
+// observe the atomic state and cannot take over an interrupted transaction.
+class BootSession {
+    MesOwner owner;
+    unsigned phase{0};
+public:
+    unsigned state()const{return owner.state();}
+    bool held(const void *who)const{return owner.held(who);}
+    bool sealed()const{return state()==X5_COMPLETE;}
+    unsigned smu()const{return __atomic_load_n(&phase,__ATOMIC_ACQUIRE);}
+    bool begin(const void *who){return owner.begin(who);}
+    bool accepts(const void *who,uint64_t msg,uint64_t arg)const{
+        if(!held(who))return false;
+        switch(smu()){
+        case 0:return msg==3 && !arg;
+        case 1:return msg==2 && !arg;
+        case 2:return msg==0x16 && arg==1;
+        default:return false;
+        }
+    }
+    bool acknowledge(const void *who,uint64_t msg,uint64_t arg,uint64_t status,uint64_t result){
+        if(!accepts(who,msg,arg))return false;
+        if(status!=1 || result>UINT32_MAX || (msg!=0x16 && (!result || result==UINT32_MAX))){
+            owner.release(who);
+            return false;
+        }
+        __atomic_add_fetch(&phase,1u,__ATOMIC_RELEASE);
+        return true;
+    }
+    bool seal(const void *who,bool ready){
+        if(!held(who) || smu()!=3 || !ready)return false;
+        owner.finish();
+        return sealed();
+    }
+    void close(const void *who){owner.release(who);}
+    void reset(){__atomic_store_n(&phase,0u,__ATOMIC_RELEASE);owner.reset();}
+};
 }

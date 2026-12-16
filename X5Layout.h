@@ -3,6 +3,10 @@
 
 // X5HP4NAG private extension to the debug ABI. Both sides check the version.
 #define X5_SEL_LAYOUT 114u
+#define X5_SEL_BOOT 121u
+#define X5_BOOT_V1 UINT64_C(0x583542540001)
+#define X5_BOOT_WORDS 6u
+enum X5BootRequest { X5_BOOT_QUERY, X5_BOOT_BEGIN, X5_BOOT_SEAL };
 #define X5_LAYOUT_V1 0x583501u
 #define X5_MIB (1ull<<20)
 #define X5_TMR_OFF (128*X5_MIB)

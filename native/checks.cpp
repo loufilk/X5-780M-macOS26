@@ -163,5 +163,31 @@ int main(){
             assert(!!x5_one_submit({n,s,d},{n,s+1,d})==(s+d<n));
         }
     }
+    {
+        alignas(8) int a=0,b=0;
+        x5::BootSession boot;
+        assert(!boot.begin(nullptr) && boot.begin(&a) && !boot.begin(&b));
+        assert(!boot.accepts(&b,3,0) && !boot.accepts(&a,2,0) && !boot.accepts(&a,3,1));
+        assert(!boot.seal(&a,true) && !boot.acknowledge(&b,3,0,1,2));
+        boot.close(&b);
+        assert(boot.held(&a) && !boot.acknowledge(&a,3,0,1,0));
+        assert(boot.state()==X5_INTERRUPTED && !boot.begin(&a));
+        for(unsigned lost=0;lost<=3;++lost){
+            boot.reset();
+            assert(boot.begin(&a));
+            unsigned k=0;
+            for(unsigned msg:{3u,2u,0x16u}){
+                assert(boot.smu()==k && boot.accepts(&a,msg,msg==0x16));
+                if(k++==lost){boot.close(&a);break;}
+                assert(boot.acknowledge(&a,msg,msg==0x16,1,0x100));
+                assert(!boot.accepts(&a,msg,msg==0x16));
+            }
+            assert(!boot.seal(&b,true) && !boot.seal(&a,false));
+            assert(boot.seal(&a,true)==(lost==3));
+            boot.close(&a);
+            assert(boot.state()==(lost==3?X5_COMPLETE:X5_INTERRUPTED));
+            assert(!boot.begin(&a) && !boot.begin(&b));
+        }
+    }
     puts("X5 host checks passed");
 }
