@@ -335,7 +335,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        kern_return_t kr = check_io(IOConnectCallScalarMethod(conn, SEL_DBG_ADOPTQ, in, 6, NULL, NULL), "adopt queue");
        printf("adopt gfx queue -> kr 0x%x\n", kr);
     }
-@@ -755,10 +872,45 @@
+@@ -755,10 +872,52 @@
     printf("SDMA control write to VRAM: 0x%08x (want 6e6e6e6e)\n", vr(TESTBUF + 0x200));
  }
  
@@ -366,6 +366,13 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
  {
 -   if (open_kext()) return 1;
 -   if (argc < 2) { fprintf(stderr, "mesboot gart|mes|kiq|all\n"); return 2; }
++#ifdef X5_PAIRED_MES
++   if(argc!=3 || strcmp(argv[1],"x5-start") || strcmp(argv[2],"--acknowledge-device-writes"))return 2;
++   if(open_kext())return 1;
++   int rc=x5_start();
++   IOServiceClose(conn);
++   return rc;
++#else
 +   if(argc<2){fprintf(stderr,"mesboot x5-start | dump | claim\n");return 2;}
 +   if(open_kext())return 1;
 +   if(!strcmp(argv[1],"x5-start")){
@@ -383,7 +390,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     int all = !strcmp(argv[1], "all");
     if (getenv("MESBOOT_MC") && *getenv("MESBOOT_MC") == '1') use_mc = 1;
     if (!strcmp(argv[1], "db") && argc >= 4) { printf("db +0x%llx <- %llu kr=0x%x\n", strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0), db(strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0))); IOServiceClose(conn); return failed; }
-@@ -772,7 +924,10 @@
+@@ -772,7 +931,10 @@
        printf("claim -> kr 0x%x\n", check_io(IOConnectCallScalarMethod(conn, 113, in, 1, NULL, NULL), "claim"));
     }
     if (!strcmp(argv[1], "gfx")) {   // MES already running (after kiqsched): continue its ring where the last run left it
@@ -395,3 +402,10 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        printf("sched ring: wptr=%u seq=%llu\n", sch_wptr, (unsigned long long)sch_seq);
        gfx_via_mes();
     }
+@@ -784,4 +946,5 @@
+    if (all || !strcmp(argv[1], "kiq")) kiq_test();
+    IOServiceClose(conn);
+    return failed;
+-}
++#endif
++}

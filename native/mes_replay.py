@@ -4,18 +4,21 @@ import os,sys,subprocess,shutil,tempfile,json
 from replay import prepare,patch_data,digest,HERE,ROOT,check
 from pins import images
 
-def compile_mes(base,tmp,env,flags):
-    target=tmp/'IOKit';target.mkdir()
-    shutil.copyfile(HERE/'mes_iokit.h',target/'IOKitLib.h')
+def stage_mes(base,tmp):
     for file,pin in json.loads((HERE/'mes_inputs.json').read_text()).items():
         data=(base/'tools/phxctl'/file).read_bytes().replace(b'\r\n',b'\n')
         check(digest(data)==pin,'unexpected '+file)
         (tmp/file).write_bytes(data)
     src=base/'tools/phxctl/mesboot.c'
     (tmp/src.name).write_bytes(patch_data('mes',src.name,src.read_bytes()))
+def compile_mes(base,tmp,env,flags):
+    target=tmp/'IOKit';target.mkdir()
+    shutil.copyfile(HERE/'mes_iokit.h',target/'IOKitLib.h')
+    stage_mes(base,tmp)
+    src=tmp/'mesboot.c'
     obj=tmp/'mes.o'
     subprocess.run([env.get('CC','clang'),'-std=gnu11','-O1','-Wall','-Wextra','-Werror',
-                    '-Dmain=x5_mes_entry','-I'+str(tmp),'-I'+str(ROOT),*flags,'-c',src.name,'-o',obj],
+                    '-Dmain=x5_mes_entry','-DX5_PAIRED_MES','-Wno-unused-function','-I'+str(tmp),'-I'+str(ROOT),*flags,'-c',src.name,'-o',obj],
                    cwd=tmp,env=env,check=True,timeout=60)
     return obj
 

@@ -180,8 +180,12 @@ static int startMes(MesHost &host){
     assert(!activeHost);
     activeHost=&host;
     char app[]="mesboot",mode[]="x5-start";
-    char *args[]={app,mode,nullptr};
-    int result=x5_mes_entry(2,args);
+    char confirm[]="--acknowledge-device-writes",other[]="dump";
+    char *args[]={app,mode,confirm,nullptr};
+    char *bad[]={app,other,confirm,nullptr};
+    assert(x5_mes_entry(1,args)==2 && x5_mes_entry(2,args)==2 && x5_mes_entry(3,bad)==2);
+    assert(!host.closed && !host.writes);
+    int result=x5_mes_entry(3,args);
     activeHost=nullptr;
     return result;
 }
