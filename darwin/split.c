@@ -18,7 +18,27 @@ static int record(void *ctx,uint32_t sel,const uint64_t *si,uint32_t n,const voi
     so[0]=++calls;
     return 0;
 }
+static void plans(void){
+    struct drm_amdgpu_cs_chunk_ib ib={.ib_bytes=32,.va_start=0x10000};
+    struct drm_amdgpu_cs_chunk a={.chunk_id=AMDGPU_CHUNK_ID_IB,.length_dw=sizeof(ib)/4,.chunk_data=(uintptr_t)&ib};
+    struct drm_amdgpu_cs_chunk b={0};
+    uint64_t chunks[]={(uintptr_t)&a,(uintptr_t)&b};
+    struct acd_cs_plan p;
+    const uint32_t dependency[]={AMDGPU_CHUNK_ID_DEPENDENCIES,AMDGPU_CHUNK_ID_SCHEDULED_DEPENDENCIES};
+    for(unsigned i=0;i<2;++i){
+        b.chunk_id=dependency[i];b.length_dw=0;
+        assert(!acd_cs_plan_init(&p,1,0,2,chunks));
+        acd_cs_plan_fini(&p);
+        b.length_dw=1;b.chunk_data=(uintptr_t)&a;
+        assert(acd_cs_plan_init(&p,1,0,2,chunks)==-EINVAL && !p.ibs);
+    }
+    for(unsigned i=0;i<3;++i){
+        ib.ring=(i==0);ib.ip_instance=(i==1);ib.ip_type=i==2?2:0;
+        assert(acd_cs_plan_init(&p,1,0,1,chunks)==-EINVAL && !p.ibs);
+    }
+}
 int main(void){
+    plans();
     struct acd_kext_ops ops={.call=record};
     struct acd_kext *k=acd_kext_create(&ops,NULL);
     struct n48n_cs_ib ib[257]={0};
