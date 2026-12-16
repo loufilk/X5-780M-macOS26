@@ -457,7 +457,42 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
              out->timing_pool = timing;
              pvkCmdResetQueryPool(out->cb, timing, 0, 2);
              pvkCmdWriteTimestamp(out->cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timing, 0);
-@@ -6308,8 +6428,9 @@
+@@ -5863,7 +5983,19 @@
+         }
+         if (pre->n && pr == VK_SUCCESS) cbs[ncb++] = pre->cb.cb;
+         else {
+-            if (pre->n) { g_pre_fail++; nvlog("vk: pre-submit prologue End -> %d - %u uploads/fills (%llu bytes) LOST, the GPU keeps the old bytes", pr, pre->n, pre->bytes); }
++            if (pre->n) {
++                // No work was submitted. Never draw with a missing upload or a skipped private clear.
++                g_pre_fail++;
++                if(pr==VK_ERROR_DEVICE_LOST)g_state=-1;
++                pthread_mutex_unlock(&nvmtl_submit_mutex);
++                pvkDestroyFence(g_dev,fence,NULL);
++                nvmtl_cmd_retire(&pre->cb);
++                nvmtl_cmd_retire(c);
++                nvmtl_pre_drop(pre);
++                pre->begun=0;
++                nvlog("vk: skipped dependent submit after upload finalization failure %d",pr);
++                return -1;
++            }
+             nvmtl_cmd_retire(&pre->cb); nvmtl_pre_drop(pre); pre->begun = 0;
+         }
+     }
+@@ -5874,11 +6006,12 @@
+     const uint64_t sE = nvmtl_perf_now();
+     if (pt[0]) { pt[1] = pt[0] + (sA - pt[0]) + (sD - sC); pt[2] = pt[1] + (sB - sA) + (sE - sD); pt[3] = pt[2] + (sC - sB); }
+     result = g_state == 1 ? pvkQueueSubmit(g_queue, 1, &si, fence) : VK_ERROR_DEVICE_LOST;
++    // Publish device loss before another host thread can submit to this queue.
++    if(result!=VK_SUCCESS)g_state=-1;
+     pthread_mutex_unlock(&nvmtl_submit_mutex);
+     pt[4] = nvmtl_perf_now();
+     g_cmd_submitted++;
+     if (result != VK_SUCCESS) {
+-        g_state = -1;
+         nvlog("vk: queue submit -> %d; disabling backend and retaining uncertain in-flight resources", result);
+         return -2;
+     }
+@@ -6308,8 +6441,9 @@
  #endif
  static void nvmtl_copy_from_surface(void *dst, const void *src, size_t n)
  {
@@ -469,7 +504,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
          nvmtl_copy_surface_stream(dst, src, n); return;
      }
  #endif
-@@ -6997,7 +7118,7 @@
+@@ -6997,7 +7131,7 @@
          VkComputePipelineCreateInfo pi = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, NULL, 0,
                                            stage, layout, VK_NULL_HANDLE, -1 };
          VkPipeline pipeline = VK_NULL_HANDLE;

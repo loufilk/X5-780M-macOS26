@@ -50,7 +50,7 @@
   "src/nmplugin/nvmtl_sass_params.h": "ff15bbb34c45ef3ac916ad08b9eea203bd3b0991aeb1fcb213db0150e182d51e",
   "src/nmplugin/nvmtl_tex_upload.h": "3c46589d1578c9782ccd720bdbae50e16de580a404aa8116c40ae6ab0b4f9c11",
   "src/nmplugin/nvmtl_visibility_sum_spv.h": "978a002c34c91235dac75b7673ac2c49f1114de994f28e9d440332a16618e627",
-  "src/nmplugin/nvmtl_vk.c": "84a4bdad45608c4848fbe47f269145c7958aba3362015621834698b154ba143e",
+  "src/nmplugin/nvmtl_vk.c": "6521ac2b42dab3e4e65fa951ad584dc875e64086b316f5d66af9d9290dc9d9a5",
   "src/nmplugin/nvmtl_vk.h": "88b148b33fe6610cdcf9253ebc6b1e0d6dec8bd706712fb17a510bdb2e5a0cff",
   "src/nmplugin/NVMTLDevice.m": "57f2121bf0c505293e2e2f46528e4002bc4c2d995b69067ba3718bc582b5ac1d",
   "src/nmplugin/NVMTLDevice_contract.m": "2a64f438e93aaf9a466116006c29a2d6fbd39c2a784dd63b6c8cb0e2b0ccf20e",
