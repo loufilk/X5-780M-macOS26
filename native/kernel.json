@@ -132,7 +132,7 @@
     "X5Wave.h": "578f5a3b1d8a6c0a151f430e2a080d99a33d3cd474f6522fc24a9cbe3877a5a6"
   },
   "imports": {
-    "phxbringup": "e5523ba9c2d4f3e73807d7ca9a29bd8f0b3e702d88a6860508869c653049f4b6",
+    "phxbringup": "7369734ba46043f1d7c80af463a536ec8258a49478ddc3623ccb143a1fbac65e",
     "phxaccel": "b3b5529acd955c566e6ebbe2b883f20fc7d03facb0b1570c1b02c360ed9f4011"
   }
 }

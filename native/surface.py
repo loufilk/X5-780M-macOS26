@@ -28,4 +28,7 @@ def exercise(base):
         metal=patched('metal','nmplugin/nvmtl_vk.c')
         section(metal,'MarkLink.inc','static io_connect_t g_phx_mark_conn;', '/* 1 when NVAccel publishes NVAccelSurfaceWait')
         run('surface_link.c')
+        gpu=patched('gpu','phxbringup/PhxBringup.cpp')
+        section(gpu,'MarkRoute.inc','struct PhxSurfShareEsc {','IOReturn IOAccelPhxNativeClient::doWaitSeq(')
+        run('surface_route.cpp')
 if __name__=='__main__':exercise(Path(sys.argv[1]).resolve())

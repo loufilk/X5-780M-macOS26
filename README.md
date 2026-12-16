@@ -419,3 +419,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R370](docs/R370.md) Gate power transitions on both engines at the last nanosecond
 * [R371](docs/R371.md) Pin the compositor mark channel to the active RADV device
 * [R372](docs/R372.md) Close the lock-independent mark path on stale wake epochs
+* [R373](docs/R373.md) Retain one same-parent accelerator for the lifetime of a mark channel
