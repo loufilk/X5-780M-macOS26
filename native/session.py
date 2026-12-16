@@ -22,11 +22,15 @@ def number(value, low=1, high=MAX-1):
     return value
 
 
-def hashes(pair):
+def hashes(pair, version=3):
     base = identity(pair)
     check(set(pair['startup']) == set(STARTUP), 'unexpected startup set')
     base.update({key: pair['startup'][key]['sha256'] for key in STARTUP})
     base['translator'] = pair['resources']['translator']
+    if version >= 6:
+        # Include the entire local manifest rather than only the executable
+        # payloads. JSON object order and formatting are not identity.
+        base['manifest'] = digest(json.dumps(pair,sort_keys=True,separators=(',',':'),allow_nan=False))
     check(all(type(h) is str and re.fullmatch('[0-9a-f]{64}', h) for h in base.values()) and
           len(set(base.values())) == len(base), 'bad or repeated pair digest')
     return base
@@ -110,7 +114,7 @@ def review(pair, record, stdout):
     check(set(stdout) == set(order), 'missing or unexpected log')
     expected_exits = dict.fromkeys(order, 0)
     exact(record, dict(schema=version, target=TARGET, system='macOS 26 x86_64', order=list(order),
-                       hashes=hashes(pair), exit=expected_exits, stdout={k: digest(stdout[k]) for k in order}))
+                       hashes=hashes(pair,version), exit=expected_exits, stdout={k: digest(stdout[k]) for k in order}))
     exact(record['exit'], expected_exits)
     bound, last = startup(stdout)
     capture = dict(schema=2, system=record['system'], target=TARGET, hashes=identity(pair),

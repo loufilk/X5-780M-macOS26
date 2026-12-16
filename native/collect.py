@@ -15,14 +15,21 @@ FILES = {'driver': 'nvmtl/libvulkan_radeon.dylib', 'plugin': MAC+'NVMTLDriver',
          **{name: 'Startup/'+name for name in STARTUP}}
 
 
-def fingerprint(runtime, name):
+def fingerprint(runtime, name, required=()):
     path = runtime/name
     check(path.is_relative_to(runtime) and '..' not in Path(name).parts and
           path.resolve(strict=True) == path and path.is_file(), 'missing or redirected '+name)
     with path.open('rb') as src:
         before = os.fstat(src.fileno())
         check(stat.S_ISREG(before.st_mode) and 0 < before.st_size <= 256 << 20, 'invalid size '+name)
-        value = hashlib.file_digest(src, 'sha256').hexdigest()
+        if required:
+            check(before.st_size <= 16 << 20, 'oversized session tool '+name)
+            data = src.read(before.st_size+1)
+            check(len(data)==before.st_size and all(key in data for key in required),
+                  'missing edge command or readback output in '+name)
+            value = hashlib.sha256(data).hexdigest()
+        else:
+            value = hashlib.file_digest(src, 'sha256').hexdigest()
         after = os.fstat(src.fileno())
     current = path.stat(follow_symlinks=False)
 
@@ -46,15 +53,19 @@ def dependencies(pair):
     return names
 
 
-def runtime_hashes(runtime, pair):
+def runtime_hashes(runtime, pair, version=3):
     expected = hashes(pair)
     check(expected.keys() == FILES.keys(), 'missing runtime roles')
     actual = {}
+    capability = {'probe':(b'--metal-edges',b'metal_3d_grids',b'grid_sha256'),
+                      'render':(b'--edges-graphics',b'--edges-compute',b'grid_sha256')}
     for role, name in FILES.items():
-        actual[role] = fingerprint(runtime, name)
+        actual[role] = fingerprint(runtime, name, capability.get(role,()) if version>=6 else ())
         check(expected[role] == actual[role], 'changed '+role)
     for name, checksum in dependencies(pair).items():
         check(fingerprint(runtime, name) == checksum, 'changed '+name)
+    if version>=6:
+        actual['manifest'] = hashes(pair,version)['manifest']
     return actual
 
 
@@ -80,7 +91,7 @@ def collect(runtime, logs):
     check({p.name for p in logs.glob('*.stdout')} == {k+'.stdout' for k in order}, 'unexpected stdout files')
     output = {k: load(logs/(k+'.stdout')) for k in order}
     record = dict(schema=version, target=supplied['target'], system=supplied['system'], order=list(codes),
-                  exit=codes, hashes=runtime_hashes(runtime, pair), stdout={k: digest(v) for k, v in output.items()})
+                  exit=codes, hashes=runtime_hashes(runtime, pair, version), stdout={k: digest(v) for k, v in output.items()})
     return record, review(pair, record, output)
 
 
