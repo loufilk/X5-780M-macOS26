@@ -297,3 +297,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R256](docs/R256.md) Validate three PCI windows before touching layout registers
 * [R257](docs/R257.md) Exercise the patched PCI driver entry and teardown methods in isolation
 * [R258](docs/R258.md) Gate IOKit registration on DMA readback and power registration
+* [R259](docs/R259.md) Preserve a possible PSP owner across timeout and stop

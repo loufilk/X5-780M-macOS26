@@ -293,7 +293,8 @@ static void failures(Memory &memory,Inputs &input){
     g.live=true;g.control=0;
     assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnNotReady && !g.ringMc);
     g.control=PHX_MBOX_TOS_READY;g.createTimeout=true;
-    assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnTimeout && g.ringMc);
+    assert(!g.x5DmaSeen);
+    assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnTimeout && g.ringMc && g.x5DmaSeen);
     assert(g.x5Start.step()==Step::Failed && !g.mailbox.held && !g.posted);
     g.smuUsed=true;
     uint32_t status=0,a=0;
@@ -302,7 +303,7 @@ static void failures(Memory &memory,Inputs &input){
         PhxBringup delayed(memory);
         delayed.drop=1;
         delayed.queries=1;
-        assert(delayed.pspRing(1,X5_RING_OFF,out)==kIOReturnSuccess);
+        assert(delayed.pspRing(1,X5_RING_OFF,out)==kIOReturnSuccess && delayed.x5DmaSeen);
         preempt=6100000000ull;
         assert(delayed.pspSubmit(0x50,out)==kIOReturnTimeout);
         assert(out[0]==UINT32_MAX && out[1]==6100025 && !delayed.mailbox.held);

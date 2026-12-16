@@ -51,7 +51,9 @@ static void attempt(IOPCIDevice &dev,bool allow=false,IOService *other=nullptr,u
         assert(driver.hdpFlushDword==0x400 && dev.props.at("VRAM,totalMB")==256);
         assert(sim.configWrites==((before&4)?0u:1u));
         assert(driver.props.at("phx-pci-cmd-before")==before && driver.props.at("phx-pci-cmd-after")==dev.cmd);
-        driver.stop(provider);driver.stop(provider);++accepted;
+        driver.stop(provider);driver.stop(provider);
+        assert(dev.cmd==before && sim.configWrites==((before&4)?0u:2u));
+        ++accepted;
     }else{
         assert(!sim.published && !sim.events && sim.configWrites==writes);
         assert(dev.cmd==before && !dev.props.count("model") && !dev.props.count("VRAM,totalMB"));
@@ -61,9 +63,27 @@ static void attempt(IOPCIDevice &dev,bool allow=false,IOService *other=nullptr,u
     assert(!sim.live && !sim.pm);
     sim={};
 }
+static void pin_test(bool allocated){
+    IOPCIDevice dev;PhxBringup service;
+    assert(service.start(&dev) && dev.cmd==6);
+    IOBufferMemoryDescriptor backing;
+    if(allocated)service.sysBuf=&backing;
+    else service.x5DmaSeen=true;
+    service.stop(&dev);service.stop(&dev);
+    assert(service.stopped && service.refs==2 && dev.refs==2 && !sim.pm && !service.hangCall);
+    assert(dev.cmd==6 && sim.configWrites==1 && sim.live==3 && backing.refs==1);
+    for(const auto &m:dev.maps)assert(m.refs==2);
+    // Dispose only these in-memory stand-ins. There is no driver unpin method.
+    for(auto &m:dev.maps)m.release();
+    dev.release();service.release();IOLockFree(service.smuLock);IOLockFree(service.gpuLock);
+    service.free();dev.balanced();assert(!sim.live);
+    sim={};
+}
 int main(){
+    pin_test(false);pin_test(true);
+    puts("PSP and page table holds retained across stop");
     IOPCIDevice d;
-    attempt(d,true);attempt(d,true);
+    attempt(d,true);d.cmd=6;attempt(d,true);
     IOService other;
     attempt(d,false,&other);
     sim.off=true;attempt(d);
