@@ -1,0 +1,62 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -202,7 +202,7 @@
+    }
+ 
+    r = acd_kext_query_topology(kext, topology);
+-   if (!env_is_1("RADV_DARWIN_MOCK") && (r || !x5_session(&h, &info, topology)))
++   if (r || !x5_session(&h, &info, topology))
+       return r ? r : -ENODEV;
+    if (r == -EINVAL) {
+       /* Old PhxBringup/Navi48 or mock without a profile: unchanged canned path. */
+--- a/src/amd/common/darwin/ac_darwin_mock.c
++++ b/src/amd/common/darwin/ac_darwin_mock.c
+@@ -600,8 +600,8 @@
+          goto out;
+       }
+       m->hello = true;
+-      sout[0] = N48N_ABI_VERSION | (sin[1] ? (uint64_t)N48N_ABI_MINOR << 16 : 0);
+-      sout[1] = 603;
++      sout[0] = N48N_ABI_VERSION | (sin[1] ? (uint64_t)12 << 16 : 0);
++      sout[1] = 34;
+       sout[2] = N48N_MAX_IBS;
+       sout[3] = 8;
+       *nsout = 4;
+@@ -611,8 +611,8 @@
+       struct n48n_info inf;
+       memset(&inf, 0, sizeof(inf));
+       inf.abi_version = N48N_ABI_VERSION;
+-      inf.kext_build = 603;
+-      inf.reserved[2] = N48N_ABI_MINOR;
++      inf.kext_build = 34;
++      inf.reserved[2] = getenv("X5_BAD_ABI") ? 11 : 12;
+       inf.flags = N48N_INFO_S1B_POSITIVE | N48N_INFO_NATIVE_BOOT;
+       inf.vmid = 8;
+       inf.gb_addr_config = acd_canned_gb_addr_config(acd_canned_device());
+@@ -642,10 +642,21 @@
+    case PHX_SEL_TOPOLOGY: {
+       const char *profile = getenv("RADV_DARWIN_MOCK_PROFILE");
+       if (!profile || !*profile) { kr = ACD_KR_UNSUPPORTED; goto out; }
+-      if (strcmp(profile, "hp-760m")) { kr = ACD_KR_NOT_PERMITTED; goto out; }
++      if (strcmp(profile, "x5-test")) { kr = ACD_KR_NOT_PERMITTED; goto out; }
+       NEED(shape(0, 0, 0, sizeof(struct phx_topology)));
+-      memcpy(stout, &phx_hp_760m, sizeof(phx_hp_760m));
+-      *stoutsz = sizeof(phx_hp_760m);
++      /* Host-only deterministic fixture, never exposed by IOKit. */
++      struct phx_topology test = {
++         .version=1, .flags=3, .vendor=0x1002, .device=0x1900, .revision=0xba,
++         .subvendor=0x1d05, .subdevice=0x5008, .num_shader_engines=1,
++         .num_shader_arrays_per_engine=2, .num_cu_per_sh=6, .num_rb_pipes=4,
++         .enabled_rb_pipes_mask=15, .cu_active_number=12, .cu_bitmap={{63,63}}
++      };
++      if (getenv("X5_BAD_BOARD"))
++         test.subdevice = 0x5009;
++      if (getenv("X5_STALE_TOPOLOGY"))
++         test.flags = PHX_TOPOLOGY_CAPTURED;
++      memcpy(stout, &test, sizeof(test));
++      *stoutsz = sizeof(test);
+       break;
+    }
+    case ACD_SEL_READ_REGS: {
