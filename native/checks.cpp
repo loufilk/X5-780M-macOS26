@@ -252,5 +252,26 @@ int main(){
         assert(checks==6561);
         puts("6561 scissor bounds checked");
     }
+    {
+        X5Blit a{0,0,0,256,144,1,0,0,0,0,1,256,1280,184320,184832,0};
+        assert(x5_blit_shape(a));
+        for(auto field:{&X5Blit::x,&X5Blit::y,&X5Blit::z,&X5Blit::w,&X5Blit::h,&X5Blit::d,
+                        &X5Blit::level,&X5Blit::baseLevel,&X5Blit::slice,&X5Blit::baseSlice,
+                        &X5Blit::offset,&X5Blit::row}){
+            X5Blit bad=a;bad.*field=UINT64_MAX;assert(!x5_blit_shape(bad));
+        }
+        a.volume=1;a.depth=16;a.length=UINT64_MAX;a.perImage=184320;
+        unsigned total=0;
+        for(unsigned i=0;i<6;++i)for(unsigned z=0;z<=16;++z)for(unsigned count=0;count<=17;++count){
+            a.z=z;a.d=count;a.level=i;
+            unsigned limit=(16u>>i)?(16u>>i):1u;
+            assert(!!x5_blit_shape(a)==(count && z+count<=limit));++total;
+        }
+        a.z=0;a.d=2;a.level=0;a.perImage=UINT64_MAX;
+        assert(!x5_blit_shape(a));
+        a.perImage=0;a.row=0;assert(!x5_blit_shape(a));
+        assert(total==1836);
+        puts("1836 volume copy shapes checked");
+    }
     puts("X5 host checks passed");
 }
