@@ -24,6 +24,12 @@ struct Host {
         case X5_SEL_LAYOUT:
             assert(n == 1 && got == 4 && in[0] == X5_LAYOUT_V1);
             memcpy(out, &live, sizeof(live)); break;
+        case X5_SEL_BOOT:
+            assert(n == 3 && got == 6 && in[0] == X5_BOOT_V1 && in[1] <= 2);
+            assert(in[2] == (in[1] ? 9 : 0));
+            out[0] = X5_BOOT_V1; out[1] = 9; out[2] = in[1];
+            out[3] = in[1] == 1; out[4] = in[1] == 2 ? 3 : 0; out[5] = in[1] == 2;
+            break;
         case 101:
             assert(n == 2 && got == 4 && in[0] == 1 && in[1] == X5_RING_OFF);
             out[0] = 0x80000000; out[1] = live.mc + X5_RING_OFF; break;

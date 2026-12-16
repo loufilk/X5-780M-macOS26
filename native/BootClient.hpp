@@ -1,11 +1,13 @@
 #pragma once
 #include "ImageSet.hpp"
 #include "PhxNativeABI.h"
+#include "X5Mes.h"
 
 namespace x5client {
 // The transport receives only the fixed operation shapes in this client.
 // Never auto-retry a call after losing the reply, even on an interrupt.
 struct Receipt {
+    uint64_t epoch{};
     unsigned calls{}, chunks{}, bytes{}, loads{}, last{}, failed{};
     uint32_t driver{}, pmfw{}, transport{};
     bool acknowledged{};
@@ -14,7 +16,7 @@ struct Receipt {
 template<class Transport> class BootClient {
     Transport &io;
     Receipt &r;
-    uint64_t reply[4]{};
+    uint64_t reply[X5_BOOT_WORDS]{};
     bool invoke(uint32_t op, const uint64_t *in, uint32_t n, uint32_t want,
                 const uint8_t *bytes = nullptr, uint32_t count = 0) {
         memset(reply, 0, sizeof(reply));
@@ -23,6 +25,15 @@ template<class Transport> class BootClient {
         r.failed = ++r.calls;
         r.transport = io.call(op, in, n, bytes, count, reply, got);
         return !r.transport && got == want;
+    }
+    bool session(unsigned op, unsigned state) {
+        const uint64_t in[] = {X5_BOOT_V1, op, r.epoch};
+        if (!invoke(X5_SEL_BOOT, in, 3, X5_BOOT_WORDS) || reply[0] != X5_BOOT_V1 ||
+            !reply[1] || (r.epoch && reply[1] != r.epoch) || reply[2] != state ||
+            reply[3] != (op == X5_BOOT_BEGIN) || reply[4] != (op == X5_BOOT_SEAL ? 3u : 0u) ||
+            reply[5] != (op == X5_BOOT_SEAL)) return false;
+        r.epoch = reply[1];
+        return true;
     }
     bool result(){
         return !reply[0] && reply[1] <= UINT32_MAX &&
@@ -71,7 +82,8 @@ public:
     bool start(const ImageSet &set) {
         if (r.calls || !set.data(17)) return false;
         X5Layout l{}, verified{};
-        if (!probe(l)) return false;
+        if (!probe(l) || !session(X5_BOOT_QUERY, X5_IDLE) ||
+            !session(X5_BOOT_BEGIN, X5_RESERVED)) return false;
         const uint64_t ring[] = {1, X5_RING_OFF};
         if (!invoke(PHXN_SEL_DBG_PSP_RING, ring, 2, 4) ||
             reply[0] > UINT32_MAX || (reply[0] & 0x8000ffff) != 0x80000000 ||
@@ -96,6 +108,7 @@ public:
         if (!smu(3, 0, &r.driver) || !smu(2, 0, &r.pmfw) || !smu(0x16, 1, nullptr))
             return false;
         if (!readLayout(verified) || !x5_same(l, verified)) return false;
+        if (!session(X5_BOOT_SEAL, X5_COMPLETE)) return false;
         r.failed = 0;
         r.acknowledged = true;
         return true;

@@ -72,7 +72,7 @@ struct PhxBringup {
     uint64_t x5Epoch()const{return x5Queues.epoch();}
     bool x5Live(uint64_t t)const{return x5Queues.current(t);}
     bool vmHealthy()const{return !vmFaulted;}
-    bool gpuReady() const{return x5Start.ready() && x5Queues.ready();}
+    bool gpuReady() const{return x5Fw.sealed() && x5Start.ready() && x5Queues.ready();}
     IOLock mailbox;
     IOLock *smuLock=&mailbox;
     bool mmio=true,smuUsed=false,tmrSetUp=false,live=true;
@@ -220,8 +220,12 @@ static IOReturn boot(PhxBringup &g,Inputs &input,bool raw){
     }
     if((r=g.pspCtl(2,0,out)))return r;
     uint32_t status=0,a=0;
-    for(unsigned msg:{3,2,0x16})
+    assert(g.x5Fw.begin(&g));
+    for(unsigned msg:{3,2,0x16}){
         if((r=g.smuMessage(msg,msg==0x16,&status,&a)))return r;
+        assert(g.x5Fw.acknowledge(&g,msg,msg==0x16,status,a));
+    }
+    assert(g.x5Fw.seal(&g,g.x5Start.ready()));
     assert(status==1 && g.startup==2 && g.x5Start.ready() && g.posted==20+g.queries);
     assert(g.pspRing(2,0,out)==kIOReturnNotPermitted);
     return kIOReturnSuccess;

@@ -65,6 +65,14 @@ int main(){
         assert(session(a,X5_BOOT_BEGIN,0) && session(a,X5_BOOT_BEGIN,epoch+1));
         assert(!session(a,X5_BOOT_BEGIN,epoch) && words[2]==X5_RESERVED && words[3]);
         assert(session(b,X5_BOOT_BEGIN,epoch) && !words[3]);
+        const uint64_t ring[]{1,X5_RING_OFF};
+        unsigned n=4;
+        assert(b.call(PHXN_SEL_DBG_PSP_RING,ring,2,nullptr,0,words,n)==kIOReturnNotPermitted);
+        assert(!g.ringMc && !g.posted);
+        const uint64_t early[]{0x16,1};
+        n=2;
+        assert(a.call(PHXN_SEL_DBG_SMU,early,2,nullptr,0,words,n)==kIOReturnNotPermitted);
+        assert(!g.smuUsed);
         assert(session(a,X5_BOOT_SEAL,epoch) && session(b,X5_BOOT_SEAL,epoch));
         g.x5Fw.close(&a.client);
         assert(!session(b,X5_BOOT_QUERY,epoch) && words[2]==X5_INTERRUPTED);
@@ -82,6 +90,7 @@ int main(){
         if (i == 25) g.enableReply = 0;
         const bool ok = BootClient(channel, r).start(set);
         assert(channel.calls == r.calls && !g.mailbox.held);
+        assert(g.x5Fw.sealed() == ok);
         assert(ok == !i && r.acknowledged == ok && g.x5Start.ready() == ok);
         if (i) {
             assert(r.failed == r.calls && g.startup != 2);
