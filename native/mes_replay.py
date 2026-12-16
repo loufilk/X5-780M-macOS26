@@ -50,6 +50,13 @@ def exercise(base,archive):
         for epoch,line in enumerate(lines[:4],1):
             check(json.loads(line)==dict(rows[0],epoch=epoch),("wake scheduler receipt",line))
         print(lines[4].decode())
+        for index,mask in enumerate((1,2,3,0,0,1,2),1):
+            trial=subprocess.run([exe,"--drain",str(index)],input=payload,env=env,cwd=tmp,timeout=60,
+                                 stdout=subprocess.PIPE,check=True)
+            lines=trial.stdout.decode().splitlines()
+            check(len(lines)==2 and json.loads(lines[0])==rows[0] and
+                  lines[1]==f"Queue drain {index} pending {mask} online {int(not mask)}",("drain",index,lines))
+        print("Seven paired queue drains after live method replay, hardware=false")
         for case in range(1,102):
             run=subprocess.run([exe,str(case)],input=payload,env=env,cwd=tmp,timeout=60,
                                stdout=subprocess.PIPE,stderr=subprocess.STDOUT)

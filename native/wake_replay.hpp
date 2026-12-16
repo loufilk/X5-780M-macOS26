@@ -73,3 +73,39 @@ static void wakeReplay(PhxBringup &g){
     fprintf(stderr,"70 stale operations rejected across 32-bit fence rollover\n");
     puts("Four firmware and scheduler generations, eight queue submissions, hardware=false");
 }
+
+static void drainReplay(PhxBringup &g,unsigned test){
+    assert(test>=1 && test<=7);
+    startVerified(g);
+    MesHost host(g);
+    assert(!startMes(host));host.verify();
+    assert(g.vmidAlloc()==1);
+    const uint64_t va=0x20000;
+    const uint32_t dw=4;
+    const bool delayed=test>=4,success=delayed && test<6;
+    const auto mask=delayed?1u<<(test%2):test;
+    for(unsigned q=0;q<2;++q){
+        auto seq=post(g,q,&va,&dw,1);
+        if(!(mask&(1u<<q)))complete(g,q,seq);
+        else if(delayed){
+            onDelay=&g.fbAper->at(g.gq[q].fenceOff);
+            delayedSeq=seq;
+            preempt=success?18999999:19000000;
+        }
+    }
+    const auto start=fakeTime,ring=g.ringMc;
+    const auto vm=g.hwv[0].binding;
+    assert(!g.setPowerState(0,g.pci) && !onDelay);
+    assert(fakeTime-start==(success?19999999:20000000));
+    assert(g.waiting==(success?0u:mask) && g.drainFailed!=success && !g.queuePublished);
+    assert(!g.setPowerState(1,g.pci) && !g.gpuReady());
+    if(success){
+        assert(g.x5Live(2) && !g.isSleeping && g.vmHealthy() && !g.ringMc);
+        assert(g.hwv[0].binding==vm+1 && g.vmidFree(1,2));
+    }else{
+        assert(!g.x5Epoch() && g.isSleeping && !g.vmHealthy() && g.ringMc==ring);
+        assert(!g.vmidFree(1,2) && g.hwv[0].binding==vm);
+        for(auto &q:g.gq)assert(q.ready && q.tail==1);
+    }
+    printf("Queue drain %u pending %u online %u\n",test,g.waiting,unsigned(g.registryOnline));
+}

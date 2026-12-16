@@ -9,6 +9,7 @@ int main(int argc,char **argv){
     Memory aperture;
     PhxBringup g(aperture);
     if(argc==2 && !strcmp(argv[1],"--wake")){wakeReplay(g);return 0;}
+    if(argc==3 && !strcmp(argv[1],"--drain")){drainReplay(g,unsigned(atoi(argv[2])));return 0;}
     startVerified(g);
     MesHost test(g);
     {
