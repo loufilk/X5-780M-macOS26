@@ -4,25 +4,45 @@ from source import check
 from pathlib import Path
 import argparse,json,os,subprocess,tempfile
 ROOT=Path(__file__).resolve().parent.parent
-def trial(tmp):
-    proof=translate(ROOT/'X5Devices.m',tmp)
+def trial(tmp,plugin=None,proof=None):
+    if proof is None:proof=translate(ROOT/'X5Devices.m',tmp)
     env=dict(os.environ,TMP=str(tmp),TEMP=str(tmp),TMPDIR=str(tmp))
     env.pop('X5_TEST_COMPUTE',None)
     args=['-I'+env['X5_VULKAN_INCLUDE']] if env.get('X5_VULKAN_INCLUDE') else []
+    if plugin:
+        import sys
+        sys.path.insert(0,str(ROOT/'native'))
+        from metal_queue import compile_queue
+        env.pop('NVRM_FLUSH_TIMEOUT_MS',None)
+        obj=compile_queue(plugin,Path(env['X5_VULKAN_INCLUDE']),tmp,env,[])
+        args+=['-DX5_PLUGIN_QUEUE','-pthread',obj]
     subprocess.run([env.get('CXX','clang++'),'-std=c++17','-O2','-Wall','-Wextra','-Werror','-DX5_AIR',
         '-Wno-missing-field-initializers','-I'+str(ROOT),*args,ROOT/'gpu26.cpp','-lvulkan-1','-o','trial.exe'],
         env=env,cwd=tmp,check=True,timeout=90)
-    result=json.loads(subprocess.check_output([tmp/'trial.exe'],env=env,cwd=tmp,timeout=60))
+    def run(options):
+        import re
+        p=subprocess.run([tmp/'trial.exe'],env={**env,**options},cwd=tmp,timeout=60,capture_output=True,text=True)
+        check(not p.returncode,p.stderr[-1200:])
+        calls=[int(n) for n in re.findall(r'X5 NVMTL queue (\d+)',p.stderr)]
+        check(calls==(list(range(1,36)) if plugin else []),'unexpected plugin submit trace '+str(calls[-3:]))
+        return json.loads(p.stdout)
+    result=run({})
     check(result==dict(cache_imports=1,draw_pixels=589824,clear_pixels=589824,words=8192,
                        metal_simd=32,requested32_passed=True,requested64_passed=True),'readback failed')
-    dual=json.loads(subprocess.check_output([tmp/'trial.exe'],env={**env,'X5_TEST_COMPUTE':'1'},cwd=tmp,timeout=60))
+    dual=run({'X5_TEST_COMPUTE':'1'})
     check(dual==result,'dedicated compute readback failed')
-    return dict(backend='Windows Vulkan',translation=proof,result=result,dedicated=dual)
+    if plugin:
+        # Reuse one compiled shader set for both execution paths.
+        direct=trial(tmp,None,proof)
+        check(result==direct['result'] and dual==direct['dedicated'],'plugin versus direct mismatch')
+    return dict(backend='Windows Vulkan',plugin_submits=70 if plugin else 0,direct_control=bool(plugin),
+                translation=proof,result=result,dedicated=dual)
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--run-vulkan',action='store_true',required=True)
-    cli.parse_args()
+    cli.add_argument('--plugin-base',type=Path,help='nullarc source for NVMTL queue dispatch')
+    cfg=cli.parse_args()
     check(os.name=='nt','Windows only')
     base=ROOT/'build';base.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=base) as tmp:
-        print(json.dumps(trial(Path(tmp))))
+        print(json.dumps(trial(Path(tmp),cfg.plugin_base.resolve() if cfg.plugin_base else None)))
