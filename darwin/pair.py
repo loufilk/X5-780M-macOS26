@@ -14,6 +14,10 @@ def local(root,rel):
     path=root/rel
     check(path.is_file() and path.resolve()==path,'missing or redirected '+rel)
     return path
+def probe_flags(rt):
+    return ['-D'+key+'="'+digest(local(rt.resolve(),file))+'"' for key,file in
+            [('X5_PLUGIN_SHA',PLUGIN),('X5_RADV_SHA','nvmtl/libvulkan_radeon.dylib')]]
+
 def pair(runtime,work):
     root=runtime.resolve(strict=True)
     src=work/'b/src/amd/vulkan/libvulkan_radeon.dylib'
@@ -41,6 +45,8 @@ def pair(runtime,work):
             check({'_OBJC_CLASS_$_NVMTLDevice','_x5_metal_progress_v1'}<=exports and
                   b'x5_radv_progress_v1' in raw,'Metal progress export')
         else:
+            check(all(digest(local(root,f)).encode() in raw for f in (PLUGIN,'nvmtl/libvulkan_radeon.dylib')),
+                  'Metal image pairing')
             check(b'x5_metal_progress_v1' in raw and b'verified_buffers' in raw,'Metal progress consumer')
             check({'_MTLCopyAllDevices','_class_getImageName','_CC_SHA256'}<=imports,'probe identity')
             # clang can emit the two vector comparison constants in reverse order.

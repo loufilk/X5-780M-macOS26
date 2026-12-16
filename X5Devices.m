@@ -247,11 +247,34 @@ static int x5Compute(id<MTLDevice> gpu){
 #include <limits.h>
 #include <objc/runtime.h>
 #include "X5Provider.h"
+// A standalone syntax-check build has no associated images and cannot qualify
+// an arbitrary installed provider. The assembly step supplies both digests.
+#ifndef X5_PLUGIN_SHA
+#define X5_PLUGIN_SHA "0000000000000000000000000000000000000000000000000000000000000000"
+#endif
+#ifndef X5_RADV_SHA
+#define X5_RADV_SHA "0000000000000000000000000000000000000000000000000000000000000000"
+#endif
+static bool x5Image(const char *path,const char *expected){
+    NSString *name=[NSString stringWithUTF8String:path];
+    if(!name || !expected || strlen(expected)!=64)return false;
+    NSDictionary *attr=[[NSFileManager defaultManager] attributesOfItemAtPath:name error:nil];
+    const unsigned long long n=[attr[NSFileSize] unsignedLongLongValue];
+    if(!n || n>(128u<<20) || ![attr[NSFileType] isEqual:NSFileTypeRegular])return false;
+    NSData *data=[NSData dataWithContentsOfFile:name];
+    if(data.length!=n)return false;
+    uint8_t bytes[CC_SHA256_DIGEST_LENGTH];
+    if(!CC_SHA256(data.bytes,(CC_LONG)n,bytes))return false;
+    char hex[65]={0};
+    for(unsigned i=0;i<32;i++)snprintf(hex+2*i,3,"%02x",(unsigned)bytes[i]);
+    return !strcmp(expected,hex);
+}
 static bool x5Provider(id<MTLDevice> gpu){
     char plugin[PATH_MAX],expected[PATH_MAX],image[PATH_MAX];
     const char *owner=class_getImageName(object_getClass(gpu));
     if(!owner || !realpath(owner,plugin) || !x5_sibling(plugin,expected,sizeof expected))return false;
-    if(!realpath(expected,image) || strcmp(image,expected))return false;
+    if(!realpath(expected,image) || strcmp(image,expected) ||
+        !x5Image(plugin,X5_PLUGIN_SHA) || !x5Image(image,X5_RADV_SHA))return false;
     void *lib=dlopen(expected,RTLD_NOLOAD|RTLD_NOW|RTLD_LOCAL|RTLD_FIRST);
     if(!lib)return false;
     void *symbol=dlsym(lib,"x5_radv_contract_v1");

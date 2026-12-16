@@ -163,3 +163,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R125](docs/R125.md) Verify the paired Darwin queue and rendering bundle with mutation tests
 * [R126](docs/R126.md) Bind the Metal backend to live RADV progress at device initialization
 * [R127](docs/R127.md) Require retired graphics progress for every native Metal command buffer
+* [R128](docs/R128.md) Require exact plugin and RADV image hashes for native Metal qualification

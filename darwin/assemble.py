@@ -33,7 +33,8 @@ def assemble(work,base,sdk,include,dest,archive=None,metal=False,translated=Fals
         selectors=metal_symbols.inspect(run('llvm-nm','plugin.o'))
         check(selectors==json.loads((ROOT/'validation.json').read_text())['checks']['selectors'],'Metal selectors')
         link('plugin.o',plugin,['Foundation','IOSurface','Metal'],'-bundle')
-        run(*cc,'-O2','-Wall','-c',ROOT/'X5Devices.m','-o','devices.o')
+        from pair import probe_flags
+        run(*cc,'-O2','-Wall',*probe_flags(rt),'-c',ROOT/'X5Devices.m','-o','devices.o')
         link('devices.o',rt/PROBE,['Foundation','CoreAudio','AVFoundation','CoreMedia','Metal'])
         from resources import resources,precompile
         extra={}
