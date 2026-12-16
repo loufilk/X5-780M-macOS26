@@ -10,6 +10,44 @@ int main(){
     Memory aperture;
     {
         PhxBringup g(aperture);
+        Channel c(g);
+        auto &k=c.client;
+        const uint64_t hello[]={PHXN_ABI_VERSION,PHXN_HELLO_F_MINOR};
+        uint64_t out[4]{};
+        IOExternalMethodArguments a{};
+        a.scalarInputCount=2; a.scalarInput=hello;
+        a.scalarOutputCount=4; a.scalarOutput=out;
+        assert(k.externalMethod(0,nullptr,nullptr,nullptr,nullptr)==kIOReturnBadArgument);
+        for(unsigned i=0;i<8;i++){
+            auto bad=a;
+            if(!i)bad.scalarInput=nullptr;
+            if(i==1)bad.scalarOutput=nullptr;
+            if(i==2)bad.structureInputSize=1;
+            if(i==3)bad.structureOutputSize=1;
+            if(i==4)bad.structureInputDescriptor=&a;
+            if(i==5)bad.structureOutputDescriptor=&a;
+            if(i==6){bad.structureInput=out;bad.structureInputSize=4097;}
+            if(i==7){bad.structureOutput=out;bad.structureOutputSize=4097;}
+            assert(k.route(0,bad)==kIOReturnBadArgument && !k.hello);
+        }
+        assert(k.route(X5_SEL_BOOT,a)==kIOReturnNotReady);
+        g.stopped=true;
+        assert(k.route(0,a)==kIOReturnNotReady);
+        g.stopped=false; g.isSleeping=true;
+        assert(k.route(0,a)==kIOReturnNotReady);
+        g.isSleeping=false; k.closing=true;
+        assert(k.route(0,a)==kIOReturnNotOpen);
+        k.closing=false;
+        assert(!k.route(0,a) && k.hello);
+        assert(k.route(PHXN_SEL_SUBMIT,a)==kIOReturnNotReady);
+        assert(k.route(UINT32_MAX,a)==kIOReturnBadArgument);
+        ++k.x5Opened;
+        assert(k.route(0,a)==kIOReturnNotReady);
+        assert(!g.posted && !g.ringMc);
+        puts("16 rejected external calls and balanced lifecycle locks");
+    }
+    {
+        PhxBringup g(aperture);
         Channel a(g), b(g);
         a.client.hello = b.client.hello = true;
         uint64_t words[X5_BOOT_WORDS]{};
@@ -58,7 +96,7 @@ int main(){
         if (i == 24) g.enableReply = 0xfe;
         if (i == 25) g.enableReply = 0;
         const bool ok = BootClient(channel, r).start(set,g.x5Epoch());
-        assert(channel.calls == r.calls && !g.mailbox.held);
+        assert(channel.calls == r.calls && channel.client.routed==r.calls && !g.mailbox.held);
         assert(g.x5Fw.sealed() == ok);
         if(ok)assert(g.bootProperty==X5_COMPLETE);
         if(i>=4 && i<=23){

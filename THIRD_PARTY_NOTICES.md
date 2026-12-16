@@ -1,5 +1,7 @@
 # Third-party notices
 
+**Scope of the X5 source archive.** The upstream inventory below also describes components from separate nullarc releases. This X5 archive distributes source, patches, tests, documentation and license texts. It contains no firmware binaries, Apple SDK, kernel collections, prebuilt drivers or third-party runtime libraries. The original notices and restrictions apply to the respective components.
+
 Components that nullarc's source tree or release packages carry, the license each comes under, and where its source
 is. Full license texts are in [`LICENSES/`](LICENSES) unless noted.
 

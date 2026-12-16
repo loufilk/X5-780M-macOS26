@@ -16,8 +16,9 @@ PORT+=['ringPut', 'gpuSubmit', 'gpuRetired', 'gpuRetiredLocked']
 
 PORT+=['sampleIdle','mesState','mesUpload','bootSession','vramRead']
 PORT+=['ptTable','ptTablePhys','vmPte','vmFlushTlb','vmidAlloc','vmBind','vmidFree','vmMap','vmUnmap']
-PORT+=['beginAccess','endAccess']
-CLIENT=['clientMemoryForType','doBoImportHost','doBoFree','doBoCreate','boRelease','doCtx','doIdleSample','doX5Binding','doX5Progress','ibCovered','doSubmit','retireFences','doWaitSeq','doGemVa','waitIdle']
+PORT+=['beginAccess','endAccess','readRegs','writeReg','doorbellWrite']
+CLIENT_SETUP=['doReadRegs','doDbgWriteReg','doDbgDoorbell','doDbgAdoptQueue']
+CLIENT=CLIENT_SETUP+['externalMethod','dispatchMethod','clientMemoryForType','doBoImportHost','doBoFree','doBoCreate','boRelease','doCtx','doIdleSample','doX5Binding','doX5Progress','ibCovered','doSubmit','retireFences','doWaitSeq','doGemVa','waitIdle']
 def method(text,key,owner="PhxBringup"):
     pattern=r'^(?:IOReturn|void|bool|uint32_t|uint64_t|uint64_t \*) ?'+owner+'::'+key+r'\([^;{]*?\)(?: const)? \{.*?^\}'
     matches=re.findall(pattern,text,re.M|re.S)
@@ -57,7 +58,12 @@ def prepare(base,tmp):
     (tmp/'BoConstants.inc').write_text(constants)
     fields=text[text.index('    x5::Slots<PHXN_MAX_BOS> liveBos;'):text.index('    struct Map {',text.index('    x5::Slots<PHXN_MAX_BOS> liveBos;'))]
     (tmp/'BoFields.inc').write_text(fields)
-    client=[method(text,key,'IOAccelPhxNativeClient') for key in CLIENT]
+    access=text[text.index('    bool x5VideoReg('):text.index('    IOReturn mesUpload(')]
+    check('x5SetupWrite' in access,'missing guarded setup write')
+    (tmp/'SetupAccess.inc').write_text(access)
+    golden=re.findall(r'^static constexpr uint64_t kGoldenTscUpper = .*?;',text,re.M)
+    check(len(golden)==1,'timestamp register')
+    client=golden+[method(text,key,'IOAccelPhxNativeClient') for key in CLIENT]
     find=re.findall(r'^IOAccelPhxNativeClient::Bo \*IOAccelPhxNativeClient::findBo\([^;{]*\) \{.*?^\}',text,re.M|re.S)
     check(len(find)==1,"buffer handle lookup")
     client.append(find[0].replace("::findBo(","::findOwned("))

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-from collect import FILES, collect, runtime_hashes
+from collect import FILES, collect, dependencies, fingerprint, runtime_hashes
 from results import check, decode, load
 from session import ORDER, inspect
 from test_session import example
@@ -44,6 +44,23 @@ def test(runtime):
                 refuse(lambda: runtime_hashes(runtime, pair))
             finally:
                 FILES[k] = save
+        # Exercise support files independently in a scratch tree. Never modify
+        # a real runtime, not even for the missing-loader and redirection cases.
+        support = dependencies(pair)
+        for name, wanted in support.items():
+            check(fingerprint(runtime, name) == wanted, 'support file mismatch')
+            other = directory/name
+            other.parent.mkdir(parents=True, exist_ok=True)
+            other.write_bytes(b'')
+            refuse(lambda: fingerprint(directory, name))
+            other.write_bytes(b'changed')
+            check(fingerprint(directory, name) != wanted, 'corrupted dependency survived')
+        for field, key in [('driver', 'manifest'), ('resources', 'translator'), ('resources', 'archive'),
+                           ('resources', 'lookups')]:
+            corrupt = deepcopy(pair)
+            corrupt[field][key] = None
+            refuse(lambda: runtime_hashes(runtime, corrupt))
+        refuse(lambda: fingerprint(directory, '../invalid'))
         for i in range(len(ORDER)):
             v = deepcopy(run)
             v['events'][i]['exit'] = False
@@ -55,7 +72,7 @@ def test(runtime):
         (directory/'unrelated.stdout').unlink()
         (directory/'probe.stdout').write_bytes(b' ' * 65537)
         refuse(lambda: inspect(runtime/'pair.json', directory))
-    print('Synthetic collector checked', len(FILES), 'binaries and rejected', n, 'invalid inputs')
+    print('Synthetic collector checked', len(FILES)+len(support), 'runtime files and rejected', n, 'invalid inputs')
 
 
 if __name__ == '__main__':

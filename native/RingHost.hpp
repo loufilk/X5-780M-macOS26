@@ -63,18 +63,18 @@ struct RingHost {
         a.structureOutput=dest;a.structureOutputSize=size?uint32_t(*size):0;
         assert(op==PHXN_SEL_HELLO || c.hello);
         switch(op){
-        case PHXN_SEL_HELLO:return c.doHello(&a);
-        case X5_SEL_LAYOUT:return c.doX5Layout(&a);
-        case X5_SEL_BINDING:return c.doX5Binding(&a);
-        case X5_SEL_PROGRESS:return c.doX5Progress(&a);
-        case PHXN_SEL_CTX:return c.doCtx(&a);
+        case PHXN_SEL_HELLO:
+        case X5_SEL_LAYOUT:
+        case X5_SEL_BINDING:
+        case X5_SEL_PROGRESS:
+        case PHXN_SEL_CTX:return c.route(op,a);
         case PHXN_SEL_BOCREATE:{
             assert(!allocated && !n && count==4 && bytes==sizeof(phxn_gem_create_in));
             const auto &bo=*static_cast<const phxn_gem_create_in *>(data);
             assert(bo.bo_size==sizeof(Arena) && bo.alignment==4096 && bo.domains==2 &&
                    bo.domain_flags==PHX_AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED);
             IOBufferMemoryDescriptor::external=&storage;
-            assert(!c.doBoCreate(&a));
+            assert(!c.route(op,a));
             IOBufferMemoryDescriptor::external=nullptr;
             assert(out[0]==1 && c.bos[1].kva==reinterpret_cast<uint8_t *>(&storage));
             c.bos[1].md->phys=c.pageBase(1);
@@ -88,9 +88,7 @@ struct RingHost {
             assert(v.va_address==lowVA || v.va_address==highVA);
             assert(v.operation==(bound?2u:1u));
             engine.base=v.va_address;
-            IOLockLock(c.lock);
-            const auto result=c.doGemVa(&a);
-            IOLockUnlock(c.lock);
+            const auto result=c.route(op,a);
             if(result)return result;
             bound=!bound;return 0;
         }
@@ -99,10 +97,10 @@ struct RingHost {
             return engine.submit(*static_cast<const Request *>(data),*out)?0:1;
         case PHXN_SEL_WAITSEQ:
             assert(bound && mapped && n==3 && count==3 && !bytes && !in[2] && in[1]==PHXN_WAIT_CAP_NS);
-            return c.doWaitSeq(&a);
+            return c.route(op,a);
         case PHXN_SEL_BOFREE:
             assert(allocated && !mapped && !bound && n==1 && *in==1 && !bytes && !count);
-            assert(!c.doBoFree(&a) && !c.findOwned(1) && !x5Memory.used);
+            assert(!c.route(op,a) && !c.findOwned(1) && !x5Memory.used);
             ++frees;allocated=false;return 0;
         default:assert(false);return 1;
         }

@@ -21,18 +21,7 @@ struct Channel {
         a.scalarInput = args;
         a.scalarOutput = out;
         assert(!op || client.hello);
-        switch (op) {
-        case X5_SEL_BOOT: return client.doBootSession(&a);
-        case PHXN_SEL_HELLO: return client.doHello(&a);
-        case X5_SEL_LAYOUT: return client.doX5Layout(&a);
-        case PHXN_SEL_DBG_PSP_RING: return client.doDbgPspRing(&a);
-        case PHXN_SEL_DBG_PSP_RAW: return client.doDbgPspRaw(&a);
-        case PHXN_SEL_DBG_PSP_CTL: return client.doDbgPspCtl(&a);
-        case PHXN_SEL_DBG_FW_STAGE: return client.doDbgFwStage(&a);
-        case PHXN_SEL_DBG_PSP_LOADIPFW: return client.doDbgLoadIpFw(&a);
-        case PHXN_SEL_DBG_SMU: return client.doDbgSmu(&a);
-        default: assert(false); return kIOReturnUnsupported;
-        }
+        return client.route(op,a);
     }
 };
 static inline void readVerified(x5client::ImageSet &set){

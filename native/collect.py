@@ -2,6 +2,8 @@
 import argparse
 import hashlib
 import json
+import os
+import stat
 from pathlib import Path
 from results import TARGET, check, decode, exact, load
 from session import STARTUP, ORDERS, digest, hashes, review
@@ -13,17 +15,46 @@ FILES = {'driver': 'nvmtl/libvulkan_radeon.dylib', 'plugin': MAC+'NVMTLDriver',
          **{name: 'Startup/'+name for name in STARTUP}}
 
 
+def fingerprint(runtime, name):
+    path = runtime/name
+    check(path.is_relative_to(runtime) and '..' not in Path(name).parts and
+          path.resolve(strict=True) == path and path.is_file(), 'missing or redirected '+name)
+    with path.open('rb') as src:
+        before = os.fstat(src.fileno())
+        check(stat.S_ISREG(before.st_mode) and 0 < before.st_size <= 256 << 20, 'invalid size '+name)
+        value = hashlib.file_digest(src, 'sha256').hexdigest()
+        after = os.fstat(src.fileno())
+    current = path.stat(follow_symlinks=False)
+
+    def key(s):
+        return (s.st_dev, s.st_ino, s.st_mode, s.st_size, s.st_mtime_ns)
+
+    check(key(before) == key(after) == key(current) and path.resolve(strict=True) == path,
+          'file changed while reading '+name)
+    return value
+
+
+def dependencies(pair):
+    lock = decode(load(Path(__file__).resolve().parents[1]/'darwin/resources.json'))
+    names = dict(lock['members'])
+    check(pair['resources']['archive'] == lock['archive'] and pair['resources']['lookups'] == 16 and
+          pair['resources']['translator'] == names.pop(FILES['translator']), 'translator identity')
+    loader = names['nvmtl/libvulkan.1.4.362.dylib']
+    names.update({'nvmtl/libvulkan.1.dylib': loader, 'nvmtl/libvulkan.dylib': loader,
+                  'nvmtl/radeon_icd.json': pair['driver']['manifest']})
+    check(len(names) == 10 and not set(names).intersection(FILES.values()), 'support file list')
+    return names
+
+
 def runtime_hashes(runtime, pair):
     expected = hashes(pair)
     check(expected.keys() == FILES.keys(), 'missing runtime roles')
     actual = {}
     for role, name in FILES.items():
-        path = runtime/name
-        check(path.resolve(strict=True) == path and path.is_file() and 0 < path.stat().st_size <= 256 << 20,
-              'missing or redirected '+role)
-        with path.open('rb') as src:
-            actual[role] = hashlib.file_digest(src, 'sha256').hexdigest()
+        actual[role] = fingerprint(runtime, name)
         check(expected[role] == actual[role], 'changed '+role)
+    for name, checksum in dependencies(pair).items():
+        check(fingerprint(runtime, name) == checksum, 'changed '+name)
     return actual
 
 

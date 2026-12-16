@@ -4,20 +4,20 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 本项目针对无界 X5HP4NAG（1002:1900 BA、1D05:5008）。当前公开的是原生驱动研究代码，Windows 宿主测试和交叉链接都无法证明 macOS 能启动。请勿把其他机型的成功案例当作这台机器的验证结果。不要运行上游硬件初始化脚本。
 
-## [R180 · 780M 初始化、双队列和 Metal 管线验证](docs/R180.md)
+## [R300 · 780M 启动、队列回读和 Metal 验证](docs/R300.md)
 
-**面向驱动开发者的源码预览。当前没有 X5HP4NAG 上的 macOS 原生加速实测，不能作为主力机安装包。**
+**当前是开发者源码预览。X5HP4NAG 尚未在真实 macOS 上完成 GPU 初始化、队列回读或 Metal 加速，暂不适合作为主力系统。**
 
-| 路径 | 已取得的证据 | 仍需实机验证 |
+| 路径 | 本轮可以复查的结果 | 实机尚缺的证据 |
 |---|---|---|
-| 启动 | PSP、SMU、GFXHUB 和 MES 使用实际补丁代码和模拟响应，16 组调度故障被拒绝 | 真实固件就绪、地址映射、DMA、掉电恢复 |
-| Darwin RADV | 777 步完整交叉构建，22 个导出。主机回放通过 198 次图形、132 次计算提交和 660 个 IB | IOKit 连接、780M 队列执行、同步和真实输出 |
-| Metal | 108 个 Vulkan 入口、17 个组装文件一致。7 个应用管线记录匹配 ACO 的 gfx1103 代码 | macOS 插件翻译、Metal 框架、WindowServer、内屏和唤醒 |
-| Windows 780M | 物理 Vulkan 对照通过 129 轮双队列和计算、清屏、绘制回读 | macOS 的流畅度和兼容性不能从这里推出 |
+| 驱动启动 | 两个 GPU 内核模块可独立交叉链接。用真实入口和模拟寄存器跑通 439 次固件调用、4 个 MES 包及两条队列 | 真实 PCI 电源状态、PSP/SMU 响应、页表可见性和硬件接管 |
+| Darwin RADV | 777 步构建、23 个导出。主机回放涵盖 330 个提交和 660 个间接命令缓冲 | macOS 驱动实际提交、完成信号、缓存一致性和回读 |
+| Metal | 108 个 Vulkan 入口、1,332 个 Objective-C 方法，重复项和编译警告均为零。新增三维、压缩和深度模板回读探针 | Metal 框架实际使用该插件、WindowServer 合成及内屏稳定性 |
+| Windows 780M | AMD Vulkan 离屏对照。3 轮渲染结果相同，另有 4 种纹理逐字节对照 | 测量仅适用于 Windows 的 AMD 驱动 |
 
-[构建与复现](docs/REPRODUCE-R180.md) · [结果清单](validation.json) · [社区研究](docs/COMMUNITY-R180.md) · [R100 基线](docs/R100.md) · [R50 记录](docs/R50.md) · [版本](https://github.com/loufilk/X5-780M-macOS26/tags) · [反馈](https://github.com/loufilk/X5-780M-macOS26/issues)
+[复现步骤](docs/REPRODUCE-R300.md) · [21 步日志约定](docs/DARWIN-R300.md) · [结果清单](validation.json) · [社区核对](docs/COMMUNITY-R300.md) · [R180 基线](docs/R180.md) · [版本](https://github.com/loufilk/X5-780M-macOS26/tags) · [反馈](https://github.com/loufilk/X5-780M-macOS26/issues)
 
-The pinned Darwin build and the private Windows test ICD use independent output trees. The Windows fixture replays kernel methods in memory. Only the separate Windows Vulkan control runs on the physical GPU. This release includes no installer. See the [R180 scope](docs/R180.md) and [build guide](docs/REPRODUCE-R180.md) before running tests.
+**Developer preview.** The GPU kernel sources, RADV and the Metal plugin cross-link for x86_64 Darwin. Windows tests use host memory or a separate AMD Vulkan control. Native firmware acceptance, hardware queues on macOS, Metal execution and display operation on this board remain unverified. The source archive contains no installer.
 
 ## Run the portable tests
 
@@ -338,3 +338,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R297](docs/R297.md) Distinguish setup rejection, timeout and reply loss without a second command
 * [R298](docs/R298.md) Pair a Metal blit probe with the four Vulkan plane controls
 * [R299](docs/R299.md) Link the Metal and RADV image readbacks to the same Darwin session
+* [R300](docs/R300.md) Rebuild Phoenix kernel modules and verify the full X5 graphics path offline

@@ -19,7 +19,7 @@ struct MesHost {
         args.structureOutput=out;args.structureOutputSize=uint32_t(*size);
         const bool previous=gpu.debug;
         gpu.debug=true;
-        auto r=reader.doDbgVramRead(&args);
+        auto r=reader.route(PHXN_SEL_DBG_VRAM_READ,args);
         if(!r && (fault==33 || fault==34) && in[0]==0x2520000ull+(fault-33)*64ull)
             *static_cast<uint32_t *>(out)=fault==33?0xfeedf00du:0x6f7a6f7au;
         gpu.debug=previous;
@@ -93,27 +93,38 @@ struct MesHost {
     }
     int scalar(unsigned sel,const uint64_t *in,unsigned n,uint64_t *out,unsigned *size){
         auto &g=gpu;
+        IOExternalMethodArguments a{};
+        a.scalarInputCount=n;a.scalarInput=in;
+        a.scalarOutputCount=size?*size:0;a.scalarOutput=out;
         switch(sel){
         case 0:
             assert(n==2 && in[0]==1 && in[1]==0x100 && *size==4);
-            out[0]=PHXN_ABI_VERSION|(PHXN_ABI_MINOR<<16);out[1]=fault==1?33:34;out[2]=PHXN_MAX_IBS;out[3]=PHXN_VMID;return 0;
+            if(auto rc=reader.route(sel,a))return rc;
+            if(fault==1)out[1]=33;
+            return 0;
         case X5_SEL_LAYOUT:
             assert(n==1 && *size==4 && in[0]==X5_LAYOUT_V1);
-            out[0]=g.fbMcBase;out[1]=g.fbPhys;out[2]=g.fbSize;out[3]=fault==2?0:g.fbAperLen;return 0;
+            if(auto rc=reader.route(sel,a))return rc;
+            if(fault==2)out[3]=0;
+            return 0;
         case X5_SEL_MES:
             assert(n==2 && *size==X5_MES_WORDS && in[0]==X5_MES_V1);
-            return g.mesState(this,in[1],out);
+            return reader.route(sel,a);
         }
-        assert(g.x5Mes.held(this));
+        assert(g.x5Mes.held(&reader));
         switch(sel){
         case 108:
             assert(n==2 && *size==1 && in[0]<0x10000 && in[1]<=UINT32_MAX);
             if(fault==3 && in[0]==0x1260+0x16ab+17)regs.at((0x1260+0x16bd+17)*4)=UINT32_MAX;
             else if(in[0]==0x1260+0x16ab+17)regs.at((0x1260+0x16bd+17)*4)=1;
-            out[0]=regs.at(in[0]*4)=fault==4 && in[0]==0xc807?0:uint32_t(in[1]);
+            g.setupWrite=true;
+            if(auto rc=reader.route(sel,a)){g.setupWrite=false;return rc;}
+            g.setupWrite=false;
+            assert(out[0]==in[1] && regs.at(in[0]*4)==in[1]);
+            if(fault==4 && in[0]==0xc807)out[0]=regs.at(in[0]*4)=0;
             if(x5_cp_slot(uint32_t(in[0]))>=0){
                 assert(!packets && !probes && !adoptions);
-                g.cp[x5_cp_slot(uint32_t(in[0]))]=uint32_t(in[1]);
+                assert(g.cp[x5_cp_slot(uint32_t(in[0]))]==in[1]);
                 if(fault>=52 && fault<58 && in[0]==x5_cp[fault-52].dword)out[0]^=1;
             }
             ++writes;++registers;return 0;
@@ -123,12 +134,14 @@ struct MesHost {
             g.fbAper->at(in[0])=uint32_t(in[1]);++writes;return 0;
         case 110:
             assert(n==3 && !in[2]);
+            if(auto rc=reader.route(sel,a))return rc;
+            assert(read64(g.db,in[0])==in[1]);
             if(in[0]==0x58)scheduler(in[1]);
             else {assert(in[0]==24 || in[0]==0x458);probe(in[0]==0x458,in[1]);}
             return 0;
         case 112:
             assert(n==6 && x5_queue(in) && adoptions<probes);
-            ++adoptions;return g.adoptQueue(in,this);
+            ++adoptions;return reader.route(sel,a);
         default:assert(false);return 1;
         }
     }
@@ -169,10 +182,16 @@ extern "C" int IOConnectCallScalarMethod(unsigned conn,unsigned sel,const uint64
 }
 extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in,unsigned n,
                                    const void *data,size_t length,uint64_t *,unsigned *,void *out,size_t *size){
-    assert(activeHost && conn==1 && activeHost->gpu.x5Mes.held(activeHost));
+    assert(activeHost && conn==1 && activeHost->gpu.x5Mes.held(&activeHost->reader));
     if(sel==X5_SEL_MES_DATA){
         assert(n==2 && in[0]==X5_MES_V1 && length>0 && length<=1024 && !out && !size);
         auto &h=*activeHost;
+        auto upload=[&](const void *src,uint32_t bytes){
+            IOExternalMethodArguments args{};
+            args.scalarInput=in;args.scalarInputCount=n;
+            args.structureInput=src;args.structureInputSize=bytes;
+            return h.reader.route(sel,args);
+        };
         if(!h.fault && in[1]>=0x2510000 && in[1]<0x2510800 && length==512){
             uint32_t payload[128]{};
             memcpy(payload,data,length);
@@ -181,7 +200,7 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
             for(unsigned b=0;b<4096;++b){
                 auto &word=payload[b/32];
                 word^=1u<<(b%32);
-                assert(h.gpu.mesUpload(&h,in[1],payload,512)==kIOReturnBadArgument);
+                assert(upload(payload,512)==kIOReturnBadArgument);
                 word^=1u<<(b%32);
                 assert(!h.gpu.gpuLock->held && h.gpu.x5Mes.schedule.stage==before);
                 assert(v.at(in[1]+4*(b/32))==0);
@@ -195,13 +214,13 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
                 unsigned controls[]={4,5,8,9,16,17};
                 auto &word=v.at(j<128?0x2510000+h.packets*512+j*4:0x2511000+4*controls[j-128]);
                 word^=1;
-                assert(h.gpu.mesUpload(&h,in[1],data,8)==kIOReturnBadArgument);
+                assert(upload(data,8)==kIOReturnBadArgument);
                 word^=1;
                 assert(h.gpu.x5Mes.schedule.stage==before && read64(v,0x2511010)==128*h.packets);
                 ++h.invalidFrames;
             }
         }
-        auto r=h.gpu.mesUpload(&h,in[1],data,uint32_t(length));
+        auto r=upload(data,uint32_t(length));
         if(r)fprintf(stderr,"MES write rejected offset %llu size %u\\n",
                      (unsigned long long)in[1],unsigned(length));
         ++h.bursts;h.writes+=unsigned(length/4);
@@ -223,7 +242,11 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
     }
     assert(*size==in[1]*4 && *size<=16);
     if(sel==2){
-        memcpy(out,&activeHost->regs.at(in[0]*4),*size);
+        IOExternalMethodArguments a{};
+        a.scalarInput=in;a.scalarInputCount=n;
+        a.structureOutput=out;a.structureOutputSize=uint32_t(*size);
+        if(auto rc=activeHost->reader.route(sel,a))return rc;
+        *size=a.structureOutputSize;
         const unsigned f=activeHost->fault;
         if(f>=58 && f<64 && in[0]==x5_cp[f-58].dword)*static_cast<uint32_t *>(out)^=1;
         if((f==35 || f==36) && in[0]==0xc040u+(f-35))
@@ -239,7 +262,7 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
 }
 extern "C" int IOServiceClose(unsigned conn){
     assert(activeHost && conn==1);
-    activeHost->gpu.x5Mes.release(activeHost);++activeHost->closed;
+    activeHost->gpu.x5Mes.release(&activeHost->reader);++activeHost->closed;
     return activeHost->fault==51?1:0;
 }
 static int startMes(MesHost &host){
@@ -252,7 +275,16 @@ static int startMes(MesHost &host){
     assert(x5_mes_entry(1,args)==2 && x5_mes_entry(2,args)==2 && x5_mes_entry(3,bad)==2);
     assert(!host.closed && !host.writes);
     x5_lookup_case=host.fault;
+    auto &gpu=host.gpu;
+    const bool debug=gpu.debug;
+    auto *mapping=gpu.mmio;
+    gpu.debug=true;
+    gpu.mmio=&host.regs;
+    host.reader.hello=false;
     int result=x5_mes_entry(3,args);
+    gpu.mmio=mapping;
+    gpu.debug=debug;
+    assert(!gpu.lifecycle.held && !gpu.gpu.held && !host.reader.mutex.held);
     assert(!x5_objects);
     activeHost=nullptr;
     return result;

@@ -13,6 +13,9 @@
 #include "PhxRange.h"
 #include "X5Boot.hpp"
 #include "X5Cp.h"
+#include "X5Regions.h"
+#include "X5Lease.hpp"
+struct IOAccelPhxNativeClient;
 #include "X5Idle.h"
 #include "X5Progress.h"
 #include "X5Binding.h"
@@ -35,6 +38,8 @@ enum IOReturn {kIOReturnSuccess,kIOReturnNotReady,kIOReturnBadArgument,kIOReturn
     kIOReturnNotFound,kIOReturnNoResources,kIOReturnNoMemory,kIOReturnNotOpen,kIOReturnVMError,kIOReturnNotPrivileged};
 #include "vm_memory.hpp"
 #include "VmConstants.inc"
+struct IOExternalMethodDispatch;
+struct OSObject;
 struct IOExternalMethodArguments {
     uint32_t scalarInputCount{},scalarOutputCount{},structureInputSize{},structureOutputSize{};
     const void *structureInput{},*structureInputDescriptor{},*structureOutputDescriptor{};
@@ -101,6 +106,9 @@ struct PhxBringup {
     Memory ctxRegs{0x3000*4};
     bool debug=false;
     bool debugEnabled()const{return debug;}
+    IOReturn x5Video(const void *,uint64_t,const void *,uint32_t,bool){
+        assert(false && "unmodeled video operation");return kIOReturnUnsupported;
+    }
     uint32_t x5Mask()const{return x5Queues.bits();}
     uint64_t x5Epoch()const{return x5Queues.epoch();}
     bool x5Live(uint64_t t)const{return x5Queues.current(t);}
@@ -108,7 +116,11 @@ struct PhxBringup {
     bool gpuReady() const{return x5Fw.sealed() && x5Start.ready() && x5Queues.ready();}
     IOLock mailbox;
     IOLock *smuLock=&mailbox;
-    bool mmio=true,smuUsed=false,tmrSetUp=false,live=true;
+    bool smuUsed=false,tmrSetUp=false,live=true,setupWrite=false;
+    Memory *mmio=&ctxRegs;
+    x5::VideoLease x5Lease;
+    uint32_t hdpFlushDword=0;
+#include "SetupAccess.inc"
     uint64_t fbMcBase=0x8000000000ull,fbPhys=0x4a0000000ull,fbSize=512*X5_MIB,fbAperLen=256*X5_MIB;
     uint64_t ringMc{},ringOff{},cmdOff{},cmdMc{},fenceOff{},fenceMc{};
     uint64_t tmrOff{},tmrMc{},tmrSize{},fwBufOff{},fwBufMc{},fwBufSize{};
@@ -152,6 +164,7 @@ struct PhxBringup {
     }
     void hdpFlush(){++flushes;}
     uint32_t rreg(uint32_t reg)const{
+        if(setupWrite){assert(gpuLock->held && lifecycle.held);return mmio->at(reg*4);}
         if(gpuLock->held){
             const int slot=x5_cp_slot(reg);
             if(slot>=0)return cp[slot];
@@ -178,6 +191,12 @@ struct PhxBringup {
         }
     }
     void wreg(uint32_t reg,uint32_t val){
+        if(setupWrite){
+            assert(gpuLock->held && lifecycle.held && mmio!=&ctxRegs);
+            mmio->at(reg*4)=val;
+            if(x5_cp_slot(reg)>=0)cp[x5_cp_slot(reg)]=val;
+            return;
+        }
         if(gpuLock->held){
             if(reg==kRegRlcSafeMode){
                 assert(!vmHealthy() && (val==3 || val==1));
@@ -494,7 +513,14 @@ int main(){
         fakeTime+=6000000000ull;
         g.hangCheck();
         assert(g.aborts==1 && !g.gpuRetired() && !g.vmidFree(1,seq));
-        assert(c.wait(seq,out)==kIOReturnIOError && out[0]==91 && out[1]==92);
+        // A fault already present at entry blocks dispatch. A fault seen
+        // after admission is reported by the waiting method itself.
+        assert(c.wait(seq,out)==kIOReturnNotReady && out[0]==91 && out[1]==92 && out[2]==93);
+        IOExternalMethodArguments lost{};
+        uint64_t request[3]={seq,0,0};
+        lost.scalarInputCount=lost.scalarOutputCount=3;
+        lost.scalarInput=request;lost.scalarOutput=out;
+        assert(c.doWaitSeq(&lost)==kIOReturnIOError && out[0]==91 && out[1]==92 && out[2]==93);
         assert(g.gpuSubmit(1,!which,&va,&dw,1,&word)==kIOReturnNotReady && !word);
     }
     puts("Both watchdog loss paths rejected delayed completion and retained VM ownership");

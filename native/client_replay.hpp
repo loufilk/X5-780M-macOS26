@@ -49,6 +49,34 @@ struct IOAccelPhxNativeClient {
         return handle==fenceHandle?&fence:nullptr;
     }
     bool privileged=false;
+    // Compile the exact entry and selector switch. Keep untouched endpoints
+    // unreachable in this storage-only harness, including raw debug writes.
+    IOReturn externalMethod(uint32_t,IOExternalMethodArguments *,IOExternalMethodDispatch *,OSObject *,void *);
+    IOReturn dispatchMethod(uint32_t,IOExternalMethodArguments *);
+#define X5_UNMODELED(name) IOReturn name(IOExternalMethodArguments *) {assert(false && #name);return kIOReturnUnsupported;}
+    X5_UNMODELED(doSurfGpuMark)
+    X5_UNMODELED(doQueryInfo)
+    IOReturn doReadRegs(IOExternalMethodArguments *);
+    X5_UNMODELED(doTopology)
+    X5_UNMODELED(doDbgPspSubmit)
+    IOReturn doDbgWriteReg(IOExternalMethodArguments *);
+    X5_UNMODELED(doDbgVramWrite)
+    IOReturn doDbgDoorbell(IOExternalMethodArguments *);
+    X5_UNMODELED(doDbgSysMem)
+    IOReturn doDbgAdoptQueue(IOExternalMethodArguments *);
+    X5_UNMODELED(doDbgClaim)
+#undef X5_UNMODELED
+    unsigned routed=0;
+    IOReturn route(uint32_t op,IOExternalMethodArguments &a){
+        // IOConnectCallMethod keeps <= sizeof(io_struct_inband_t) inline.
+        // The host descriptor token is opaque and must never be dereferenced.
+        if(a.structureInputSize>4096)a.structureInputDescriptor=&a;
+        if(a.structureOutputSize>4096)a.structureOutputDescriptor=&a;
+        ++routed;
+        const auto rc=externalMethod(op,&a,nullptr,nullptr,nullptr);
+        assert(owner && !owner->lifecycle.held && !mutex.held);
+        return rc;
+    }
 #include "BootDecls.inc"
     bool waitIdle();
     IOReturn doGemVa(IOExternalMethodArguments *);
@@ -65,9 +93,7 @@ struct IOAccelPhxNativeClient {
         mapping.phys=pageBase(m.handle);
         object.size=mapping.length=1ull<<32;
         mappingHandle=m.handle;
-        IOLockLock(lock);
-        auto r=doGemVa(&args);
-        IOLockUnlock(lock);
+        auto r=route(PHXN_SEL_GEMVA,args);
         mappingHandle=0;
         return r;
     }
@@ -89,9 +115,7 @@ struct IOAccelPhxNativeClient {
         IOExternalMethodArguments a{};
         a.structureInput=&in;a.structureInputSize=sizeof(in);
         a.structureOutput=&out;a.structureOutputSize=sizeof(out);
-        IOLockLock(lock);
-        const auto r=doCtx(&a);
-        IOLockUnlock(lock);
+        const auto r=route(PHXN_SEL_CTX,a);
         if(!r)value=out.op;
         return r;
     }
@@ -99,10 +123,7 @@ struct IOAccelPhxNativeClient {
         IOExternalMethodArguments args{};
         args.scalarInputCount=1;args.scalarInput=&ver;
         args.scalarOutputCount=X5_PROGRESS_LEN;args.scalarOutput=out;
-        IOLockLock(lock);
-        auto result=doX5Progress(&args);
-        IOLockUnlock(lock);
-        return result;
+        return route(X5_SEL_PROGRESS,args);
     }
     IOReturn submit(const void *data,size_t size,uint64_t &out){
         IOExternalMethodArguments args{};
@@ -110,10 +131,7 @@ struct IOAccelPhxNativeClient {
         args.structureInputSize=uint32_t(size);
         args.scalarOutput=&out;
         args.scalarOutputCount=1;
-        IOLockLock(lock);
-        auto r=doSubmit(&args);
-        IOLockUnlock(lock);
-        return r;
+        return route(PHXN_SEL_SUBMIT,args);
     }
     IOReturn wait(uint64_t target,uint64_t out[3]){
         uint64_t in[]={target,0,0};
@@ -121,7 +139,7 @@ struct IOAccelPhxNativeClient {
         args.scalarInput=in;
         args.scalarOutput=out;
         args.scalarInputCount=args.scalarOutputCount=3;
-        return doWaitSeq(&args);
+        return route(PHXN_SEL_WAITSEQ,args);
     }
 };
 #include "Client.inc"
