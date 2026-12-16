@@ -59,4 +59,27 @@ static void transfer_cases(void){
     }
     assert(cases==128 && x5Reads==cases && x5Writes==cases && x5Transitions==3*cases && x5Barriers==4*cases);
     puts("128 native transfer pairs, 384 image transitions, 24 bad ranges blocked");
+    img.mtl_type=7;img.w=13;img.h=11;img.layers=7;img.mips=1;
+    img.fmt=VK_FORMAT_BC7_UNORM_BLOCK;img.bpp=16;img.bw=4;img.bh=4;
+    buffer.size=64+3*192;
+    X5Blit vol={0,0,1,13,11,3,0,0,0,0,7,64,64,0,buffer.size,1};
+    X5CopyPlan p={0};
+    assert(x5_nv_plan(&img,&buffer,vol,&p) && p.spacing==192 && p.rowTexels==16 && p.end==buffer.size);
+    for(unsigned layer=0;layer<3;++layer){
+        const uint64_t off=vol.offset+p.spacing*layer;
+        assert(!nvmtl_vk_cmd_copy_buffer_to_image_level_layer(&c,&buffer,off,64,&img,0,0,13,11,0,layer+1));
+        assert(!nvmtl_vk_cmd_copy_image_to_buffer_level_layer(&c,&img,0,0,13,11,&buffer,off,64,0,layer+1));
+        assert(x5Copy.imageOffset.z==(int)layer+1 && x5Copy.bufferRowLength==16 && x5Copy.bufferOffset==off);
+    }
+    const unsigned before=x5Writes+x5Reads+x5Transitions+x5Barriers;
+    vol.perImage=176;assert(!x5_nv_plan(&img,&buffer,vol,&p));vol.perImage=0;
+    --buffer.size;--vol.length;assert(!x5_nv_plan(&img,&buffer,vol,&p));
+    assert(nvmtl_vk_cmd_copy_buffer_to_image_level_layer(&c,&buffer,448,64,&img,0,0,13,11,0,3));
+    assert(nvmtl_vk_cmd_copy_image_to_buffer_level_layer(&c,&img,0,0,13,11,&buffer,8,64,0,1));
+    vol.length=++buffer.size;
+    vol.z=5;assert(!x5_nv_plan(&img,&buffer,vol,&p));vol.z=1;
+    vol.baseLevel=1;assert(!x5_nv_plan(&img,&buffer,vol,&p));vol.baseLevel=0;
+    img.samples=2;assert(!x5_nv_plan(&img,&buffer,vol,&p));img.samples=1;
+    assert(x5Writes+x5Reads+x5Transitions+x5Barriers==before);
+    puts("Three compressed slices and seven refusals before encoding");
 }

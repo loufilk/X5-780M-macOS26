@@ -40,7 +40,7 @@ def prepare_queue(base,tmp):
                      one(r'^#define NVMTL_SEMU_DRAW\(c, DRAW\).*?^\} while \(0\)')])
     graphics.extend(method(key) for key in ('nvmtl_fetch_barrier','nvmtl_fetch_split','nvmtl_vk_cmd_draw'))
     transfers=[one(r'^static __thread uint32_t g_copy_aspect_override, g_copy_bpp_override;')]
-    transfers.extend(method(key) for key in ('nvmtl_copy_aspect','nvmtl_barrier_aspect','nvmtl_sample_info',
+    transfers.extend(method(key) for key in ('nvmtl_copy_aspect','nvmtl_barrier_aspect','x5_nv_plan','nvmtl_sample_info',
         'img_to','nvmtl_vk_cmd_barrier','nvmtl_vk_cmd_copy_buffer_to_image_level_layer',
         'nvmtl_vk_cmd_copy_image_to_buffer_level_layer'))
     (tmp/'Transfers.inc').write_text('\n'.join(transfers)+'\n',encoding='utf8')
