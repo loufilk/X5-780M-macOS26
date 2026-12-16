@@ -220,3 +220,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R179](docs/R179.md) Correlate Metal command counts with kernel completion and reject failed submits
 * [R180](docs/R180.md) Audit gfx1103 code from ACO to RADV and qualify the paired macOS 26 build
 * [R181](docs/R181.md) Derive exact startup file pins from the verified local archive
+* [R182](docs/R182.md) Snapshot nine verified inputs and derive immutable firmware spans
