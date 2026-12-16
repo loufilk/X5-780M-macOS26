@@ -25,6 +25,7 @@
 #include "X5Policy.hpp"
 #include "X5Readback.h"
 #include "X5Vbl.h"
+#include "X5Provider.h"
 int main(){
     if(!x5_test_boundary())return 9;
     {
@@ -231,6 +232,14 @@ int main(){
             assert(bool(x5_pattern(p,sizeof p,2,2,10,16))==(i%10>=8));
             p[i]^=1;
         }
+    }
+    {
+        char buf[128]={};
+        const char *path="/Test/NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver";
+        assert(x5_sibling(path,buf,sizeof buf) && !strcmp(buf,"/Test/nvmtl/libvulkan_radeon.dylib"));
+        size_t n=strlen(buf);
+        assert(!x5_sibling(path,buf,n) && x5_sibling(path,buf,n+1));
+        assert(!x5_sibling("NVMTLDriver",buf,128) && !x5_sibling(nullptr,buf,128));
     }
     return 0;
 }
