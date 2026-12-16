@@ -230,3 +230,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R189](docs/R189.md) Link the opt-in single-connection firmware client on Darwin
 * [R190](docs/R190.md) Retire the unpaired multi-process firmware launcher
 * [R191](docs/R191.md) Read the PSP requested TMR size before accepting reservation
+* [R192](docs/R192.md) Bound PSP and SMU mailbox polling by measured elapsed time

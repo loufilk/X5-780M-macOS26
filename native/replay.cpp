@@ -18,8 +18,10 @@
 #include "X5Phoenix.hpp"
 #include "X5Submission.hpp"
 #include "Frame.inc"
-static uint64_t mach_absolute_time(){return 1;}
-static bool x5Wait(uint64_t started,uint64_t=0){assert(started==1);return false;}
+// Nanosecond host clock. Simulated scheduling delays consume the same budget.
+static uint64_t fakeTime=1,preempt=0,spins=0,sleeps=0;
+static uint64_t mach_absolute_time(){return fakeTime;}
+static void absolutetime_to_nanoseconds(uint64_t t,uint64_t *out){*out=t;}
 #include "vm_memory.hpp"
 #include "VmConstants.inc"
 template<typename... A> static void IOLog(A...){}
@@ -36,8 +38,9 @@ struct IOExternalMethodArguments {
 struct IOLock {bool held=false;};
 static void IOLockLock(IOLock *x){assert(!x->held);x->held=true;}
 static void IOLockUnlock(IOLock *x){assert(x->held);x->held=false;}
-static void IOSleep(unsigned){}
-static void IODelay(unsigned){}
+static void IOSleep(unsigned ms){fakeTime+=uint64_t(ms)*1000000+preempt;++sleeps;}
+static void IODelay(unsigned us){fakeTime+=uint64_t(us)*1000+preempt;++spins;}
+#include "Wait.inc"
 #define bzero(p,n) memset(p,0,n)
 struct Memory {
     std::vector<uint32_t> data;
@@ -259,7 +262,23 @@ static void failures(Memory &memory,Inputs &input){
     g.smuUsed=true;
     uint32_t status=0,a=0;
     assert(g.smuMessage(2,0,&status,&a)==kIOReturnBusy && !g.mailbox.held);
-    puts("42 command failures and 4 setup failures contained");
+    g.control=0;
+    preempt=0;
+    IOLockLock(g.smuLock);
+    auto before=fakeTime;
+    const auto previous=sleeps;
+    assert(!g.pspWaitTos(2000) && fakeTime-before==2000000000ull);
+    assert(sleeps-previous>1900);
+    before=fakeTime;
+    const auto busy=spins;
+    preempt=3000000000ull;
+    assert(!g.smuPoll() && spins-busy==1 && fakeTime-before==3000025000ull);
+    preempt=0;
+    before=fakeTime;
+    g.resp=1;
+    assert(g.smuPoll()==1 && fakeTime==before);
+    IOLockUnlock(g.smuLock);
+    puts("42 command failures, 4 setup failures and preempted mailbox waits contained");
 }
 static void readInputs(Inputs &input){
 #ifdef _WIN32

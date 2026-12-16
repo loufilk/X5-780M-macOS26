@@ -39,6 +39,9 @@ def prepare(base,tmp):
     begin=text.index('static constexpr uint32_t kFirstUserVmid')
     end=text.index('static inline void flushLine',begin)
     (tmp/'VmConstants.inc').write_text(text[begin:end],encoding='utf8',newline='\n')
+    sleeper = re.findall(r"^static bool x5Wait\([^;{]*?\) \{.*?^\}",text,re.M|re.S)
+    check(len(sleeper)==1,"shared wait function")
+    (tmp/"Wait.inc").write_text(sleeper[0]+"\n")
     methods=[method(text,key) for key in PORT]
     frame=re.search(r'^struct PhxGfxRbFrame \{.*?^static_assert\(sizeof\(PhxGfxRbFrame\).*?;',text,re.M|re.S)
     check(frame,'missing PSP frame')

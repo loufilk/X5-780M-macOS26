@@ -797,6 +797,21 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      if (!fbAper)
          return kIOReturnNotReady;
      if ((byteOff & 3) || static_cast<uint64_t>(byteOff) + 4 > fbAperLen)
+@@ -1125,11 +1429,11 @@
+ 
+ // psp_wait_for(C2PMSG_64, MBOX_TOS_RESP_FLAG, MBOX_TOS_RESP_MASK): response flag set and status 0.
+ bool PhxBringup::pspWaitTos(uint32_t timeoutMs) const {
+-    for (uint32_t i = 0; i < timeoutMs * 10; i++) {
++    const uint64_t start=mach_absolute_time();
++    do {
+         if ((rreg(PHX_PSP_C2PMSG_64) & PHX_MBOX_TOS_MASK) == PHX_MBOX_TOS_READY)
+             return true;
+-        IODelay(100);
+-    }
++    } while(x5Wait(start,uint64_t(timeoutMs)*1000000));
+     return false;
+ }
+ 
 @@ -1138,7 +1442,9 @@
  // framebuffer aperture, which is MMIO above system RAM — so the PSP sees the bytes and the macOS heap is never
  // touched. The MC address handed to the PSP is fbMcBase + carveOffset.
@@ -981,7 +996,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
          // psp_gfx_cmd_setup_tmr (Linux psp_prep_tmr_cmd_buf): buf_phy_addr = TMR MC address, buf_size,
          // bitfield(virt_phy_addr=1 => 0x2), system_phy_addr = the REAL system-physical address of the TMR
          // (amdgpu_gmc_vram_pa = mc - vram_start + vram_base_offset = fbPhys + tmrOff on this UMA part).
-@@ -1367,7 +1728,8 @@
+@@ -1367,19 +1728,20 @@
      if (!mmio || !fbAper)
          return kIOReturnNotReady;
      IOLockLock(smuLock);
@@ -991,6 +1006,21 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      IOLockUnlock(smuLock);
      return r;
  }
+ 
+ // Polls the SMU response register for up to 2 s (Linux: usec_timeout * 20); 0 means no answer.
+ uint32_t PhxBringup::smuPoll() const {
+-    for (uint32_t i = 0; i < 200000; i++) {
++    const uint64_t start=mach_absolute_time();
++    do {
+         uint32_t r = rreg(PHX_SMU_RESP_REG);
+         if (r)
+             return r;
+-        IODelay(10);
+-    }
++    } while(x5Wait(start));
+     return 0;
+ }
+ 
 @@ -1388,6 +1750,11 @@
      if (!mmio || !smuLock)
          return kIOReturnNotReady;
