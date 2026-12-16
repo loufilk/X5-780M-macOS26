@@ -382,5 +382,43 @@ int main(){
         assert(!x5_sample(pin,identity,progress));
         puts("704 device binding bit flips rejected");
     }
+    {
+        unsigned slicesChecked=0;
+        for(unsigned block:{1u,4u})for(unsigned w=1;w<=13;++w)for(unsigned height=1;height<=11;++height)
+        for(unsigned pad:{0u,1u,3u})for(unsigned count=1;count<=5;++count){
+            uint32_t bytes=block==1?4:16;
+            uint32_t tight=((w+block-1)/block)*bytes;
+            uint32_t rows=(height+block-1)/block;
+            uint32_t stride=tight+pad*bytes;
+            uint64_t active=(rows-1)*stride+tight;
+            X5Copy a{w,height,7,0,2,0,0,w,height,block,block,bytes,stride,256,0,1};
+            for(uint64_t step:{uint64_t(0),active,active+2*bytes}){
+                const uint64_t pitch=step?step:stride*rows;
+                a.bytes=256+(count-1)*pitch+active;
+                X5CopyPlan plan{};
+                assert(x5_copy_plan(a,count,step,bytes,&plan) && plan.end==a.bytes);
+                assert(plan.spacing==pitch && plan.rowTexels==stride/bytes*block);
+                --a.bytes;
+                plan={11,12,13};
+                assert(!x5_copy_plan(a,count,step,bytes,&plan));
+                assert(plan.spacing==11 && plan.end==12 && plan.rowTexels==13);
+                ++a.bytes;
+                if(count>1){
+                    if(active>bytes)assert(!x5_copy_plan(a,count,active-bytes,bytes,&plan));
+                    assert(!x5_copy_plan(a,count,active+1,bytes,&plan));
+                }
+                ++slicesChecked;
+            }
+        }
+        X5Copy edge{13,11,7,0,2,0,0,13,11,4,4,16,64,0,UINT64_MAX,1};
+        X5CopyPlan plan{};
+        assert(!x5_copy_plan(edge,0,0,16,&plan) && !x5_copy_plan(edge,6,0,16,&plan));
+        assert(!x5_copy_plan(edge,5,UINT64_MAX-15,16,&plan));
+        assert(!x5_copy_plan(edge,1,0,0,&plan) && !x5_copy_plan(edge,1,0,16,nullptr));
+        edge.offset=8;assert(!x5_copy_plan(edge,1,0,16,&plan));
+        edge.volume=0;edge.offset=0;assert(!x5_copy_plan(edge,2,0,16,&plan));
+        assert(slicesChecked==12870);
+        puts("12870 complete slice layouts and truncated last rows checked");
+    }
     puts("X5 host checks passed");
 }
