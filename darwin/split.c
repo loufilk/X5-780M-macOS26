@@ -51,6 +51,11 @@ int main(void){
     struct n48n_cs_ib ib[257]={0};
     struct acd_cs_plan p={.ibs=ib,.has_fence=true,.fence_handle=5,.ctx_id=1};
     assert(k);
+    for(unsigned j=0;j<257;j++){
+        ib[j].va_start=(j&1?0xffff800000000000ull:0)+0x10000+4096*j;
+        ib[j].ib_bytes=32;
+        ib[j].flags=(j%8)<<1;
+    }
     for(target=1;target<=257;target++){
         p.n_ibs=target;calls=used=0;
         uint64_t seq=0;
@@ -62,6 +67,44 @@ int main(void){
         assert(!acd_kext_submit(k,&p,&seq) && used==target && calls==(target+63)/64 && seq==calls);
     }
     target=p.n_ibs=257;
+    calls=used=0;
+    unsigned bad=0;
+    for(unsigned j=0;j<257;j++){
+        struct n48n_cs_ib saved=ib[j];
+        for(unsigned kcase=0;kcase<12;kcase++){
+            switch(kcase){
+            case 0:ib[j].va_start=0x1000;break;
+            case 1:ib[j].va_start=0x800000000000ull;break;
+            case 2:ib[j].va_start|=2;break;
+            case 3:ib[j].va_start=0x7ffffffffffcull;break;
+            case 4:ib[j].va_start=0xfffffffffffffffcull;break;
+            case 5:ib[j].ib_bytes=0;break;
+            case 6:ib[j].ib_bytes=2;break;
+            case 7:ib[j].ib_bytes=0x400000;break;
+            case 8:ib[j]._pad=1;break;
+            case 9:ib[j].flags=AMDGPU_IB_FLAGS_SECURE;break;
+            case 10:ib[j].ip_instance=1;break;
+            case 11:ib[j].ring=1;break;
+            }
+            uint64_t seq=91;
+            assert(acd_kext_submit(k,&p,&seq)==-EINVAL && !calls && seq==91);
+            ++bad;
+            ib[j]=saved;
+        }
+    }
+    for(unsigned i=0;i<5;++i){
+        struct acd_cs_plan invalid=p;
+        if(i==0)invalid.ctx_id=0;
+        if(i==1)invalid.ctx_id=N48N_MAX_CTX+1;
+        if(i==2)invalid.fence_handle=0;
+        if(i==3)invalid.fence_handle=N48N_MAX_BOS;
+        if(i==4)invalid.fence_offset=4;
+        uint64_t seq=91;
+        assert(acd_kext_submit(k,&invalid,&seq)==-EINVAL && !calls && seq==91);
+        ++bad;
+    }
+    assert(bad==3089);
+    puts("3089 invalid plans stopped before the first split");
     for(mode=1;mode<=5;mode++)for(trigger=1;trigger<=5;trigger++){
         calls=used=0;
         uint64_t seq=0xdeadbeef;

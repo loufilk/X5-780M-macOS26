@@ -1,0 +1,38 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG Darwin transport. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -573,13 +573,27 @@
+    uint8_t buf[sizeof(struct n48n_cs_in) + N48N_MAX_IBS * sizeof(struct n48n_cs_ib)];
+    uint64_t seq = 0;
+ 
+-   if (!plan->n_ibs || !plan->ibs || !last_seqno)
+-      return -EINVAL;
+-   for (uint32_t i = 1; i < plan->n_ibs; ++i)
+-      if (plan->ibs[i].ip_type != plan->ibs[0].ip_type ||
+-          plan->ibs[i].ip_instance != plan->ibs[0].ip_instance ||
+-          plan->ibs[i].ring != plan->ibs[0].ring)
++   /* All statically checkable fields, including the final user fence, must
++    * pass before packet one. A rejected later chunk cannot undo an earlier
++    * doorbell. The kext still checks ownership, mappings and executable pages. */
++   if (!k || !plan || !plan->n_ibs || !plan->ibs || !last_seqno ||
++       !plan->ctx_id || plan->ctx_id > N48N_MAX_CTX)
++      return -EINVAL;
++   if (plan->has_fence && (!plan->fence_handle || plan->fence_handle >= N48N_MAX_BOS ||
++                           (plan->fence_offset & 7)))
++      return -EINVAL;
++   const uint32_t supported = AMDGPU_IB_FLAG_PREAMBLE | AMDGPU_IB_FLAG_PREEMPT |
++                              AMDGPU_IB_FLAG_TC_WB_NOT_INVALIDATE;
++   const uint64_t half = UINT64_C(1) << 47;
++   for (uint32_t i = 0; i < plan->n_ibs; ++i) {
++      const struct n48n_cs_ib *ib = &plan->ibs[i];
++      if (ib->_pad || ib->ip_type > AMDGPU_HW_IP_COMPUTE || ib->ip_type != plan->ibs[0].ip_type ||
++          ib->ip_instance || ib->ring || (ib->flags & ~supported) ||
++          !ib->ib_bytes || (ib->ib_bytes & 3) || ib->ib_bytes > 0xfffffu * 4 ||
++          ib->va_start < 65536 || (ib->va_start & 3) || !acd_canon_bits_ok(ib->va_start) ||
++          ib->ib_bytes > half - (ib->va_start & (half - 1)))
+          return -EINVAL;
++   }
+    for (uint32_t off = 0; off < plan->n_ibs;) {
+       uint32_t n = plan->n_ibs - off;
+       if (n > N48N_MAX_IBS)
