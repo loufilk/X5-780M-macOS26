@@ -1,68 +1,74 @@
 Base-SHA256: 32d40f9e0a90aebcb294a53f08439ddaeb84c7d735b7147a5af9aad6200838bc
 --- a/bringup5.sh
 +++ b/bringup5.sh
-@@ -2,7 +2,7 @@
- # Phoenix GFX power-up in the Linux driver's order: PSP ring, TOC and TMR, the firmware of every engine through
- # LOAD_IP_FW, RLC autoload, then the SMU messages that switch GFX on (EnableGfxImu with 1). Firmware from ~/gpu/fw at
- # the offsets and sizes of linux-firmware's gc_11_0_1/psp_13_0_4 files. Run as root (phxboot) or as a user with sudo.
+@@ -1,66 +1,4 @@
+-#!/bin/bash
+-# Phoenix GFX power-up in the Linux driver's order: PSP ring, TOC and TMR, the firmware of every engine through
+-# LOAD_IP_FW, RLC autoload, then the SMU messages that switch GFX on (EnableGfxImu with 1). Firmware from ~/gpu/fw at
+-# the offsets and sizes of linux-firmware's gc_11_0_1/psp_13_0_4 files. Run as root (phxboot) or as a user with sudo.
 -# A reboot is armed for 3 minutes in case the PSP hangs and cancelled at the end.
-+# A fresh ring is required. No reset, restart scheduling or implicit teardown.
- set -euo pipefail
- SUDO=""; [ "$(id -u)" = 0 ] || SUDO=sudo
- P(){ $SUDO ~/gpu/phxctl/phxctl "$@"; }
-@@ -14,21 +14,41 @@
-     [[ $value =~ ^[0-9]{1,15}$ ]] || { echo "invalid or missing $1" >&2; return 1; }
-     printf '%s' "$((10#$value))"
- }
-+VERSION=$(fb_number phx-x5-layout)
-+(( VERSION == 0x583501 )) || { echo "X5 layout ABI mismatch" >&2; exit 1; }
- FB_PHYS=$(fb_number phx-fb-phys)
- FB_MC=$(fb_number phx-fb-mc-base)
- FB_SIZE=$(fb_number phx-fb-size)
- FB_APER=$(fb_number phx-fb-aper-len)
- if (( FB_PHYS == 0 || FB_MC == 0 || (FB_PHYS & 0xffffff) || (FB_MC & 0xffffff) ||
+-set -euo pipefail
+-SUDO=""; [ "$(id -u)" = 0 ] || SUDO=sudo
+-P(){ $SUDO ~/gpu/phxctl/phxctl "$@"; }
+-# PSP system addresses bypass the IOMMU: reject missing or inconsistent layout before touching hardware.
+-FB_LAYOUT=$(ioreg -r -c PhxBringup -l -w0)
+-fb_number(){
+-    local value
+-    value=$(sed -n 's/.*"'"$1"'" = \([0-9][0-9]*\)$/\1/p' <<<"$FB_LAYOUT")
+-    [[ $value =~ ^[0-9]{1,15}$ ]] || { echo "invalid or missing $1" >&2; return 1; }
+-    printf '%s' "$((10#$value))"
+-}
+-FB_PHYS=$(fb_number phx-fb-phys)
+-FB_MC=$(fb_number phx-fb-mc-base)
+-FB_SIZE=$(fb_number phx-fb-size)
+-FB_APER=$(fb_number phx-fb-aper-len)
+-if (( FB_PHYS == 0 || FB_MC == 0 || (FB_PHYS & 0xffffff) || (FB_MC & 0xffffff) ||
 -      FB_SIZE < 0xc000000 || FB_APER < 0xc000000 )); then
-+      FB_SIZE < 0xc000000 || FB_APER < 0xc000000 || ((FB_SIZE | FB_APER) & 0xffffff) ||
-+      FB_APER > (1<<48) || FB_PHYS + FB_SIZE > (1<<48) || FB_MC + FB_SIZE > (1<<48) )); then
-     echo "framebuffer layout cannot contain the 64 MiB TMR at offset 128 MiB" >&2
-     exit 1
- fi
- TOC_MC=$((FB_MC + 0x4000000))
- TMR_MC=$((FB_MC + 0x8000000))
- TMR_PHYS=$((FB_PHYS + 0x8000000))
+-    echo "framebuffer layout cannot contain the 64 MiB TMR at offset 128 MiB" >&2
+-    exit 1
+-fi
+-TOC_MC=$((FB_MC + 0x4000000))
+-TMR_MC=$((FB_MC + 0x8000000))
+-TMR_PHYS=$((FB_PHYS + 0x8000000))
 -echo "== watchdog: reboot in 3 min unless cancelled =="
 -WATCHDOG_PID=$($SUDO bash -c 'nohup shutdown -r +3 </dev/null >/dev/null 2>&1 & echo $!')
 -P psp destroy >/dev/null 2>&1 || true
-+# Validate the pinned local inputs before any call into phxctl.
-+readonly FW="$HOME/gpu/fw"
-+check_file() {
-+    local got
-+    [[ -f "$FW/$1" && ! -L "$FW/$1" ]] || return 1
-+    got=$(/usr/bin/shasum -a 256 "$FW/$1") || return 1
-+    [[ "${got%% *}" = "$2" ]] || { echo "firmware checksum mismatch for $1" >&2; return 1; }
-+}
-+[[ -x "$HOME/gpu/phxctl/phxctl" ]] || { echo "missing phxctl" >&2; exit 1; }
-+check_file gc_11_0_1_pfp.bin 449c72cae1c57838185197ad4003aeee7ccbdba892a28bb2624d9e85f57a2df1
-+check_file gc_11_0_1_me.bin 62c5e749ad848941e5d8b85f66eeb2b969ee82919724dfd94dbf6e354be8befc
-+check_file gc_11_0_1_mec.bin b0a4006b3934adc1d7996e6d901206dea37203b4839debe4a5ed4e393a615cbb
-+check_file sdma_6_0_1.bin 708c2c2c45262c98ebe8e34e32c3f1ce8eb5b007bab560c9ea9b576a8e4d6768
-+check_file gc_11_0_1_mes_2.bin 962f56c7e661479e3cabf89c1fcd6344f10cfa8b8d1f672fc445bb21414c1392
-+check_file gc_11_0_1_mes1.bin 3a8b60ea88b7adbbc71da0ddee0370d5d65c1d66186fd4f4ba9d16a854b24db8
-+check_file gc_11_0_1_imu.bin ac71f4eec713fc35b4a1fe27531e3eb04edd81eeac2cef64df01ac50d8510805
-+check_file gc_11_0_1_rlc.bin 5f07dc1f0a75ecd9cb56d805ea869184a50ed9e43d811ebf833b8906534650ef
-+check_file psp_13_0_4_toc.bin 11e3529d748e2b6b204681183360a6ead80665b8deda996dfcf35973f789fc3d
-+INITIAL=$(fb_number phx-x5-startup)
-+(( INITIAL == 0 )) || { echo "session already started or unavailable" >&2; exit 1; }
- P psp create 0x1100000 >/dev/null
- P stage ~/gpu/fw/psp_13_0_4_toc.bin 256 2304 0x0 >/dev/null
- P raw 0x20 "$((TOC_MC & 0xffffffff))" "$((TOC_MC >> 32))" 0x900 0 0 0 >/dev/null
-@@ -62,5 +82,7 @@
- P smu 0x16 1 | tail -1
- sleep 2
- P regs 0xee7e 0x21a0 0x2004 0x263e
+-P psp create 0x1100000 >/dev/null
+-P stage ~/gpu/fw/psp_13_0_4_toc.bin 256 2304 0x0 >/dev/null
+-P raw 0x20 "$((TOC_MC & 0xffffffff))" "$((TOC_MC >> 32))" 0x900 0 0 0 >/dev/null
+-P raw 0x5 "$((TMR_MC & 0xffffffff))" "$((TMR_MC >> 32))" 0x4000000 0x2 \
+-    "$((TMR_PHYS & 0xffffffff))" "$((TMR_PHYS >> 32))" >/dev/null
+-echo "== load firmware =="
+-L(){ P loadfw "$@" 2>&1 | grep loadfw >> ~/gpu/fwaddr.log; }
+-: > ~/gpu/fwaddr.log
+-L ~/gpu/fw/gc_11_0_1_pfp.bin 256 263168 2 0x000000
+-L ~/gpu/fw/gc_11_0_1_me.bin  256 263168 1 0x100000
+-L ~/gpu/fw/gc_11_0_1_mec.bin 256 267008 4 0x200000
+-L ~/gpu/fw/sdma_6_0_1.bin    256 17408 71 0x380000
+-L ~/gpu/fw/sdma_6_0_1.bin    17664 16896 72 0x3C0000
+-L ~/gpu/fw/gc_11_0_1_mes_2.bin 256 135648 33 0x400000
+-L ~/gpu/fw/gc_11_0_1_mes_2.bin 135904 131072 34 0x440000
+-L ~/gpu/fw/gc_11_0_1_mes1.bin 256 104272 81 0x480000
+-L ~/gpu/fw/gc_11_0_1_mes1.bin 104528 131072 82 0x4C0000
+-L ~/gpu/fw/gc_11_0_1_imu.bin 256 66048 68 0x500000
+-L ~/gpu/fw/gc_11_0_1_imu.bin 66304 66048 69 0x600000
+-L ~/gpu/fw/gc_11_0_1_rlc.bin 25344 2560 20 0x700000
+-L ~/gpu/fw/gc_11_0_1_rlc.bin 27904 21104 21 0x720000
+-L ~/gpu/fw/gc_11_0_1_rlc.bin 49008 66048 26 0x800000
+-L ~/gpu/fw/gc_11_0_1_rlc.bin 115056 33280 48 0x840000
+-L ~/gpu/fw/gc_11_0_1_rlc.bin 148336 8704 25 0x880000
+-L ~/gpu/fw/gc_11_0_1_rlc.bin 256 25088  8 0x300000
+-echo "== AUTOLOAD_RLC =="
+-P autoload
+-echo "== SMU 0x3, 0x2, EnableGfxImu(param=1) (linux order) =="
+-P smu 0x3 0 | tail -1
+-P smu 0x2 0 | tail -1
+-P smu 0x16 1 | tail -1
+-sleep 2
+-P regs 0xee7e 0x21a0 0x2004 0x263e
 -$SUDO /bin/kill "$WATCHDOG_PID" 2>/dev/null || true
 -echo "watchdog cancelled"
-+FINAL=$(ioreg -r -c PhxBringup -l -w0)
-+FB_LAYOUT=$FINAL
-+(( $(fb_number phx-x5-startup) == 2 )) || { echo "GFX power-up not acknowledged" >&2; exit 1; }
-+echo "firmware acknowledged. MES queue probes still required."
++#!/bin/sh
++# Legacy per-command processes cannot own the paired X5 firmware session.
++printf '%s\n' 'Legacy startup disabled. Review the X5Boot firmware transaction in docs/STARTUP.md.' >&2
++exit 78
