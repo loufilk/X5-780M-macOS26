@@ -22,6 +22,7 @@ struct Direct {
     PFN_vkCmdBeginRendering vkCmdBeginRendering{};
     PFN_vkCmdBindDescriptorSets vkCmdBindDescriptorSets{};
     PFN_vkCmdBindPipeline vkCmdBindPipeline{};
+    PFN_vkCmdCopyBufferToImage vkCmdCopyBufferToImage{};
     PFN_vkCmdCopyImageToBuffer vkCmdCopyImageToBuffer{};
     PFN_vkCmdDispatch vkCmdDispatch{};
     PFN_vkCmdDraw vkCmdDraw{};
@@ -142,6 +143,7 @@ struct Direct {
         vkCmdBeginRendering=(PFN_vkCmdBeginRendering)vkGetDeviceProcAddr(d,"vkCmdBeginRendering"); require(vkCmdBeginRendering,"vkCmdBeginRendering");
         vkCmdBindDescriptorSets=(PFN_vkCmdBindDescriptorSets)vkGetDeviceProcAddr(d,"vkCmdBindDescriptorSets"); require(vkCmdBindDescriptorSets,"vkCmdBindDescriptorSets");
         vkCmdBindPipeline=(PFN_vkCmdBindPipeline)vkGetDeviceProcAddr(d,"vkCmdBindPipeline"); require(vkCmdBindPipeline,"vkCmdBindPipeline");
+        vkCmdCopyBufferToImage=(PFN_vkCmdCopyBufferToImage)vkGetDeviceProcAddr(d,"vkCmdCopyBufferToImage"); require(vkCmdCopyBufferToImage,"vkCmdCopyBufferToImage");
         vkCmdCopyImageToBuffer=(PFN_vkCmdCopyImageToBuffer)vkGetDeviceProcAddr(d,"vkCmdCopyImageToBuffer"); require(vkCmdCopyImageToBuffer,"vkCmdCopyImageToBuffer");
         vkCmdDispatch=(PFN_vkCmdDispatch)vkGetDeviceProcAddr(d,"vkCmdDispatch"); require(vkCmdDispatch,"vkCmdDispatch");
         vkCmdSetScissor=(PFN_vkCmdSetScissor)vkGetDeviceProcAddr(d,"vkCmdSetScissor"); require(vkCmdSetScissor,"vkCmdSetScissor");

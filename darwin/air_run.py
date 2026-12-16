@@ -27,6 +27,7 @@ def trial(tmp,plugin=None,proof=None):
         check(re.findall(r'X5 NVMTL clipped (\d+)',p.stderr)==(['16'] if plugin else []),'missing plugin clips')
         check(re.findall(r'X5 NVMTL draws (\d+)',p.stderr)==(['16'] if plugin else []),'plugin draw routing')
         check(re.findall(r'X5 NVMTL readbacks (\d+)',p.stderr)==(['32'] if plugin else []),'plugin readback routing')
+        check(re.findall(r'X5 NVMTL transfers (\d+)',p.stderr)==(['32'] if plugin else []),'plugin transfer routing')
         expected=('35','33','2') if options else ('35','34','1')
         check(pools==([expected] if plugin else []),'unexpected command pool lifetime')
         calls=[int(n) for n in re.findall(r'X5 NVMTL queue (\d+)',p.stderr)]
@@ -34,7 +35,7 @@ def trial(tmp,plugin=None,proof=None):
         return json.loads(p.stdout)
     result=run({})
     check(result==dict(cache_imports=1,draw_pixels=589824,clear_pixels=589824,words=8192,
-                       raster_pixels=240687,guard_bytes=1196032,metal_simd=32,requested32_passed=True,requested64_passed=True),'readback failed')
+                       raster_pixels=240687,guard_bytes=1196032,roundtrip_pixels=1179648,metal_simd=32,requested32_passed=True,requested64_passed=True),'readback failed')
     dual=run({'X5_TEST_COMPUTE':'1'})
     check(dual==result,'dedicated compute readback failed')
     if plugin:

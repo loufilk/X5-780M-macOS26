@@ -49,6 +49,7 @@ def bridge(work,include,base,archive):
                 check(re.findall(r'X5 NVMTL clipped (\d+)',log)==['16'],'plugin scissor routing')
                 check(re.findall(r'X5 NVMTL draws (\d+)',log)==['16'],'plugin draw routing')
                 check(re.findall(r'X5 NVMTL readbacks (\d+)',log)==['32'],'plugin readback routing')
+                check(re.findall(r'X5 NVMTL transfers (\d+)',log)==['32'],'plugin upload routing')
                 check(pools==[('35','33','2') if compute else ('35','34','1')],'command pool lifetime')
                 client=[int(x) for x in re.findall(r'X5 NVMTL queue (\d+)',log)]
                 check(client==list(range(1,36)),'missing plugin submissions')

@@ -25,7 +25,7 @@ def traces(text):
               'invalid executable length')
         key = (KINDS[stage], int(wave), bytes.fromhex(payload))
         (aco if source == 'ACO' else pipeline).append(key)
-    check(len(aco) == 10 and len(pipeline) == 7, 'shader coverage changed')
+    check(len(aco) == 12 and len(pipeline) == 7, 'shader coverage changed')
     check(not (Counter(pipeline) - Counter(aco)), 'RADV code differs from ACO')
     check(Counter((s, w) for s, w, _ in pipeline) ==
           {('CS', 32): 1, ('CS', 64): 2, ('VS', 64): 2, ('FS', 64): 2}, 'stage or wave mismatch')
@@ -129,7 +129,7 @@ def mutations(text):
                 code = ('0' if code[0] != '0' else '1')+code[1:]
             changed.append(head+' '+code)
         refuse(changed)
-    check(rejected == 105, 'instruction control coverage')
+    check(rejected == 117, 'instruction control coverage')
     return rejected
 
 

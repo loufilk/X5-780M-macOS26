@@ -295,5 +295,21 @@ int main(){
         assert(x5_level(UINT32_MAX,32)==1);
         puts("28224 compressed block rectangles, 60 legal edge copies");
     }
+    {
+        static uint8_t src[X5_BYTES],dst[X5_BYTES];
+        for(unsigned frame=0;frame<32;frame++){
+            memset(src,0xa5,sizeof src);memset(dst,0xa5,sizeof dst);
+            x5_seed_upload(src,frame);
+            assert(!x5_roundtrip(src,dst,sizeof src,frame));
+            memcpy(dst,src,sizeof src);
+            assert(x5_roundtrip(src,dst,sizeof src,frame));
+            assert(!x5_roundtrip(src,src,sizeof src,frame) && !x5_roundtrip(src,dst,sizeof src,frame+1));
+            for(unsigned off:{0u,256u,1279u,1280u,unsigned(X5_BYTES)-1}){
+                dst[off]^=1;assert(!x5_roundtrip(src,dst,sizeof src,frame));
+                src[off]^=1;assert(!x5_roundtrip(src,dst,sizeof src,frame));
+                src[off]^=1;dst[off]^=1;
+            }
+        }
+    }
     puts("X5 host checks passed");
 }

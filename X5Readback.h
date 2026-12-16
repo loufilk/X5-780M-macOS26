@@ -72,3 +72,25 @@ static inline int x5_frame(const uint8_t *p,size_t n,uint32_t frame){
     }
     return 1;
 }
+
+// Disjoint upload source and readback destination. Padding is never copied.
+static inline uint8_t x5_lane(unsigned i,unsigned x,unsigned y,unsigned lane){
+    return (uint8_t)((i*71u + x*5u + y*11u + lane*43u) ^ (x*y+lane*29u));
+}
+static inline void x5_seed_upload(uint8_t *data,unsigned frame){
+    for(unsigned y=0;y<X5_HEIGHT;++y)for(unsigned x=0;x<X5_WIDTH;++x)
+        for(unsigned channel=0;channel<4;channel++)
+            data[X5_OFFSET+y*X5_STRIDE+4*x+channel]=x5_lane(frame,x,y,channel);
+}
+static inline int x5_roundtrip(const uint8_t *src,const uint8_t *dst,size_t n,unsigned frame){
+    if(!src || !dst || src==dst || n<X5_BYTES)return 0;
+    for(unsigned j=0;j<X5_BYTES;j++){
+        uint8_t expected=0xa5;
+        if(j>=X5_OFFSET && j-X5_OFFSET<X5_IMAGE_BYTES){
+            unsigned off=j-X5_OFFSET,row=off/X5_STRIDE,within=off%X5_STRIDE;
+            if(within<4*X5_WIDTH)expected=x5_lane(frame,within/4,row,within%4);
+        }
+        if(src[j]!=expected || dst[j]!=expected)return 0;
+    }
+    return 1;
+}

@@ -8,6 +8,7 @@
 extern "C" int x5_plugin_begin(VkDevice,VkQueue,uint32_t,VkCommandBuffer *,PFN_vkGetDeviceProcAddr);
 extern "C" int x5_plugin_submit(VkQueue,VkCommandBuffer);
 extern "C" int x5_plugin_close(void);
+extern "C" int x5_plugin_transfer(VkCommandBuffer,VkImage,VkBuffer,uint32_t,uint32_t,size_t,size_t,size_t,uint32_t);
 extern "C" int x5_plugin_read(VkCommandBuffer,VkImage,VkBuffer,uint32_t,uint32_t,size_t,size_t,uint32_t);
 extern "C" int x5_plugin_draw(VkCommandBuffer,uint32_t);
 extern "C" int x5_plugin_clip(VkCommandBuffer,VkPipeline,uint32_t,uint32_t,const VkRect2D *);
@@ -36,7 +37,8 @@ struct Trial {
     static constexpr bool translated=false;
 #endif
     static constexpr unsigned words=8192,width=X5_WIDTH,height=X5_HEIGHT,bytes=X5_BYTES;
-    unsigned shaded=0,guards=0;
+    static constexpr unsigned total=3*bytes;
+    unsigned shaded=0,guards=0,returned=0;
     static_assert(bytes>=words*8);
     VkShaderModule vert{},frag{};
     VkPipelineCache cache{};
@@ -190,7 +192,7 @@ struct Trial {
         OK(vkCreateFence(d,&fi,nullptr,&fence));
 #endif
         VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-        bi.size=bytes;bi.usage=VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        bi.size=total;bi.usage=VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
         if(dedicated()){
             bi.sharingMode=VK_SHARING_MODE_CONCURRENT;
             bi.queueFamilyIndexCount=2;bi.pQueueFamilyIndices=indices;
@@ -200,17 +202,17 @@ struct Trial {
         VkMemoryAllocateInfo mi{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
         mi.allocationSize=req.size;mi.memoryTypeIndex=type(req,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         OK(vkAllocateMemory(d,&mi,nullptr,&mem));OK(vkBindBufferMemory(d,buffer,mem,0));
-        OK(vkMapMemory(d,mem,0,bytes,0,&ptr));
+        OK(vkMapMemory(d,mem,0,total,0,&ptr));
     }
     static constexpr VkFormat fmt=VK_FORMAT_B8G8R8A8_UNORM;
     void target(){
         VkFormatProperties fp{};vkGetPhysicalDeviceFormatProperties(dev,fmt,&fp);
-        const unsigned required=VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT|VK_FORMAT_FEATURE_TRANSFER_SRC_BIT;
+        const unsigned required=VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT|VK_FORMAT_FEATURE_TRANSFER_SRC_BIT|VK_FORMAT_FEATURE_TRANSFER_DST_BIT|VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
         require((fp.optimalTilingFeatures&required)==required,"BGRA target");
         VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
         ii.imageType=VK_IMAGE_TYPE_2D;ii.extent={width,height,1};ii.format=fmt;
         ii.mipLevels=1;ii.arrayLayers=1;ii.samples=VK_SAMPLE_COUNT_1_BIT;
-        ii.tiling=VK_IMAGE_TILING_OPTIMAL;ii.usage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        ii.tiling=VK_IMAGE_TILING_OPTIMAL;ii.usage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;
         OK(vkCreateImage(d,&ii,nullptr,&image));
         VkMemoryRequirements req{};vkGetImageMemoryRequirements(d,image,&req);
         VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
@@ -280,6 +282,9 @@ struct Trial {
                 reload();pipeline();
             }
             begin();
+#ifndef X5_MOCK
+            x5_seed_upload(static_cast<uint8_t *>(ptr)+bytes,i);
+#endif
             VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
             b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
             b.image=image;b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
@@ -324,6 +329,23 @@ struct Trial {
             copy.imageExtent={width,height,1};
             vkCmdCopyImageToBuffer(cb,image,b.newLayout,buffer,1,&copy);
 #endif
+            constexpr size_t from=bytes+X5_OFFSET,to=2*bytes+X5_OFFSET;
+#ifdef X5_PLUGIN_QUEUE
+            require(!x5_plugin_transfer(cb,image,buffer,width,height,total,from,to,X5_STRIDE),"plugin blit");
+#else
+            b.oldLayout=b.newLayout;b.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            b.srcAccessMask=VK_ACCESS_TRANSFER_READ_BIT;b.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+            vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
+                0,0,nullptr,0,nullptr,1,&b);
+            copy.bufferOffset=from;
+            vkCmdCopyBufferToImage(cb,buffer,image,b.newLayout,1,&copy);
+            b.oldLayout=b.newLayout;b.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            b.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;b.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
+            vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
+                0,0,nullptr,0,nullptr,1,&b);
+            copy.bufferOffset=to;
+            vkCmdCopyImageToBuffer(cb,image,b.newLayout,buffer,1,&copy);
+#endif
             finish(VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
 #ifdef X5_MOCK
             unchanged();++recorded;continue;
@@ -331,6 +353,9 @@ struct Trial {
             require(x5_frame(static_cast<const uint8_t*>(ptr),bytes,i),"clipped frame or guard mismatch");
             if(i>=16){auto clip=x5_clip(i);shaded+=clip.w*clip.h;}
             guards+=bytes-width*height*4;
+            auto *source=static_cast<const uint8_t *>(ptr)+bytes;
+            require(x5_roundtrip(source,source+bytes,bytes,i),"upload readback mismatch");
+            returned+=width*height;
         }
     }
     void prepare(){
@@ -373,11 +398,11 @@ struct Trial {
     unsigned recorded=0;
     void unchanged() const {
         const auto *p=static_cast<const volatile uint8_t*>(ptr);
-        for(unsigned i=0;i<bytes;i++)require(p[i]==0xa5,"mock modified GPU target");
+        for(unsigned i=0;i<total;i++)require(p[i]==0xa5,"mock modified GPU target");
     }
 #endif
     void begin(){
-        memset(ptr,0xa5,bytes);
+        memset(ptr,0xa5,total);
 #ifdef X5_PLUGIN_QUEUE
         require(!x5_plugin_begin(d,queue,family,&cb,vkGetDeviceProcAddr),"plugin allocate");
 #else
@@ -465,7 +490,7 @@ int main(){
         std::printf("{\"hardware\":false,\"submissions\":35,\"dispatches\":3,\"clears\":16,\"draws\":16,\"untouched\":true}\n");
         return 0;
 #endif
-        require(t.shaded==240687 && t.guards==1196032,"insufficient raster coverage");
+        require(t.shaded==240687 && t.guards==1196032 && t.returned==1179648,"insufficient raster coverage");
 #if defined(X5_DIRECT) && defined(__APPLE__)
         require(t.verified==35 && a==32 && b==32 && c==32,"incomplete native render");
         std::printf("{\"backend\":\"Darwin RADV\",\"submissions\":%u,\"epoch\":%llu,\"dedicated\":%s,"
@@ -477,7 +502,7 @@ int main(){
         return 0;
 #endif
         if(Trial::translated){
-            std::printf("{\"cache_imports\":1,\"draw_pixels\":%u,\"clear_pixels\":%u,\"raster_pixels\":%u,\"guard_bytes\":%u,\"words\":%u,\"metal_simd\":%u,\"requested32_passed\":%s,\"requested64_passed\":%s}\n",t.width*t.height*16,t.width*t.height*16,t.shaded,t.guards,t.words,a,b?"true":"false",c?"true":"false");
+            std::printf("{\"cache_imports\":1,\"draw_pixels\":%u,\"clear_pixels\":%u,\"raster_pixels\":%u,\"guard_bytes\":%u,\"roundtrip_pixels\":%u,\"words\":%u,\"metal_simd\":%u,\"requested32_passed\":%s,\"requested64_passed\":%s}\n",t.width*t.height*16,t.width*t.height*16,t.shaded,t.guards,t.returned,t.words,a,b?"true":"false",c?"true":"false");
             return 0;
         }
         std::printf("{\"cache_imports\":1,\"draw_pixels\":%u,\"clear_pixels\":%u,\"words\":%u,\"auto\":%u,\"wave32\":%u,\"wave64\":%u}\n",t.width*t.height*16,t.width*t.height*16,t.words,a,b,c);

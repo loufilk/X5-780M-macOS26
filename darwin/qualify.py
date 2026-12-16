@@ -53,7 +53,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         shader=run('darwin/shader_trial',[fixture,include],structured=True)
         isa=shader['isa']
         check(isa['target']=='gfx1103' and not isa['executed'] and isa['matched_pipeline_records']==7 and
-              isa['mutations_rejected']==105 and isa['pipeline_bytes']==1404 and isa['pipeline_instructions']==261,'shader binary coverage')
+              isa['compiler_records']==12 and isa['mutations_rejected']==117 and isa['pipeline_bytes']==1404 and isa['pipeline_instructions']==261,'shader binary coverage')
         bridge=run('darwin/bridge',[fixture,include,base,archive],structured=True)
         check(len(vk['passed'])==13 and not vk['hardware'] and not bridge['hardware'] and
               bridge['plugin_submits']==70 and len(shader['aco'])>=7,'fixture coverage')

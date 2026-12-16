@@ -260,7 +260,21 @@ static X5Commands counts(void){
     return a;
 }
 static nvk_cmdbuf enc;
-static unsigned allocated,reuses,drained,clips,draws,copies;
+static unsigned allocated,reuses,drained,clips,draws,copies,rounds;
+int x5_plugin_transfer(VkCommandBuffer cb,VkImage target,VkBuffer storage,uint32_t w,uint32_t h,
+                       size_t size,size_t from,size_t to,uint32_t pitch){
+    if(!cb || enc.cb!=cb || !target || !storage || copies!=rounds+1 || g_state!=1)return -1;
+    nvk_image image={0};
+    image.img=(void *)target;image.w=w;image.h=h;image.layout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    image.fmt=VK_FORMAT_B8G8R8A8_UNORM;image.bpp=4;image.mtl_type=2;image.mips=image.layers=image.samples=1;
+    nvk_buffer b={0};b.buf=(void *)storage;b.size=size;
+    if(nvmtl_vk_cmd_copy_buffer_to_image_level_layer(&enc,&b,from,pitch,&image,0,0,w,h,0,0) ||
+       image.layout!=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
+       nvmtl_vk_cmd_copy_image_to_buffer_level_layer(&enc,&image,0,0,w,h,&b,to,pitch,0,0) ||
+       image.layout!=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL || enc.encoding_error)return -1;
+    ++rounds;
+    return 0;
+}
 int x5_plugin_read(VkCommandBuffer cb,VkImage src,VkBuffer dst,uint32_t w,uint32_t h,size_t size,
                    size_t offset,uint32_t pitch){
     if(!cb || enc.cb!=cb || !src || !dst || g_state!=1)return -1;
@@ -305,7 +319,7 @@ int x5_plugin_begin(VkDevice dev,VkQueue queue,uint32_t family,VkCommandBuffer *
     if(g_qfam!=family)drain();
     g_qfam=family;g_dev=dev;g_queue=queue;
 #define BIND(name) do { pvk##name=(PFN_vk##name)gdpa(dev,"vk" #name); if(!pvk##name)return -1; } while(0)
-    BIND(CmdCopyImageToBuffer);
+    BIND(CmdCopyBufferToImage);BIND(CmdCopyImageToBuffer);
     BIND(CmdDraw);BIND(CmdPushConstants);BIND(CmdSetStencilReference);
     BIND(CmdSetStencilWriteMask);BIND(CmdSetDepthWriteEnable);
     BIND(CmdSetViewport);BIND(CmdSetScissor);BIND(CmdBindPipeline);
@@ -325,7 +339,8 @@ int x5_plugin_close(void){
     fprintf(stderr,"X5 NVMTL clipped %u\n",clips);
     fprintf(stderr,"X5 NVMTL draws %u\n",draws);
     fprintf(stderr,"X5 NVMTL readbacks %u\n",copies);
-    if(clips!=16 || draws!=16 || copies!=32)return -1;
+    fprintf(stderr,"X5 NVMTL transfers %u\n",rounds);
+    if(clips!=16 || draws!=16 || copies!=32 || rounds!=32)return -1;
     drain();
     if(enc.cb || enc.pool || retired!=35 || allocated!=retired || g_cmd_begun!=retired ||
        (drained!=1 && drained!=2) || allocated-reuses!=drained)return -1;
