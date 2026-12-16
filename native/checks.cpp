@@ -130,5 +130,23 @@ int main(){
             assert(end==10*i && x5_slice_ms(i,10*i-1)==1);
         }
     }
+    {
+        uint64_t a[]={X5_PROGRESS_V1,2,11,10,2,3,3,1};
+        uint64_t b[]={X5_PROGRESS_V1,2,11,11,2,3,3,1};
+        assert(x5_progress_follows(a,a) && x5_progress_follows(a,b) && !x5_progress_follows(b,a));
+        assert(!x5_progress_proves(a,b,1) && !x5_progress_proves(a,b,2));
+        for(int n=1;n<6;n++){
+            auto v=b[n];b[n]=v-1;
+            assert(!x5_progress_follows(a,b) || n==3);b[n]=v;
+        }
+        b[2]=b[3]=12;assert(!x5_progress_follows(a,b));
+        b[4]=3;b[5]=4;assert(!x5_progress_follows(a,b));
+        b[2]=b[3]=UINT64_MAX;
+        assert(x5_progress_follows(a,b) && x5_progress_proves(a,b,3));
+        assert(!x5_progress_follows(nullptr,b) && !x5_progress_follows(a,nullptr));
+        a[2]=a[3]=UINT64_MAX-1;a[4]=UINT64_MAX-2;a[5]=1;
+        b[4]=UINT64_MAX-1;b[5]=1;
+        assert(x5_progress_proves(a,b,2) && !x5_progress_proves(a,b,1));
+    }
     puts("X5 host checks passed");
 }

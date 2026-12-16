@@ -93,7 +93,7 @@ struct Direct {
 #elif defined(__APPLE__)
     x5probe::Provider image{};
     x5probe::Progress snapshot{};
-    uint64_t previous[X5_PROGRESS_LEN]{};
+    uint64_t first[X5_PROGRESS_LEN]{},previous[X5_PROGRESS_LEN]{};
     unsigned verified{};
     void open(int argc,char **argv){
         wantCompute=argc==2 && !strcmp(argv[1],"--native-compute");
@@ -108,12 +108,14 @@ struct Direct {
     void before(VkDevice d){
         uint64_t a[X5_PROGRESS_LEN]{};
         require(!snapshot(d,a,X5_PROGRESS_LEN) && x5_progress_valid(a),"initial GPU counters");
-        require(!verified || a[X5_P_EPOCH]==previous[X5_P_EPOCH],"session changed");
+        require(!verified || x5_progress_follows(previous,a),"render counters regressed");
+        if(!verified)memcpy(first,a,sizeof a);
         memcpy(previous,a,sizeof a);
     }
     void after(VkDevice d,unsigned mask){
         uint64_t a[X5_PROGRESS_LEN]{};
         require(!snapshot(d,a,X5_PROGRESS_LEN) && x5_progress_proves(previous,a,mask),"unconfirmed graphics queue");
+        memcpy(previous,a,sizeof a);
         ++verified;
     }
 #endif

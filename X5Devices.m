@@ -196,7 +196,7 @@ static id<MTLRenderPipelineState> x5Pipeline(id<MTLDevice> gpu){
 #include "X5Progress.h"
 typedef int (*X5Meter)(uint64_t *,uint32_t);
 static X5Meter x5Meter;
-static uint64_t x5Epoch,x5Retired;
+static uint64_t x5First[X5_PROGRESS_LEN],x5Last[X5_PROGRESS_LEN];
 static unsigned x5Verified;
 static int x5Complete(id<MTLCommandBuffer> cb){
     if(!cb)return 8;
@@ -204,14 +204,13 @@ static int x5Complete(id<MTLCommandBuffer> cb){
     if(!done)return 8;
     [cb addCompletedHandler:^(id<MTLCommandBuffer> completed){dispatch_semaphore_signal(done);}];
     uint64_t start[X5_PROGRESS_LEN]={0},end[X5_PROGRESS_LEN]={0};
-    if(x5Meter && (x5Meter(start,X5_PROGRESS_LEN) || !x5_progress_valid(start) ||
-       start[X5_P_EPOCH]!=x5Epoch || start[X5_P_RETIRED]<x5Retired))return 22;
+    if(x5Meter && (x5Meter(start,X5_PROGRESS_LEN) || !x5_progress_follows(x5Last,start)))return 22;
     [cb commit];
     if(dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC)))return 9;
     if(cb.status!=MTLCommandBufferStatusCompleted || cb.error)return 10;
     if(x5Meter){
         if(x5Meter(end,X5_PROGRESS_LEN) || !x5_progress_proves(start,end,2))return 23;
-        x5Retired=end[X5_P_RETIRED];
+        memcpy(x5Last,end,sizeof x5Last);
         ++x5Verified;
     }
     return 0;
@@ -300,7 +299,7 @@ static void *x5Attach(id<MTLDevice> gpu){
         return NULL;
     }
     x5Meter=(X5Meter)symbol;
-    x5Epoch=a[X5_P_EPOCH];x5Retired=a[X5_P_RETIRED];x5Verified=0;
+    memcpy(x5First,a,sizeof x5First);memcpy(x5Last,a,sizeof x5Last);x5Verified=0;
     return handle;
 }
 static int x5Render(id<MTLDevice> gpu,bool draw);
@@ -328,8 +327,11 @@ static int graphics(X5ModeProbe mode){
     if(rc)return rc;
     if(!x5Provider(gpu) || x5Verified!=33)return 21;
     printf("{\"target\":\"X5HP4NAG\",\"paired_radv\":true,\"verified_buffers\":%u,"
-           "\"epoch\":%llu,\"retired\":%llu,\"precompiled\":%s}\n",
-           x5Verified,x5Epoch,x5Retired,x5Precompiled?"true":"false");
+           "\"epoch\":%llu,\"start\":%llu,\"submitted\":%llu,\"retired\":%llu,"
+           "\"graphics\":%llu,\"compute\":%llu,\"precompiled\":%s}\n",
+           x5Verified,x5Last[X5_P_EPOCH],x5First[X5_P_SUBMIT],x5Last[X5_P_SUBMIT],x5Last[X5_P_RETIRED],
+           x5Last[X5_P_GFX]-x5First[X5_P_GFX],x5Last[X5_P_COMPUTE]-x5First[X5_P_COMPUTE],
+           x5Precompiled?"true":"false");
     return 0;
 }
 static int x5Render(id<MTLDevice> gpu,bool draw){

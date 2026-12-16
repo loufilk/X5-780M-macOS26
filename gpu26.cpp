@@ -413,8 +413,11 @@ int main(){
 #if defined(X5_DIRECT) && defined(__APPLE__)
         require(t.verified==35 && a==32 && b==32 && c==32,"incomplete native render");
         std::printf("{\"backend\":\"Darwin RADV\",\"submissions\":%u,\"epoch\":%llu,\"dedicated\":%s,"
+                    "\"start\":%llu,\"submitted\":%llu,\"retired\":%llu,\"graphics\":%llu,\"compute\":%llu,"
                     "\"draw_pixels\":%u,\"clear_pixels\":%u,\"compute_records\":%u,\"cache_imports\":1}\n",
-                    t.verified,t.previous[X5_P_EPOCH],t.dedicated()?"true":"false",t.width*t.height*16,t.width*t.height*16,t.words*3);
+                    t.verified,t.previous[X5_P_EPOCH],t.dedicated()?"true":"false",t.first[X5_P_SUBMIT],
+                    t.previous[X5_P_SUBMIT],t.previous[X5_P_RETIRED],t.previous[X5_P_GFX]-t.first[X5_P_GFX],
+                    t.previous[X5_P_COMPUTE]-t.first[X5_P_COMPUTE],t.width*t.height*16,t.width*t.height*16,t.words*3);
         return 0;
 #endif
         if(Trial::translated){

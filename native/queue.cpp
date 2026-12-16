@@ -210,7 +210,7 @@ int wmain(int n,wchar_t**args){
       uint64_t current[X5_PROGRESS_LEN]={};
       if(snapshot(d,current,X5_PROGRESS_LEN) || !x5_progress_valid(current))return 8;
       if(!round)memcpy(before,current,sizeof before);
-      if(current[X5_P_EPOCH]!=before[X5_P_EPOCH] || current[X5_P_RETIRED]<after[X5_P_RETIRED])return 9;
+      if(round && !x5_progress_follows(after,current))return 9;
 #endif
       const uint64_t firstValue=1+round*2,lastValue=firstValue+1;
       VkTimelineSemaphoreSubmitInfo ts{VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO};
@@ -230,6 +230,7 @@ int wmain(int n,wchar_t**args){
       OK(vkWaitForFences(d,1,&fence,1,2000000000));if(!round)fprintf(stderr,"Fence OK\n");
 #ifdef __APPLE__
       if(snapshot(d,after,X5_PROGRESS_LEN) || !x5_progress_proves(current,after,dual?3:2))return 9;
+      if(!dual && (after[X5_P_GFX]-current[X5_P_GFX]<2 || after[X5_P_COMPUTE]!=current[X5_P_COMPUTE]))return 9;
 #endif
       VkSemaphoreWaitInfo tw{VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
       tw.semaphoreCount=1;tw.pSemaphores=&sem;tw.pValues=&lastValue;
