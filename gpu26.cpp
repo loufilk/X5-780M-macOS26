@@ -120,7 +120,7 @@ struct Trial {
             if((req.memoryTypeBits&(1u<<i)) && (m.memoryTypes[i].propertyFlags&flags)==flags)return i;
         throw std::runtime_error("memory type");
     }
-    void init(){
+    void init(bool indirect=false){
         VkApplicationInfo ai{VK_STRUCTURE_TYPE_APPLICATION_INFO};
         ai.pApplicationName="X5 reference";ai.apiVersion=VK_API_VERSION_1_3;
         VkInstanceCreateInfo ii{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};ii.pApplicationInfo=&ai;
@@ -200,6 +200,7 @@ struct Trial {
 #endif
         VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         bi.size=total;bi.usage=VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+        if(indirect)bi.usage|=VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
         if(dedicated()){
             bi.sharingMode=VK_SHARING_MODE_CONCURRENT;
             bi.queueFamilyIndexCount=2;bi.pQueueFamilyIndices=indices;

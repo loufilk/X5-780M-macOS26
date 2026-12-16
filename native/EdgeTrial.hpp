@@ -17,6 +17,9 @@ struct EdgeTrial:Trial {
 #endif
     uint32_t made=0,commands=0;
     ~EdgeTrial(){
+#ifdef X5_DIRECT
+        if(!attached)return;
+#endif
         if(d){vkDeviceWaitIdle(d);clearVariants();}
     }
     void clearVariants(){
