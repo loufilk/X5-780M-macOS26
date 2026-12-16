@@ -1,0 +1,53 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_mock.c
++++ b/src/amd/common/darwin/ac_darwin_mock.c
+@@ -63,6 +63,7 @@
+    uint64_t lag_ns;
+    unsigned x5_ibs, x5_dispatch, x5_draw, x5_acquire, x5_chain, x5_unparsed;
+    uint64_t x5_bytes;
++   unsigned x5_gfx,x5_compute,x5_last,x5_pending;
+    uint64_t submits;
+    /* scanout model (ABI 1.1): a 60 Hz OTG frame counter from a timer, VUPDATE-latched flips */
+    uint64_t t0_ns;
+@@ -348,11 +349,14 @@
+    if (h.ctx_id == 0 || h.ctx_id > N48N_MAX_CTX || !m->ctx[h.ctx_id])
+       REFUSE(ACD_KR_NOT_FOUND, "if (h.ctx_id == 0 || h.ctx_id > N48N_MAX_CTX || !m->ctx[h.ctx_id])");
+ 
++   uint32_t engine = 0;
+    for (uint32_t i = 0; i < h.num_ibs; i++) {
+       struct n48n_cs_ib ib;
+       memcpy(&ib, in + sizeof(h) + i * sizeof(ib), sizeof(ib));
+-      if (ib._pad || ib.ip_type != AMDGPU_HW_IP_GFX || ib.ip_instance != 0 || ib.ring != 0)
+-         REFUSE(ACD_KR_BAD_ARGUMENT, "if (ib._pad || ib.ip_type != AMDGPU_HW_IP_GFX || ib.ip_instance != 0 |");
++      if (ib._pad || (ib.ip_type != AMDGPU_HW_IP_GFX && ib.ip_type != AMDGPU_HW_IP_COMPUTE) ||
++          ib.ip_instance != 0 || ib.ring != 0 || (i && ib.ip_type != engine))
++         REFUSE(ACD_KR_BAD_ARGUMENT, "unexpected X5 queue");
++      engine = ib.ip_type;
+       if (ib.ib_bytes == 0 || (ib.ib_bytes & 3) || ib.ib_bytes > 0xFFFFFu * 4)
+          REFUSE(ACD_KR_BAD_ARGUMENT, "if (ib.ib_bytes == 0 || (ib.ib_bytes & 3) || ib.ib_bytes > 0xFFFFFu * ");
+       if (!acd_canon_bits_ok(ib.va_start) || (ib.va_start & 3))
+@@ -386,6 +390,13 @@
+       }
+    }
+    const uint64_t retired_before = retired_locked(m);
++   if (m->emitted > retired_before && m->x5_last != engine)
++      m->x5_pending++;
++   m->x5_last = engine;
++   if (engine == AMDGPU_HW_IP_COMPUTE)
++      m->x5_compute++;
++   else
++      m->x5_gfx++;
+    const uint64_t seq = ++m->emitted;
+    if (fb)
+       memcpy(fb->mem + h.fence_offset, &seq, sizeof(seq));
+@@ -852,6 +863,9 @@
+    for (uint32_t h = 1; h < N48N_MAX_BOS; h++)
+       if (m->bo[h].used)
+          _aligned_free(m->bo[h].mem);
++   if (m->submits)
++      fprintf(stderr, "X5 engines graphics %u compute %u pending switches %u\n",
++              m->x5_gfx, m->x5_compute, m->x5_pending);
+    if (m->x5_ibs)
+       fprintf(stderr, "X5 mock IBs %u bytes %llu dispatch %u draw %u acquire %u links %u unparsed %u\n",
+               m->x5_ibs, (unsigned long long)m->x5_bytes, m->x5_dispatch, m->x5_draw,

@@ -167,3 +167,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R129](docs/R129.md) Resolve all mandatory Metal API lookups inside a live Vulkan device dispatch
 * [R130](docs/R130.md) Verify ACO machine code statistics for all translated pipeline stages
 * [R131](docs/R131.md) Advertise only the graphics and compute rings actually adopted on X5
+* [R132](docs/R132.md) Track both engine types and pending transitions in the isolated submit transport
