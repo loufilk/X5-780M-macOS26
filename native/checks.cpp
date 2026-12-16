@@ -27,5 +27,19 @@ int main(){
             for(unsigned j=0;j<i;j++)assert(x5::payloads[j].kind!=p.kind);
         }
     }
+    {
+        x5::Startup boot;
+        using S=x5::Startup::Step;
+        uint8_t bytes[4096]={};
+        assert(boot.step()==S::Toc && !boot.ready());
+        assert(!boot.permits(S::Reserve) && !boot.stage(4,bytes,4));
+        assert(!boot.stage(0,nullptr,4) && !boot.stage(0,bytes,0) && !boot.stage(0,bytes,3));
+        assert(boot.stage(0,bytes,4) && !boot.stage(0,bytes,4));
+        assert(!boot.stage(4,bytes,2300) && boot.step()==S::Failed);
+        boot.reset();
+        assert(!boot.complete(S::Toc,true,0) && boot.step()==S::Failed);
+        boot.reset();
+        assert(!boot.complete(S::Enable,true,1) && !boot.ready());
+    }
     puts("X5 host checks passed");
 }

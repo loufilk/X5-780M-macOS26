@@ -1,5 +1,6 @@
 #pragma once
 #include "X5Layout.h"
+#include "X5Payloads.hpp"
 namespace x5 {
 inline bool pspWords(const uint64_t *in,uint32_t count,uint32_t *out) {
     if(!in || !out || count!=7)return false;
@@ -12,4 +13,59 @@ inline bool pspSlot(uint32_t wptr,uint32_t ring,uint32_t frame,uint32_t counter,
     slot=wptr/frame;
     return true;
 }
+// All transitions occur under the PSP lock. Readiness is published to queue adoption.
+class Startup {
+    unsigned index{0},used{0};
+    uint32_t crc{~0u};
+    bool broken{false};
+    uint32_t online{0};
+public:
+    enum class Step { Toc,Reserve,Load,Autoload,Enable,Ready,Failed };
+    Step step() const {
+        if(broken)return Step::Failed;
+        if(!index)return Step::Toc;
+        if(index==1)return Step::Reserve;
+        if(index<19)return Step::Load;
+        if(index==19)return Step::Autoload;
+        return index==20?Step::Enable:Step::Ready;
+    }
+    bool ready() const {return __atomic_load_n(&online,__ATOMIC_ACQUIRE)!=0;}
+    void reset(){
+        __atomic_store_n(&online,0u,__ATOMIC_RELEASE);
+        index=used=0;crc=~0u;broken=false;
+    }
+    void fail(){broken=true;__atomic_store_n(&online,0u,__ATOMIC_RELEASE);}
+    const Payload *pending() const {
+        if(step()==Step::Toc)return payloads;
+        if(step()==Step::Load)return &payloads[index-1];
+        return nullptr;
+    }
+    bool stage(uint32_t dst,const void *data,uint32_t n){
+        const auto *p=pending();
+        if(!p || !data || !n || n>4096 || (n&3) || dst!=p->offset+used || n>p->size-used)return false;
+        const auto *src=static_cast<const uint8_t *>(data);
+        for(unsigned i=0;i<n;i++){
+            crc^=src[i];
+            for(unsigned j=0;j<8;j++)crc=(crc>>1)^(0xedb88320u & (0u-(crc&1u)));
+        }
+        used+=n;
+        if(used==p->size && ~crc!=p->crc){fail();return false;}
+        return true;
+    }
+    bool permits(Step op,uint32_t type=0,uint32_t off=0,uint32_t len=0) const {
+        if(op!=step() || op==Step::Ready || op==Step::Failed)return false;
+        const auto *p=pending();
+        if(!p)return !type && !off && !len;
+        return used==p->size && ~crc==p->crc && p->kind==type && p->offset==off && p->size==len;
+    }
+    bool complete(Step op,bool transport,uint64_t result){
+        if(op!=step() || op==Step::Failed || op==Step::Ready || !transport || result!=(op==Step::Enable?1u:0u)){
+            fail();return false;
+        }
+        if(const auto *p=pending();p && !permits(op,p->kind,p->offset,p->size)){fail();return false;}
+        ++index;used=0;crc=~0u;
+        if(step()==Step::Ready)__atomic_store_n(&online,1u,__ATOMIC_RELEASE);
+        return true;
+    }
+};
 }
