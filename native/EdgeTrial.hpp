@@ -50,9 +50,9 @@ struct EdgeTrial:Trial {
         require(variants[mask],"missing edge pipeline");
         ++made;
     }
-    void grid(unsigned index){
+    void makeGrid(unsigned index,uint32_t (&counts)[8][3]){
+        require(index<X5_EDGE_N,"grid index");
         const X5EdgeShape &s=x5_edge_shapes[index];
-        uint32_t counts[8][3]={};
         for(unsigned m=0;m<8;m++){
             uint32_t sizes[3];
             for(unsigned i=0;i<3;i++){
@@ -62,11 +62,10 @@ struct EdgeTrial:Trial {
             }
             if(counts[m][0] && counts[m][1] && counts[m][2])specialize(m,sizes);
         }
-        begin();
-#ifdef X5_PLUGIN_QUEUE
-        require(!x5_plugin_edges(cb,dispatchLayout,variants,set,second,&props.limits,index,&commands),"plugin edge");
-#else
-        vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_COMPUTE,layout,0,1,&set,0,nullptr);
+    }
+    template<class Dispatch> void recordGrid(unsigned index,VkCommandBuffer cmd,Dispatch dispatch){
+        const X5EdgeShape &s=x5_edge_shapes[index];
+        vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,layout,0,1,&set,0,nullptr);
         for(unsigned m=0;m<8;m++)if(variants[m]){
             uint32_t pc[16]={};
             for(unsigned i=0;i<3;i++){
@@ -74,10 +73,19 @@ struct EdgeTrial:Trial {
                 pc[3]|=(s.local[i]-1)<<(10*i);
                 pc[4+i]=s.grid[i];
             }
-            vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_COMPUTE,variants[m]);
-            vkCmdPushConstants(cb,layout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof pc,pc);
-            vkCmdDispatch(cb,counts[m][0],counts[m][1],counts[m][2]);++commands;
+            vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,variants[m]);
+            vkCmdPushConstants(cmd,layout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof pc,pc);
+            dispatch(m);++commands;
         }
+    }
+    void grid(unsigned index){
+        uint32_t counts[8][3]={};
+        makeGrid(index,counts);
+        begin();
+#ifdef X5_PLUGIN_QUEUE
+        require(!x5_plugin_edges(cb,dispatchLayout,variants,set,second,&props.limits,index,&commands),"plugin edge");
+#else
+        recordGrid(index,cb,[&](unsigned m){vkCmdDispatch(cb,counts[m][0],counts[m][1],counts[m][2]);});
 #endif
         finish(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
 #ifdef X5_MOCK

@@ -8,8 +8,19 @@
 #include "RelayTrial.hpp"
 int main(int argc,char **argv){
     try{
-        require(argc==2 && !strcmp(argv[1],"--arguments"),"explicit reference operation required");
-        RelayTrial t;t.setup();t.switchEngine();
+        const bool compute=argc==2 && !strcmp(argv[1],"--compute-first");
+        const bool chain=compute || (argc==2 && !strcmp(argv[1],"--graphics-first"));
+        require(chain || (argc==2 && !strcmp(argv[1],"--arguments")),"explicit reference operation required");
+        RelayTrial t;t.setup();
+        if(chain){
+            t.link();
+            for(unsigned i=0;i<X5_EDGE_N;i++)t.relay(i,compute);
+            require(t.produced==6 && t.made==24 && t.commands==24 && t.proof.count==6,"incomplete relay");
+            std::printf("{\"producer\":\"%s\",\"indirect\":%u,\"bytes\":%u,\"grid_sha256\":[%s]}\n",
+                        compute?"compute":"graphics",t.commands,t.total*t.produced,t.proof.items);
+            return 0;
+        }
+        t.switchEngine();
         for(unsigned i=0;i<X5_EDGE_N;i++)t.arguments(i);
         require(t.produced==6,"incomplete producer test");
         std::printf("{\"engine\":\"%s\",\"records\":48,\"bytes\":%u}\n",

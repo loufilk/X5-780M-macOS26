@@ -4,10 +4,15 @@ from pathlib import Path
 from source import check,digest
 from relay import compile_relay,ROOT,MODULE
 from translate import STAGES,translate
+from edge import compile_edge, MODULE as EDGE
+import sys
+sys.path.insert(0,str(ROOT/'native'))
+from edge_oracle import digests
 
 def reference(tmp,include):
     profile=translate(ROOT/'X5Devices.m',tmp)
     compile_relay(tmp,profile)
+    compile_edge(tmp,profile)
     env={k:v for k,v in os.environ.items() if not k.upper().startswith(('RADV_','MESA_','X5_','VK_','AMD_'))}
     env.update(TEMP=str(tmp),TMP=str(tmp),TMPDIR=str(tmp),XDG_CACHE_HOME=str(tmp))
     exe=tmp/'relay.exe'
@@ -16,7 +21,7 @@ def reference(tmp,include):
                     ROOT/'native/relay_trial.cpp','-lvulkan-1','-lbcrypt','-o',exe],
                    cwd=tmp,env=env,timeout=90,check=True)
     pins={k:v[1] for k,v in STAGES.items()}
-    pins.update(relay=MODULE)
+    pins.update(relay=MODULE,edge=EDGE)
     def trial(operation,compute):
         for k,pin in pins.items():
             check(digest(tmp/(k+'.spv'))==pin,'changed shader '+k)
@@ -28,7 +33,11 @@ def reference(tmp,include):
     records=[trial('--arguments',flag) for flag in (False,True)]
     check(records==[dict(engine=name,records=48,bytes=3326976) for name in ('graphics','compute')],
           'producer output')
-    return dict(backend='Windows AMD Vulkan',macos_executed=False,module=MODULE,producer=records)
+    names=('graphics','compute')
+    crossed=[trial('--'+name+'-first',True) for name in names]
+    check(crossed==[dict(producer=name,indirect=24,bytes=3326976,grid_sha256=list(digests()))
+                    for name in names],'indirect cross-queue mismatch')
+    return dict(backend='Windows AMD Vulkan',macos_executed=False,module=MODULE,producer=records,crossed=crossed)
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
