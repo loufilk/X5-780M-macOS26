@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include "X5Boot.hpp"
+#include "X5Payloads.hpp"
 int main(){
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
@@ -18,6 +19,13 @@ int main(){
         }
         assert(!x5::pspSlot(0,1024,16,UINT32_MAX,slot));
         assert(!x5::pspSlot(0,1024,0,1,slot) && !x5::pspSlot(0,1023,16,1,slot));
+    }
+    {
+        for(unsigned i=0;i<18;i++){
+            const auto &p=x5::payloads[i];
+            assert(p.size && !((p.size|p.offset)&3) && p.offset+p.size<=0x1000000);
+            for(unsigned j=0;j<i;j++)assert(x5::payloads[j].kind!=p.kind);
+        }
     }
     puts("X5 host checks passed");
 }
