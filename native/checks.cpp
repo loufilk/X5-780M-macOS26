@@ -16,7 +16,9 @@
 #include "X5Pci.hpp"
 #include "X5Registry.h"
 #include "X5BlitTrial.h"
+#include "store_test.hpp"
 int main(){
+    store_test::check();
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
         uint32_t out[6]={};

@@ -1,15 +1,20 @@
 Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
 --- a/NVMTLLibraryLoad.m
 +++ b/NVMTLLibraryLoad.m
-@@ -1,3 +1,5 @@
+@@ -1,3 +1,6 @@
 +#include "../../X5Spirv.h"
 +#include "../../X5Metal.h"
++#include "../../X5Store.h"
  /*
   * NullMoth NVIDIA driver for macOS
   * Copyright (c) 2026 NullMoth Systems.
-@@ -420,10 +422,7 @@
+@@ -419,11 +422,11 @@
+ }
  /* Cache-file contents kept in memory, by file name. The name is the content digest plus the translator tag, so an entry is the
   * answer for that exact input and translator; it is dropped by NSCache under memory pressure. */
++static BOOL x5_shader_store(NSData *data,NSString *path) {
++    return path.length && data.length && x5_store_file(path.fileSystemRepresentation,data.bytes,data.length);
++}
  static BOOL nvmtl_is_spirv(NSData *d) {
 -    uint32_t magic = 0;
 -    if (d.length < 20 || d.length % 4) return NO;
@@ -19,7 +24,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
  }
  static NSCache *nvmtl_memo(void) {
      static NSCache *c; static dispatch_once_t once;
-@@ -644,7 +643,7 @@
+@@ -644,7 +647,7 @@
      }
  
      NSString *dir = NSTemporaryDirectory();
@@ -28,29 +33,41 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      NSString *outp = [inp stringByAppendingPathExtension:@"ll"];
      if (![air writeToFile:inp atomically:NO]) { nvlog("library: cannot write %s", inp.UTF8String); return nil; }
      if (!nvmtl_run_air_opt(inp.fileSystemRepresentation, outp.fileSystemRepresentation)) {
-@@ -852,11 +851,11 @@
+@@ -852,11 +855,11 @@
  
  NSData *nvmtl_compile_library_entry(NSData *air, NSString *ll, NSString *stage, NSString *name, NSString **error) {
      if (!air || !ll || !stage || !nvmtl_xlate_ready()) { if(error)*error=@"missing entry or translator"; return nil; }
 -    if (air.length >= 20 && *(const uint32_t *)air.bytes == 0x07230203u) return air;
 +    if (nvmtl_is_spirv(air)) return air;
          uint64_t t0 = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
-         NSString *spvp = nvmtl_spvcache_path(air, stage);
-         NSData *spvData = getenv("NVMTL_SPVCACHE_OFF") ? nil : [NSData dataWithContentsOfFile:spvp];
+-        NSString *spvp = nvmtl_spvcache_path(air, stage);
+-        NSData *spvData = getenv("NVMTL_SPVCACHE_OFF") ? nil : [NSData dataWithContentsOfFile:spvp];
 -        int hit = spvData.length >= 20 && *(const uint32_t *)spvData.bytes == 0x07230203u;
++        NSString *spvp = getenv("NVMTL_SPVCACHE_OFF") ? nil : nvmtl_spvcache_path(air, stage);
++        NSData *spvData = spvp ? [NSData dataWithContentsOfFile:spvp] : nil;
 +        int hit = nvmtl_is_spirv(spvData);
          uint8_t *spv = NULL; size_t spvn = 0; char err[512] = { 0 };
          if (hit) { gSpvHit++; nvmtl_cache_touch(spvp.fileSystemRepresentation); }
          else {
-@@ -866,7 +865,7 @@
+@@ -865,14 +868,10 @@
+                 nvlog("library: translate %s (%s) FAILED: %s", name.UTF8String, stage.UTF8String, err); if (error) *error = @(err); return nil;
              }
              spvData = [NSData dataWithBytes:spv length:spvn];
-             { NSError *werr = nil;
+-            { NSError *werr = nil;
 -              if (spvp && [spvData writeToFile:spvp options:NSDataWritingAtomic error:&werr]) {
-+              if (spvp && nvmtl_is_spirv(spvData) && [spvData writeToFile:spvp options:NSDataWritingAtomic error:&werr]) {
-                   gSpvStored++;
-                   atomic_fetch_add_explicit(&gSpvAdded, (unsigned long long)spvData.length, memory_order_relaxed);
-               } else if (spvp) {
+-                  gSpvStored++;
+-                  atomic_fetch_add_explicit(&gSpvAdded, (unsigned long long)spvData.length, memory_order_relaxed);
+-              } else if (spvp) {
+-                  nvlog("spvcache: STORE FAILED %s (%zu bytes): %s", spvp.lastPathComponent.UTF8String,
+-                        (size_t)spvData.length, werr.localizedDescription.UTF8String ?: "?");
+-              } }
++            if (spvp && nvmtl_is_spirv(spvData) && x5_shader_store(spvData,spvp)) {
++                gSpvStored++;
++                atomic_fetch_add_explicit(&gSpvAdded, (unsigned long long)spvData.length, memory_order_relaxed);
++            }
+         }
+         if (spv && xlate_free) xlate_free(spv, spvn);
+         { double ms = (clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - t0) / 1e6;
 @@ -1047,10 +1046,9 @@
          NSArray *ext = nvmtl_externs_of_airs(ai) ?: @[];
          NSData *out = [NSPropertyListSerialization dataWithPropertyList:@{@"v": @1, @"length": @(lib.length), @"blobs": rec, @"externs": ext}
