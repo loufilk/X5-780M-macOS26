@@ -219,3 +219,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R178](docs/R178.md) Exercise the Metal command pool from allocation through confirmed retirement
 * [R179](docs/R179.md) Correlate Metal command counts with kernel completion and reject failed submits
 * [R180](docs/R180.md) Audit gfx1103 code from ACO to RADV and qualify the paired macOS 26 build
+* [R181](docs/R181.md) Derive exact startup file pins from the verified local archive

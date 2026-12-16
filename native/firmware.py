@@ -27,6 +27,8 @@ def table(path):
     return '\n'.join([*body,'};','static_assert(sizeof(payloads)/sizeof(*payloads)==18);','}',''])
 if __name__=='__main__':
     path=Path(sys.argv[1])
+    import pins
+    pins.check(path)
     if table(path)!=(ROOT/'X5Payloads.hpp').read_text():raise ValueError('payload metadata drift')
     print('Checked TOC and 17 ordered payloads against nine SHA-256 pins')
     import os,subprocess,tempfile
