@@ -1,0 +1,29 @@
+SPDX-License-Identifier: MIT
+Downstream X5 compatibility delta. Keep source notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -416,12 +416,18 @@
+ int
+ acd_kext_ctx(struct acd_kext *k, const struct n48n_ctx *in, struct n48n_ctx *out)
+ {
+-   size_t sz = sizeof(*out);
+-   memset(out, 0, sizeof(*out));
+-   int r = kcall(k, ACD_SEL_CTX, NULL, 0, in, sizeof(*in), NULL, NULL, out, &sz);
+-   if (r)
+-      return r;
+-   return sz == sizeof(*out) ? 0 : -EIO;
++   struct n48n_ctx response = {0};
++   size_t sz = sizeof(response);
++   int r = kcall(k, ACD_SEL_CTX, NULL, 0, in, sizeof(*in), NULL, NULL, &response, &sz);
++   if (r)
++      return r;
++   if (sz != sizeof(response))
++      return -EIO;
++   if (in->op == AMDGPU_CTX_OP_ALLOC_CTX &&
++       (!response.op || response.op > N48N_MAX_CTX || response.flags || response.ctx_id || response.priority))
++      return -EIO;
++   *out = response;
++   return 0;
+ }
+ 
+ /* ---- CS ---- */

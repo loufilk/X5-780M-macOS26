@@ -9,8 +9,15 @@ int acd_mock_open(struct acd_kext **p){(void)p;return -ENODEV;}
 int acd_kext_open_iokit(struct acd_kext **p){(void)p;return -ENODEV;}
 static uint64_t reply[4];
 static unsigned length=4;
+static struct n48n_ctx ctx_response;
 static int call(void *opaque,uint32_t sel,const uint64_t *si,uint32_t ns,const void *in,size_t bytes,
                 uint64_t *so,uint32_t *nout,void *out,size_t *os){
+    if(sel==ACD_SEL_CTX){
+        assert(in && bytes==sizeof(ctx_response) && *os==sizeof(ctx_response));
+        memcpy(out,&ctx_response,sizeof(ctx_response));
+        *os=length;
+        return 0;
+    }
     if(sel==ACD_SEL_HELLO) {
         assert(ns==2 && si[0]==1 && si[1]==N48N_HELLO_F_MINOR && !bytes);
     } else if(sel==ACD_SEL_BO_IMPORT_HOST) {
@@ -124,6 +131,31 @@ static void hello(struct acd_kext *k){
     assert(acd_kext_hello(k,&out)==-EIO);
     puts("Hello refused 8 narrowing collisions, an invalid VMID and an empty IB limit");
 }
+static void contexts(struct acd_kext *k){
+    struct n48n_ctx in={.op=AMDGPU_CTX_OP_ALLOC_CTX},out;
+    length=sizeof(out);
+    for(unsigned i=0;i<=N48N_MAX_CTX+1;i++){
+        ctx_response.op=i;
+        out.op=123;
+        int rc=acd_kext_ctx(k,&in,&out);
+        if(i && i<=N48N_MAX_CTX) assert(!rc && out.op==i);
+        else assert(rc==-EIO && out.op==123);
+    }
+    ctx_response.op=5;
+    for(unsigned i=0;i<3;i++){
+        ctx_response.flags=(i==0);
+        ctx_response.ctx_id=(i==1);
+        ctx_response.priority=(i==2);
+        assert(acd_kext_ctx(k,&in,&out)==-EIO && out.op==123);
+    }
+    ctx_response=(struct n48n_ctx){.op=5};
+    for(length=0;length<sizeof(out);++length)
+        assert(acd_kext_ctx(k,&in,&out)==-EIO && out.op==123);
+    length=sizeof(out);in.op=AMDGPU_CTX_OP_QUERY_STATE2;
+    ctx_response.flags=1;
+    assert(!acd_kext_ctx(k,&in,&out) && out.flags==1);
+    puts("64 context IDs accepted, 21 malformed replies blocked, state query preserved");
+}
 int main(void){
     const struct acd_kext_ops ops={.call=call,.map=map,.unmap=unmap};
     struct acd_kext *k=acd_kext_create(&ops,NULL);
@@ -132,5 +164,6 @@ int main(void){
     imports(k);
     maps(k);
     hello(k);
+    contexts(k);
     acd_kext_destroy(k);
 }
