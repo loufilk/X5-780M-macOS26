@@ -7,7 +7,7 @@ from translate import STAGES,translate
 from edge import compile_edge, MODULE as EDGE
 import sys
 sys.path.insert(0,str(ROOT/'native'))
-from edge_oracle import digests
+from edge_oracle import digests,uniform_digests
 
 def reference(tmp,include):
     profile=translate(ROOT/'X5Devices.m',tmp)
@@ -27,7 +27,7 @@ def reference(tmp,include):
             check(digest(tmp/(k+'.spv'))==pin,'changed shader '+k)
         options=dict(env)
         if compute:options['X5_TEST_COMPUTE']='1'
-        result=subprocess.run([exe,operation],cwd=tmp,env=options,capture_output=True,text=True,timeout=60)
+        result=subprocess.run([exe]+([operation] if operation else []),cwd=tmp,env=options,capture_output=True,text=True,timeout=60)
         check(not result.returncode,result.stderr[-1000:])
         return json.loads(result.stdout)
     records=[trial('--arguments',flag) for flag in (False,True)]
@@ -37,7 +37,15 @@ def reference(tmp,include):
     crossed=[trial('--'+name+'-first',True) for name in names]
     check(crossed==[dict(producer=name,indirect=24,bytes=3326976,grid_sha256=list(digests()))
                     for name in names],'indirect cross-queue mismatch')
-    return dict(backend='Windows AMD Vulkan',macos_executed=False,module=MODULE,producer=records,crossed=crossed)
+    exe=tmp/'uniform.exe'
+    subprocess.run([env.get('CXX','clang++'),'-std=c++17','-O2','-Werror','-Wall','-Wextra',
+                    '-Wno-missing-field-initializers','-I'+str(ROOT),'-I'+str(include),
+                    ROOT/'native/uniform_trial.cpp','-lvulkan-1','-lbcrypt','-o',exe],
+                   cwd=tmp,env=env,timeout=90,check=True)
+    uniform=[trial(None,flag) for flag in (False,True)]
+    check(uniform==[dict(engine=name,indirect=6,records=48,positions=5079,bytes=3326976,
+                         grid_sha256=list(uniform_digests())) for name in names],'unpatched GPU grid mismatch')
+    return dict(uniform=uniform,backend='Windows AMD Vulkan',macos_executed=False,module=MODULE,producer=records,crossed=crossed)
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)

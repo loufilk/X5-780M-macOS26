@@ -116,7 +116,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
                   for k in ('source','vert','frag','comp')),'hardware/reference mismatch')
             check(capture['plugin_pools']==bridge['plugin_pools'],'reference pool coverage')
             sys.path.insert(0,str(ROOT/'native'))
-            from edge_oracle import digests
+            from edge_oracle import digests,uniform_digests
             physical=run('darwin/edge_run',['--run-vulkan',include,'--plugin-base',base],structured=True)
             check(physical['spv']==grids['edge'] and not physical['macos_executed'] and
                   physical['backend']=='Windows Vulkan','edge profile')
@@ -126,6 +126,8 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
             crossed=run('darwin/relay_run',['--run-vulkan',include],structured=True)
             check(crossed['module']==relay['relay'] and not crossed['macos_executed'] and
                   crossed['backend']=='Windows AMD Vulkan' and
+                  crossed['uniform']==[dict(engine=e,indirect=6,records=48,positions=5079,bytes=3326976,
+                                            grid_sha256=list(uniform_digests())) for e in ('graphics','compute')] and
                   crossed['producer']==[dict(engine=e,records=48,bytes=3326976) for e in ('graphics','compute')] and
                   crossed['crossed']==[dict(producer=e,indirect=24,bytes=3326976,grid_sha256=list(digests()))
                                        for e in ('graphics','compute')],'indirect relay readback')

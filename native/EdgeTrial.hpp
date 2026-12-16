@@ -33,10 +33,10 @@ struct EdgeTrial:Trial {
         load("edge.spv",shader);
         switchEngine();
     }
-    void specialize(uint32_t mask,const uint32_t size[3]){
+    void specialize(uint32_t mask,const uint32_t size[3],VkBool32 regions=VK_TRUE){
         const VkSpecializationMapEntry entries[]={
             {0,0,4},{1,4,4},{2,8,4},{3,12,4},{4,16,4},{5,0,4},{6,4,4},{7,8,4}};
-        const uint32_t values[]={size[0],size[1],size[2],VK_TRUE,VK_FALSE};
+        const uint32_t values[]={size[0],size[1],size[2],regions,VK_FALSE};
         VkSpecializationInfo spec{8,entries,sizeof values,values};
         VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
 #ifdef X5_PLUGIN_QUEUE
