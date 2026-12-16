@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include "MetalCalls.hpp"
 #define OK(e) do{VkResult err=e; if(err){fprintf(stderr,"failed %s %d\n",#e,err);return 2;}}while(0)
 #define GET(x) auto x=(PFN_##x)proc(instance,#x); if(!x){fprintf(stderr,"missing %s\n",#x);return 1;}
 #ifdef __APPLE__
@@ -100,6 +101,8 @@ int wmain(int n,wchar_t**args){
    }
    fprintf(stderr,"Device OK\n");
 #define DEV(x) auto x=(PFN_##x)vkGetDeviceProcAddr(d,#x); if(!x){fprintf(stderr,"missing %s\n",#x);return 1;}
+   if(!x5_bindings(instance,d,proc,vkGetDeviceProcAddr))return 11;
+   fprintf(stderr,"Resolved 108 required Metal entries\n");
    DEV(vkGetDeviceQueue);DEV(vkCreateFence);DEV(vkDestroyFence);DEV(vkWaitForFences);DEV(vkQueueSubmit);DEV(vkDestroyDevice);
    DEV(vkCreateCommandPool);DEV(vkDestroyCommandPool);DEV(vkAllocateCommandBuffers);DEV(vkBeginCommandBuffer);DEV(vkEndCommandBuffer);
    VkQueue queue=nullptr;vkGetDeviceQueue(d,q,0,&queue);if(!queue)return 1;

@@ -164,3 +164,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R126](docs/R126.md) Bind the Metal backend to live RADV progress at device initialization
 * [R127](docs/R127.md) Require retired graphics progress for every native Metal command buffer
 * [R128](docs/R128.md) Require exact plugin and RADV image hashes for native Metal qualification
+* [R129](docs/R129.md) Resolve all mandatory Metal API lookups inside a live Vulkan device dispatch
