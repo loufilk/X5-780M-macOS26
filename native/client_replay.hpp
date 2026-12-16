@@ -2,6 +2,7 @@
 // IOKit stand-ins for the original X5 submit and wait methods, used only in this executable.
 #include <cstdlib>
 #include "PhxPendingFences.h"
+#include "X5Retire.hpp"
 #include "ClientFunctions.inc"
 static constexpr uint64_t kVaMask=(1ull<<48)-1;
 static constexpr int kMaxMaps=4096;
@@ -26,7 +27,34 @@ struct IOAccelPhxNativeClient {
     uint32_t fenceHandle=1;
     Bo fence{nullptr,0,&mem};
     explicit IOAccelPhxNativeClient(PhxBringup &g):owner(&g),x5Opened(g.x5Queues.epoch()){}
-    Bo *findBo(uint32_t handle){return handle==fenceHandle?&fence:nullptr;}
+    IOMemoryDescriptor mapping;
+    Bo object{nullptr,0,&mapping};
+    uint32_t mappingHandle=0;
+    Bo *findBo(uint32_t handle){
+        if(mappingHandle && mappingHandle==handle)return &object;
+        return handle==fenceHandle?&fence:nullptr;
+    }
+    bool waitIdle();
+    IOReturn doGemVa(IOExternalMethodArguments *);
+    static uint64_t pageBase(uint32_t handle){return (uint64_t(handle)+0x1000)<<32;}
+    IOReturn bind(Map m,bool allocate){
+        phxn_gem_va request{};
+        request.handle=m.handle;
+        request.operation=allocate?PHX_AMDGPU_VA_OP_MAP:PHX_AMDGPU_VA_OP_UNMAP;
+        request.flags=m.flags;
+        request.va_address=m.va|((m.va>>47)?0xffff000000000000ull:0ull);
+        request.map_size=m.size;request.offset_in_bo=m.off;
+        IOExternalMethodArguments args{};
+        args.structureInput=&request;args.structureInputSize=sizeof request;
+        mapping.phys=pageBase(m.handle);
+        object.size=mapping.length=1ull<<32;
+        mappingHandle=m.handle;
+        IOLockLock(lock);
+        auto r=doGemVa(&args);
+        IOLockUnlock(lock);
+        mappingHandle=0;
+        return r;
+    }
     PhxPendingFences pendingFences;
     bool ensureVmid(){return owner->vmCtx(vmid);}
     void flushBos(){assert(lock->held);}
@@ -69,11 +97,17 @@ static void clientTest(PhxBringup &g,bool gfx){
     c.ctx[1]=true;
     constexpr uint64_t va=0x800000000000ull;
     const auto exec=PHX_AMDGPU_VM_PAGE_EXECUTABLE;
-    c.maps[0]={true,2,va,4096,0,exec};
+    IOAccelPhxNativeClient::Map first{true,2,va,4096,0,exec},second{true,3,va+4096,4096,0,0};
+    assert(!c.bind(first,true));
+    assert(c.bind(first,true)==kIOReturnBadArgument);
     assert(issue()==kIOReturnBadArgument);
-    c.maps[1]={true,3,va+4096,4096,0,0};
+    assert(!c.bind(second,true));
     assert(issue()==kIOReturnBadArgument);
-    c.maps[1].flags=exec;
+    assert(!c.bind(second,false));
+    second.flags=exec;
+    assert(!c.bind(second,true));
+    assert((*g.vmPte(g.vm[0],va,false)&kPtAddrMask)==c.pageBase(2));
+    assert((*g.vmPte(g.vm[0],va+4096,false)&kPtAddrMask)==c.pageBase(3));
     packet.ib[1].ip_type^=1;
     assert(issue()==kIOReturnUnsupported);
     packet.ib[1].ip_type^=1;
@@ -84,12 +118,15 @@ static void clientTest(PhxBringup &g,bool gfx){
     const auto before=g.gSeq;
     assert(issue()==kIOReturnSuccess && seq==before+1 && c.emitted==seq);
     assert(c.x5Submits[gfx]==1 && !c.x5Submits[!gfx]);
+    assert(c.bind(first,false)==kIOReturnBusy && g.vmPte(g.vm[0],va,false)[0]);
     assert(c.wait(seq+1,out)==kIOReturnBadArgument);
     assert(c.wait(seq,out)==kIOReturnSuccess && out[0]==1 && out[1]==before && out[2]==seq);
     assert(fence[1]==13 && c.mem.refs==2);
     complete(g,gfx,seq);
     assert(c.wait(PHXN_SEQ_LAST,out)==kIOReturnSuccess && !out[0] && out[1]==seq && out[2]==seq);
     assert(c.mem.refs==1 && !c.pendingFences.head && fence[1]==seq && fence[0]==12);
+    assert(!c.bind(first,false) && !c.bind(second,false));
+    assert(!*g.vmPte(g.vm[0],va,false) && !*g.vmPte(g.vm[0],va+4096,false));
     ++c.x5Opened;
     assert(c.wait(seq,out)==kIOReturnNotReady);
     assert(!c.mutex.held);
