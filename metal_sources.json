@@ -59,7 +59,7 @@
   "src/nmplugin/NVMTLForward.m": "a196e3bd3c0dd0340609a2164dfbca1851786d6bfacdc7885f505808920fb3bd",
   "src/nmplugin/NVMTLGL.m": "6325ca2eb9d3641d906c189b8483cf2d4391d3291eb49918e66c99e35c4efad1",
   "src/nmplugin/NVMTLGLVBlank.m": "4de51d86848d77d2f2d718523e311c9182780f601444f96575c95146b07b0086",
-  "src/nmplugin/NVMTLLibraryLoad.m": "c4868234c5196b2b7b62b9f73d7ec8e52968b2649b9b32bfb05ca12dddefb48d",
+  "src/nmplugin/NVMTLLibraryLoad.m": "76298a3533eaf4b6c1692c78942474e3dc50ce5c6291e4eac0aeb2d41c530158",
   "src/nmplugin/NVMTLObjects.h": "be83af768f7251650e23f4d593c40e708a57eeb7c3a509ea3557ab30f055a616",
   "src/nmplugin/NVMTLObjects.m": "1edd127e5f6c41a4fc389ef9ebf20c6a0b3f7955715c52de6ef298a36be57a3f",
   "src/nmplugin/NVMTLSass.m": "3df7d8ef2f8e1edd3d1279abd23b1adc0ab1fa70b4d8860a19de2179cb7390c4",
@@ -118,5 +118,6 @@
   "X5Vbl.h": "c545b2f403c2c15fbf4a2b4bbca4a2159a778a25264822e500bc5f1998c4dd0d",
   "X5Video.h": "f8fcc1add14faa27f833cedcd3d09b6105447e9dd3e9d51d657e0282672eb2ad",
   "X5Wave.h": "578f5a3b1d8a6c0a151f430e2a080d99a33d3cd474f6522fc24a9cbe3877a5a6",
-  "X5Store.h": "153af9c20aab01ba94dc84a748bdb83edd9f14aa319f65733a4326530fa3ec98"
+  "X5Store.h": "153af9c20aab01ba94dc84a748bdb83edd9f14aa319f65733a4326530fa3ec98",
+  "X5Group.h": "fd6bfa4f3c60f694328d0bd96436dbf394b28a6f563caf39aec886a242033ff6"
 }

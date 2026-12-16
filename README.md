@@ -381,3 +381,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R332](docs/R332.md) Use one store path for AIR and Metal shader cache variants
 * [R333](docs/R333.md) Match cached SPIR-V entry points to the requested Metal stage
 * [R334](docs/R334.md) Validate specialized and linked shaders on both cache tiers
+* [R335](docs/R335.md) Scope dynamic threadgroup memory to one translation

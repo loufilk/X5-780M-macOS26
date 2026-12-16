@@ -17,7 +17,9 @@
 #include "X5Registry.h"
 #include "X5BlitTrial.h"
 #include "store_test.hpp"
+#include "group_test.hpp"
 int main(){
+    groups::test();
     store_test::check();
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
