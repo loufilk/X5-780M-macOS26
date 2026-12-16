@@ -76,7 +76,7 @@ struct PhxBringup:IOService {
     bool start(IOService *);
     void stop(IOService *);
     void free();
-    void readFbLayout();
+    bool readFbLayout();
 };
 #include "Service.inc"
 static unsigned rejected,accepted;
@@ -334,6 +334,18 @@ int main(){
     early_firmware();
     puts("Eleven boot interruptions before PSP ring allocation held");
     wake_samples();
+    // Every internal boundary between layout and HDP reads, both passes.
+    for(unsigned after:{1u,2u,3u,4u,6u,7u,8u,9u})for(unsigned loss=1;loss<=6;loss++){
+        IOPCIDevice dev;PhxBringup d;assert(d.start(&dev));
+        assert(!d.setPowerState(0,&dev));
+        sim.loseOnRead=sim.reads+after;sim.loss=loss;
+        assert(!d.setPowerState(1,&dev) && sim.reads==sim.loseOnRead);
+        assert(d.isSleeping && !*d.hangCall && d.props.at("phx-x5-wake-held"));
+        sim.loseOnRead=sim.loss=0;
+        assert(!d.setPowerState(1,&dev) && !d.isSleeping && *d.hangCall);
+        d.stop(&dev);d.free();dev.balanced();sim={};
+    }
+    puts("48 wake interruptions stopped before the next register and retried cleanly");
     puts("Eighteen unstable wake snapshots held, then stable retries allowed");
     mapping_loss();
     puts("Twelve losses of the PCI window stopped drain and preserved queues");
@@ -385,16 +397,16 @@ int main(){
     // Each boundary must stop the next MMIO sample. A pre-enabled device
     // must never be disabled by this driver, even when it vanishes.
     d.cmd=6;
-    for(unsigned after:{3u,6u,9u,11u,14u,16u})for(unsigned loss=1;loss<=6;loss++){
+    for(unsigned after=1;after<=16;after++)for(unsigned loss=1;loss<=6;loss++){
         sim.loseOnRead=after;sim.loss=loss;
         attempt(d);
     }
     d.cmd=2;
-    for(unsigned after:{14u,16u})for(unsigned loss=4;loss<=6;loss++){
+    for(unsigned after=12;after<=16;after++)for(unsigned loss=4;loss<=6;loss++){
         sim.loseOnRead=after;sim.loss=loss;
         attempt(d,false,nullptr,2);
     }
-    puts("42 cold PCI window losses and 3 unstable HDP samples rejected");
+    puts("111 cold PCI window losses and 3 unstable HDP samples rejected");
     sim.noTimer=true;attempt(d);
     sim.blackout=true;attempt(d,false,nullptr,1);
     for(unsigned i=12;i<=14;i++){sim.badRead=i;attempt(d,false,nullptr,2);}
