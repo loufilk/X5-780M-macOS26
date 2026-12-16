@@ -52,7 +52,7 @@ int X5EncodeFrames(CVPixelBufferRef const *images,size_t n,unsigned codec,unsign
                 CVPixelBufferGetHeightOfPlane(images[i],j),CVPixelBufferGetBytesPerRowOfPlane(images[i],j)))return -EINVAL;
     }
     const CMVideoCodecType kind=codec==X5_HEVC?kCMVideoCodecType_HEVC:kCMVideoCodecType_H264;
-    Encoder e{out,context,report,n,fps,kind};
+    Encoder e{out,context,report,n,fps,kind,{}};
     VTCompressionSessionRef session=nullptr;
     auto spec=CFDictionaryCreateMutable(nullptr,1,&kCFTypeDictionaryKeyCallBacks,&kCFTypeDictionaryValueCallBacks);
     if(!spec)return -ENOMEM;
@@ -61,7 +61,7 @@ int X5EncodeFrames(CVPixelBufferRef const *images,size_t n,unsigned codec,unsign
     int rc=VTCompressionSessionCreate(nullptr,w,h,codec==X5_HEVC?kCMVideoCodecType_HEVC:kCMVideoCodecType_H264,
         spec,nullptr,nullptr,packet,&e,&session);
     CFRelease(spec);
-    if(rc)return rc;
+    if(rc || !session)return rc?rc:-EIO;
     rc=VTSessionSetProperty(session,kVTCompressionPropertyKey_AllowFrameReordering,kCFBooleanFalse);
     if(!rc && ten)rc=VTSessionSetProperty(session,kVTCompressionPropertyKey_ProfileLevel,kVTProfileLevel_HEVC_Main10_AutoLevel);
     if(!rc){
