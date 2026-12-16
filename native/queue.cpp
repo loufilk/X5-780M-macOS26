@@ -1,13 +1,27 @@
 // SPDX-License-Identifier: MIT
 #define VK_NO_PROTOTYPES 1
 #include <vulkan/vulkan.h>
+#ifdef __APPLE__
+#include "Provider.hpp"
+#else
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #define OK(e) do{VkResult err=e; if(err){fprintf(stderr,"failed %s %d\n",#e,err);return 2;}}while(0)
 #define GET(x) auto x=(PFN_##x)proc(instance,#x); if(!x){fprintf(stderr,"missing %s\n",#x);return 1;}
+#ifdef __APPLE__
+int main(int n,char**args){
+   if(n!=2 || strcmp(args[1],"--native-submit"))return 5;
+   x5probe::Provider image{};
+   if(!image.load())return 4;
+   auto proc=(PFN_vkGetInstanceProcAddr)image.symbol("vk_icdGetInstanceProcAddr");
+   auto snapshot=(x5probe::Progress)image.symbol("x5_radv_progress_v1");
+   if(!snapshot)return 4;
+   uint64_t before[X5_PROGRESS_LEN]{},after[X5_PROGRESS_LEN]{};
+#else
 int wmain(int n,wchar_t**args){
    SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
 #ifdef X5_REFERENCE
@@ -22,6 +36,7 @@ int wmain(int n,wchar_t**args){
    HMODULE m=LoadLibraryExW(args[1],nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
    if(!m){fprintf(stderr,"Load %ld\n",GetLastError());return 4;}
    auto proc=(PFN_vkGetInstanceProcAddr)GetProcAddress(m,"vk_icdGetInstanceProcAddr");
+#endif
 #endif
    if(!proc)return 1;
    VkInstance instance=nullptr;
@@ -124,8 +139,14 @@ int wmain(int n,wchar_t**args){
                         0,1,&barrier,0,nullptr,0,nullptr);
    OK(vkEndCommandBuffer(cb));
    VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};si.commandBufferCount=1;si.pCommandBuffers=&cb;
+#ifdef __APPLE__
+   if(snapshot(d,before,X5_PROGRESS_LEN) || !x5_progress_valid(before))return 8;
+#endif
    OK(vkQueueSubmit(queue,1,&si,fence));fprintf(stderr,"Submit OK\n");
    OK(vkWaitForFences(d,1,&fence,1,2000000000));fprintf(stderr,"Fence OK\n");
+#ifdef __APPLE__
+   if(snapshot(d,after,X5_PROGRESS_LEN) || !x5_progress_proves(before,after,2))return 9;
+#endif
    OK(vkInvalidateMappedMemoryRanges(d,1,&range));
    bool untouched=true,executed=true,sourceOK=true;
    for(uint32_t i=0;i<words;i++){
@@ -137,8 +158,15 @@ int wmain(int n,wchar_t**args){
    vkDestroyBuffer(d,buffer,nullptr);
    vkFreeMemory(d,mem,nullptr);
    vkDestroyFence(d,fence,nullptr);vkDestroyCommandPool(d,pool,nullptr);vkDestroyDevice(d,nullptr);vkDestroyInstance(instance,nullptr);
+#ifndef __APPLE__
    FreeLibrary(m);
-#ifdef X5_REFERENCE
+#endif
+#ifdef __APPLE__
+   if(!sourceOK || !executed || untouched)return 7;
+   printf("{\"backend\":\"Darwin RADV\",\"epoch\":%llu,\"start\":%llu,\"submitted\":%llu,"
+          "\"retired\":%llu,\"graphics\":%llu,\"words\":12288}\n",after[X5_P_EPOCH],before[X5_P_SUBMIT],
+          after[X5_P_SUBMIT],after[X5_P_RETIRED],after[X5_P_GFX]-before[X5_P_GFX]);
+#elif defined(X5_REFERENCE)
    if(!sourceOK || !executed || untouched)return 7;
    fprintf(stderr,"Windows hardware. Source, copy and fill verified 12288 words.\n");
 #else

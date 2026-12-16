@@ -152,3 +152,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R114](docs/R114.md) Read retired progress from the VkDevice transport in Darwin RADV
 * [R115](docs/R115.md) Submit buffer copy and fill through RADV and detect false-positive fences
 * [R116](docs/R116.md) Compare the same copy and fill on the physical Windows 780M
+* [R117](docs/R117.md) Cross-link an opt-in native queue probe with paired progress and readback
