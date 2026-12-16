@@ -305,3 +305,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R264](docs/R264.md) Bind firmware and direct readback to the same live registry device
 * [R265](docs/R265.md) Verify scheduler identity before reservation and after dual adoption
 * [R266](docs/R266.md) Keep the accelerator proxy alive through concurrent close and mapping
+* [R267](docs/R267.md) Select a live native provider attached to the accelerator PCI device

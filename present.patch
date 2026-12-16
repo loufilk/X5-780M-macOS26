@@ -66,8 +66,55 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
  };
  OSDefineMetaClassAndStructors(IOAccelNMXNativeProxy, IOUserClient)
  #endif
-@@ -546,12 +579,13 @@
-         IOReturn r = fNative->newUserClient(owningTask, securityID, type, &inner);
+@@ -531,27 +564,49 @@
+     }
+     IOService *fNVRM = nullptr;
+ #ifdef NMX_ACCEL
+-    IOService *fNative = nullptr;
++    IOService *x5NativeProvider() {
++        if (!fPCI || fPCI->isInactive() || isInactive()) return nullptr;
++        OSDictionary *match=serviceMatching("PhxBringup");
++        if (!match) return nullptr;
++        OSIterator *it=getMatchingServices(match);
++        match->release();
++        if (!it) return nullptr;
++        IOService *found=nullptr;
++        while (OSObject *item=it->getNextObject()) {
++            IOService *candidate=OSDynamicCast(IOService,item);
++            if (!candidate || candidate->isInactive() || candidate->getProvider()!=fPCI) continue;
++            if (found) {found=nullptr;break;}
++            found=candidate;
++        }
++        if (!it->isValid()) found=nullptr;
++        if (found) found->retain();
++        it->release();
++        return found;
++    }
+     IOReturn newNativeProxy(task_t owningTask, void *securityID, UInt32 type, IOUserClient **handler) {
+-        if (!fNative) {
+-            OSDictionary *m = serviceMatching("PhxBringup");
+-            if (m) fNative = waitForMatchingService(m, 100ULL * 1000 * 1000);   // retained, like fNVRM
+-        }
+-        if (!fNative) return kIOReturnNotAttached;
+-        IOService *carrier = nullptr;
+-        for (unsigned i = 0; i < NV_CARRIERS && !carrier; i++) carrier = fCarriers[(fCarrierNext + i) % NV_CARRIERS];
+-        fCarrierNext++;
++        if (!handler) return kIOReturnBadArgument;
++        *handler=nullptr;
++        IOService *carrier=nullptr;
++        const unsigned next=__atomic_fetch_add(&fCarrierNext,1u,__ATOMIC_RELAXED);
++        for (unsigned i=0;i<NV_CARRIERS;i++) {
++            IOService *candidate=fCarriers[(next+i)%NV_CARRIERS];
++            if (candidate && !candidate->isInactive()) {carrier=candidate;break;}
++        }
+         if (!carrier) return kIOReturnNoResources;
+-        IOUserClient *inner = nullptr;
+-        IOReturn r = fNative->newUserClient(owningTask, securityID, type, &inner);
++        IOService *native=x5NativeProvider();
++        if (!native) return kIOReturnNotAttached;
++        IOUserClient *inner=nullptr;
++        IOReturn r=native->newUserClient(owningTask,securityID,type,&inner);
++        native->release();
          if (r != kIOReturnSuccess || !inner) return r ? r : kIOReturnNoResources;
          IOAccelNMXNativeProxy *p = OSTypeAlloc(IOAccelNMXNativeProxy);
 -        if (!p || !p->initWithTask(owningTask, securityID, type) || !p->attach(carrier)) {
@@ -81,7 +128,7 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
          if (!p->start(carrier)) { p->detach(carrier); p->release(); return kIOReturnInternalError; }
          static SInt32 logged;
          if (OSIncrementAtomic(&logged) < 8) ALOG("newUserClient('N48N'): RADV's native client through the accelerator (proxy %p)", p);
-@@ -1144,9 +1178,12 @@
+@@ -1144,9 +1199,12 @@
  bool NVDisplayPipe::isTransactionComplete(IOAccelDisplayPipeTransaction2 *)
  {
      if (gNvIop == 0 || nvAccelIopAsyncBusy(this)) return false;
@@ -96,7 +143,7 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
      OSAddAtomic64(1, &gCntIopVsyncWaits);
      return false;
  }
-@@ -1241,14 +1278,14 @@
+@@ -1241,14 +1299,14 @@
          ALOG("iop: bench: reading the %ux%u source took %llu us (sum 0x%x)", w, h, ns / 1000, sum);
      }
      const uint64_t t0 = mach_absolute_time();

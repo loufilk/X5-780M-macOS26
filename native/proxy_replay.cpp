@@ -14,7 +14,7 @@ enum {kIOReturnSuccess=0,kIOReturnNotAttached=-1};
 struct IOMemoryDescriptor{};
 struct IOExternalMethodArguments{unsigned selector;};
 struct IOExternalMethodDispatch{};
-struct OSObject{};
+struct OSObject{virtual ~OSObject()=default;};
 struct IOUserClient {
     std::atomic<unsigned> refs{1},closes{},terminations{},entered{},exited{},freed{};
     std::atomic<bool> go{};
@@ -35,7 +35,67 @@ struct IOUserClient {
     virtual void free(){assert(!freed++);}
 };
 #include "Proxy.inc"
+#define OSDynamicCast(T,p) dynamic_cast<T *>(p)
+struct Ref:OSObject {
+    unsigned owners=0;
+    void retain(){++owners;}
+    void release(){assert(owners);--owners;}
+};
+struct IOService:Ref {
+    bool inactive=false;
+    IOService *provider=nullptr;
+    bool isInactive(){return inactive;}
+    IOService *getProvider(){return provider;}
+};
+struct OSIterator:Ref {
+    OSObject *items[4]{};
+    unsigned next=0;
+    bool valid=true;
+    bool isValid(){return valid;}
+    OSObject *getNextObject(){assert(next<4);return items[next++];}
+};
+using OSDictionary=Ref;
+struct Accel:IOService {
+    IOService *fPCI=nullptr;OSDictionary dictionary;OSIterator iterator;
+    bool noDict=false,noIt=false;
+    OSDictionary *serviceMatching(const char *){
+        if(noDict)return nullptr;
+        dictionary.retain();return &dictionary;
+    }
+    OSIterator *getMatchingServices(OSDictionary *m){
+        assert(m==&dictionary && m->owners==1);
+        if(noIt)return nullptr;
+        iterator.retain();return &iterator;
+    }
+#include "Provider.inc"
+};
+static void providers(){
+    for(unsigned n=0;n<12;n++){
+        IOService primary,foreign,first,second;
+        OSObject unrelated;
+        Accel a;
+        a.fPCI=&primary;first.provider=&primary;second.provider=&foreign;
+        a.iterator.items[0]=&unrelated;a.iterator.items[1]=&second;a.iterator.items[2]=&first;
+        if(n==1)a.fPCI=nullptr;
+        if(n==2)primary.inactive=true;
+        if(n==3)a.inactive=true;
+        if(n==4)a.noDict=true;
+        if(n==5)a.noIt=true;
+        if(n==6)a.iterator.valid=false;
+        if(n==7)first.inactive=true;
+        if(n==8)second.provider=&primary;
+        if(n==9)a.iterator.items[2]=nullptr;
+        if(n==10)first.provider=&foreign;
+        if(n==11){second.provider=&primary;second.inactive=true;}
+        IOService *hit=a.x5NativeProvider();
+        assert(hit==((!n || n==11)?&first:nullptr));
+        if(hit)hit->release();
+        assert(!a.dictionary.owners && !a.iterator.owners && !first.owners && !second.owners);
+    }
+    puts("12 same-parent provider selection cases");
+}
 int main(){
+    providers();
     for(unsigned round=0;round<64;round++){
         IOUserClient inner;
         IOAccelNMXNativeProxy outer;outer.fInner=&inner;

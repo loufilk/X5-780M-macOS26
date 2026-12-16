@@ -12,6 +12,9 @@ def run(base):
         first=src.index('class IOAccelNMXNativeProxy :')
         last=src.index('OSDefineMetaClassAndStructors(IOAccelNMXNativeProxy',first)
         (tmp/'Proxy.inc').write_text(src[first:last],encoding='utf8')
+        a=src.index('    IOService *x5NativeProvider()')
+        b=src.index('    IOReturn newNativeProxy(',a)
+        (tmp/'Provider.inc').write_text(src[a:b],encoding='utf8')
         env=dict(os.environ,TEMP=d,TMP=d,TMPDIR=d,ASAN_OPTIONS='detect_leaks=0',UBSAN_OPTIONS='halt_on_error=1')
         flags=['-O1','-Wall','-Wextra','-Werror','-std=c++17','-pthread','-I'+str(ROOT),'-I'+d]
         if os.getenv('X5_SANITIZE')=='1':flags+=['-fsanitize=address,undefined','-fno-sanitize-recover=all']
