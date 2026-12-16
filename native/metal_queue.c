@@ -409,6 +409,8 @@ static void drain(void){
 }
 #ifdef X5_EDGE_QUEUE
 #include "EdgePlugin.h"
+#elif defined(X5_UNIFORM_QUEUE)
+#include "UniformPlugin.h"
 #endif
 int x5_plugin_begin(VkDevice dev,VkQueue queue,uint32_t family,VkCommandBuffer *command,PFN_vkGetDeviceProcAddr gdpa){
     if(!dev || !queue || !command || !gdpa || g_state!=1 || enc.cb || (g_dev && g_dev!=dev))return -1;
@@ -417,6 +419,9 @@ int x5_plugin_begin(VkDevice dev,VkQueue queue,uint32_t family,VkCommandBuffer *
 #define BIND(name) do { pvk##name=(PFN_vk##name)gdpa(dev,"vk" #name); if(!pvk##name)return -1; } while(0)
     BIND(CmdCopyBufferToImage);BIND(CmdCopyImageToBuffer);
     BIND(CmdDispatch);BIND(CmdBindDescriptorSets);
+#ifdef X5_UNIFORM_QUEUE
+    BIND(CmdDispatchIndirect);
+#endif
     BIND(CmdDraw);BIND(CmdPushConstants);BIND(CmdSetStencilReference);
     BIND(CmdSetStencilWriteMask);BIND(CmdSetDepthWriteEnable);
     BIND(CmdSetViewport);BIND(CmdSetScissor);BIND(CmdBindPipeline);
