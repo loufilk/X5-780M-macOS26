@@ -4,17 +4,20 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 本项目针对无界 X5HP4NAG（1002:1900 BA、1D05:5008）。当前公开的是原生驱动研究代码，Windows 宿主测试和交叉链接都无法证明 macOS 能启动。请勿把其他机型的成功案例当作这台机器的验证结果。不要运行上游硬件初始化脚本。
 
-## [R100 · Darwin RADV 完整构建与 Metal 集成](docs/R100.md)
+## [R180 · 780M 初始化、双队列和 Metal 管线验证](docs/R180.md)
 
-| 项目 | 已通过 | 尚未验证 |
+**面向驱动开发者的源码预览。当前没有 X5HP4NAG 上的 macOS 原生加速实测，不能作为主力机安装包。**
+
+| 路径 | 已取得的证据 | 仍需实机验证 |
 |---|---|---|
-| Darwin RADV | 从固定 Mesa 源码构建 777/777 步，独立重建一致，21 个导出 | 真机加载、GPU 初始化、队列与中断 |
-| Metal 插件 | 108 个必需函数静态匹配，7 个共享结构、74 个字段对齐，15 个组装文件一致 | macOS 着色器转换、Metal 提交和 WindowServer |
-| Windows 780M | Apple 编译的 Metal 着色器经独立转换后三轮离屏回读通过 | Darwin 硬件加速、内屏 120 Hz、能耗与睡眠 |
+| 启动 | PSP、SMU、GFXHUB 和 MES 使用实际补丁代码和模拟响应，16 组调度故障被拒绝 | 真实固件就绪、地址映射、DMA、掉电恢复 |
+| Darwin RADV | 777 步完整交叉构建，22 个导出。主机回放通过 198 次图形、132 次计算提交和 660 个 IB | IOKit 连接、780M 队列执行、同步和真实输出 |
+| Metal | 108 个 Vulkan 入口、17 个组装文件一致。7 个应用管线记录匹配 ACO 的 gfx1103 代码 | macOS 插件翻译、Metal 框架、WindowServer、内屏和唤醒 |
+| Windows 780M | 物理 Vulkan 对照通过 129 轮双队列和计算、清屏、绘制回读 | macOS 的流畅度和兼容性不能从这里推出 |
 
-[复现命令及限制](docs/R100.md) · [机器可读结果](validation.json) · [社区资料](docs/COMMUNITY-R100.md) · [早期 R50 验证](docs/R50.md) · [版本标签](https://github.com/loufilk/X5-780M-macOS26/tags) · [反馈](https://github.com/loufilk/X5-780M-macOS26/issues)
+[构建与复现](docs/REPRODUCE-R180.md) · [结果清单](validation.json) · [社区研究](docs/COMMUNITY-R180.md) · [R100 基线](docs/R100.md) · [R50 记录](docs/R50.md) · [版本](https://github.com/loufilk/X5-780M-macOS26/tags) · [反馈](https://github.com/loufilk/X5-780M-macOS26/issues)
 
-The [Darwin build](darwin/build.py) and [Metal assembly](darwin/assemble.py) use local inputs and new output directories. The optional Windows reference uses a separate translator. An earlier discarded shader prototype triggered a Vulkan device loss. See [R100](docs/R100.md) for the bounded test, known limits and required tools. The graphics build needs Python 3.11 or newer.
+The pinned Darwin build and the private Windows test ICD use independent output trees. The Windows fixture replays kernel methods in memory. Only the separate Windows Vulkan control runs on the physical GPU. This release includes no installer. See the [R180 scope](docs/R180.md) and [build guide](docs/REPRODUCE-R180.md) before running tests.
 
 ## Run the portable tests
 
@@ -215,3 +218,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R177](docs/R177.md) Verify ordered Vulkan and Metal probe transcripts offline
 * [R178](docs/R178.md) Exercise the Metal command pool from allocation through confirmed retirement
 * [R179](docs/R179.md) Correlate Metal command counts with kernel completion and reject failed submits
+* [R180](docs/R180.md) Audit gfx1103 code from ACO to RADV and qualify the paired macOS 26 build

@@ -1,10 +1,10 @@
 {
-  "stage": "R100",
+  "stage": "R180",
   "board": "X5HP4NAG",
-  "platform": "Windows 780M Vulkan hardware reference and x86_64 macOS 26 cross-link",
-  "scope": "No macOS execution, firmware upload, driver loading, system trust, panel or desktop validation.",
+  "platform": "Windows Radeon 780M Vulkan hardware control and x86_64 macOS 26 cross-link",
+  "scope": "No Darwin execution, physical firmware loading, kext activation, GPU bring-up, panel or WindowServer verification.",
   "sdk": "26.1",
-  "kernel": "26.6.2 recovery only",
+  "kernel": "26.6.2 recovery image only",
   "checks": {
     "selectors": {
       "methods": 1332,
@@ -68,25 +68,33 @@
   "policy": "X5 native host checks passed: 496144 (synthetic, no hardware)",
   "patches": 22,
   "patch_mutations_rejected": 22,
-  "matched_overlay_files": 64,
+  "matched_overlay_files": 71,
   "metal_diagnostics": {},
-  "metal_inputs": 104,
+  "metal_inputs": 111,
   "windows_vulkan": {
     "pci": "1002:1900",
     "driver": "32.0.31041.3013",
+    "runs": 3,
     "per_run": {
+      "words": 8192,
       "auto": 64,
-      "cache_imports": 1,
-      "clear_pixels": 589824,
-      "draw_pixels": 589824,
       "wave32": 32,
       "wave64": 64,
-      "words": 8192
+      "clear_pixels": 589824,
+      "draw_pixels": 589824,
+      "cache_imports": 1
     },
     "air_translation": {
       "runs": 3,
       "per_run": {
         "backend": "Windows Vulkan",
+        "plugin_submits": 70,
+        "plugin_pools": {
+          "allocated_buffers": 70,
+          "pool_reuses": 67,
+          "pools_destroyed": 3
+        },
+        "direct_control": true,
         "translation": {
           "compiler": "Apple metal version 32023.850 (metalfe-custom-windows)",
           "source": "3e73e8ae41fe1fcef4b18eadf93e0cd0c280cdd445c4ab977f7ae2b2908c3db2",
@@ -103,30 +111,43 @@
           "metal_simd": 32,
           "requested32_passed": true,
           "requested64_passed": true
+        },
+        "dedicated": {
+          "cache_imports": 1,
+          "draw_pixels": 589824,
+          "clear_pixels": 589824,
+          "words": 8192,
+          "metal_simd": 32,
+          "requested32_passed": true,
+          "requested64_passed": true
         }
       },
       "translator": "steelbrain/metal2vulkan@44bce65f9cdfee14d434065ddfd622a77eeaf33d",
-      "incident": "Discarded initial address-based prototype after VK_ERROR_DEVICE_LOST. Retained reference uses only logical addressing.",
-      "limitation": "Windows only. Logical Metal SIMD width is not a physical wave measurement. Profile enumeration warned about layer registry entries."
+      "distinct_intermediate_air_hashes": 3,
+      "limitation": "Logical SIMD width is not a wave measurement. AIR intermediates varied, final library and SPIR-V matched. Optional layer registry lookup warned."
     }
   },
   "macos_probe": {
     "linked": true,
     "required_imports_checked": 12,
     "executed": false,
-    "msl_compiled": true
+    "msl_compiled": true,
+    "physical_startup_verified": false,
+    "iokit_submissions_verified": false,
+    "metal_accelerated": false,
+    "windowserver_verified": false
   },
   "radv_source": {
     "complete_mesa_build": true,
-    "sha256": "6808486cb5075a9a1f9df2d5c455632758660c68dfb9755d3592ce08f4053ccd",
+    "sha256": "7b8adc6fdba20c63c6e8742f735513da3cd8b8443a87c029d1a69d5784cc177a",
     "steps": 777,
     "configuration_warning": "Meson used compiler default TLS dialect",
-    "staged_files_matching": 15,
+    "staged_files_matching": 17,
     "graphics": {
       "driver": {
-        "sha256": "6808486cb5075a9a1f9df2d5c455632758660c68dfb9755d3592ce08f4053ccd",
-        "bytes": 19337824,
-        "exports": 21,
+        "sha256": "7b8adc6fdba20c63c6e8742f735513da3cd8b8443a87c029d1a69d5784cc177a",
+        "bytes": 19342128,
+        "exports": 22,
         "imports": {
           "IOKit": 9,
           "libSystem": 203,
@@ -142,16 +163,26 @@
           "@rpath/libvulkan_radeon.dylib"
         ],
         "strong_dynamic": 0,
-        "pages": 4685,
+        "pages": 4686,
         "manifest": "d1cfe7bfd75b102026593a00ebd3fc2a3f0109a575fdfe0daeaefd7a5a4571fb"
+      },
+      "queue": {
+        "sha256": "af9c21cd2cd83c07124b0e5626192b4e0659a1451d803a7116b2994134690332",
+        "icd": "7b8adc6fdba20c63c6e8742f735513da3cd8b8443a87c029d1a69d5784cc177a",
+        "pages": 10
+      },
+      "render": {
+        "sha256": "f8594b843f514f9ab43fd0a68d988fdadcbc3e5f0226a263b82440a279f05800",
+        "icd": "7b8adc6fdba20c63c6e8742f735513da3cd8b8443a87c029d1a69d5784cc177a",
+        "pages": 13
       },
       "plugin": {
         "pages": 406,
-        "sha256": "7e718dcb68ffc51b2e75419d3d59547e684baf746fe1af0d8315f9908c742f67"
+        "sha256": "f16959a71cab7654384cf4cd0c8dbfa8ceca0afbf10b170fc1e78e6f22c226f8"
       },
       "probe": {
-        "pages": 11,
-        "sha256": "aaadd6f411a05bb8f8deb950ef2f2d2f10d0c14e9848a1f78211f015ac361e62"
+        "pages": 12,
+        "sha256": "904ab51640d85fd5c8f9db4633d3499d47fd9e86f4cd64e8640c993817667863"
       },
       "resources": {
         "archive": "dcfeaa04917719683487b24259933b6ea84513a840cc862a68cd91205af47bbb",
@@ -162,6 +193,15 @@
         "compiler": "Apple metal version 32023.850 (metalfe-custom-windows)",
         "source": "3e73e8ae41fe1fcef4b18eadf93e0cd0c280cdd445c4ab977f7ae2b2908c3db2",
         "library": "ae0fa012a5b0917ebcfee17a5c5d467e94c8f0dea7c62d45c58e033abc6eab58"
+      },
+      "translation": {
+        "compiler": "Apple metal version 32023.850 (metalfe-custom-windows)",
+        "source": "3e73e8ae41fe1fcef4b18eadf93e0cd0c280cdd445c4ab977f7ae2b2908c3db2",
+        "library": "ae0fa012a5b0917ebcfee17a5c5d467e94c8f0dea7c62d45c58e033abc6eab58",
+        "vert": "2e4fabc8090a734be8f1ea4ccbc99f13095c8f763d16ceb80da94fed08e9d3dc",
+        "frag": "12cc5cf67d43ba70b770224d1367ea462e712151a2744eef2dc11ab9f8a12a54",
+        "comp": "5d1d3f9f573aa9def012fcef35a1abe55938c31815a3a37ce572bd830ed8073c",
+        "table": "3a72f0583b482e78b473cee4b24a45b575de3b2dc976e5cd8ce12aa94927f19f"
       },
       "abi": {
         "shared_structs": 7,
@@ -179,7 +219,7 @@
           "vk_common": 51
         }
       },
-      "metal_inputs": 104,
+      "metal_inputs": 111,
       "selectors": {
         "methods": 1332,
         "duplicates": 0,
@@ -187,16 +227,242 @@
       }
     }
   },
+  "windows_fixture": {
+    "steps": 778,
+    "compiler_warnings_as_errors": true,
+    "private_only": true,
+    "no_hardware_backend": true
+  },
+  "qualification": {
+    "schema": 2,
+    "macos_executed": false,
+    "metal_tools": {
+      "compiler": "Apple metal version 32023.850 (metalfe-custom-windows)",
+      "source": "3e73e8ae41fe1fcef4b18eadf93e0cd0c280cdd445c4ab977f7ae2b2908c3db2",
+      "metallib": "ae0fa012a5b0917ebcfee17a5c5d467e94c8f0dea7c62d45c58e033abc6eab58",
+      "compilations": 2,
+      "platform": "macos 26.0",
+      "amd_targets": [
+        "amdgpu_gfx1010",
+        "amdgpu_gfx1010_nsgc",
+        "amdgpu_gfx1011",
+        "amdgpu_gfx1012",
+        "amdgpu_gfx1030",
+        "amdgpu_gfx1032",
+        "amdgpu_gfx802",
+        "amdgpu_gfx803",
+        "amdgpu_gfx900",
+        "amdgpu_gfx904",
+        "amdgpu_gfx906"
+      ],
+      "gfx1103": "unknown",
+      "native_gpu_execution": false
+    },
+    "isa": {
+      "target": "gfx1103",
+      "mutations_rejected": 105,
+      "compiler_records": 10,
+      "matched_pipeline_records": 7,
+      "distinct_programs": 7,
+      "executed": false,
+      "pipeline_bytes": 1404,
+      "pipeline_instructions": 261,
+      "pipeline_reencoding_differences": 4,
+      "programs": [
+        {
+          "stage": "CS",
+          "wave": 32,
+          "bytes": 108,
+          "sha256": "0330f86c9f302ca6a5052b4cd51cf11a22b1e4c6e813d71ac7f7f6582fed26ab",
+          "instructions": 19,
+          "reencoding_differences": []
+        },
+        {
+          "stage": "CS",
+          "wave": 64,
+          "bytes": 108,
+          "sha256": "b34d4c816b0b94b9dbdcd5a3c7d371cf64ffc5aa6e103230b50364919e9df26c",
+          "instructions": 20,
+          "reencoding_differences": []
+        },
+        {
+          "stage": "CS",
+          "wave": 64,
+          "bytes": 108,
+          "sha256": "4ed949a32a894a3acb97d8748af2868a67f7a1a2267a276ac22437d8660901f3",
+          "instructions": 20,
+          "reencoding_differences": []
+        },
+        {
+          "stage": "FS",
+          "wave": 64,
+          "bytes": 28,
+          "sha256": "ce11bb74b21d2c473355de0de01e041e7bdda4dcd6678789143eb469b4d57ddd",
+          "instructions": 4,
+          "reencoding_differences": []
+        },
+        {
+          "stage": "FS",
+          "wave": 64,
+          "bytes": 276,
+          "sha256": "2a48fb3c77ecd95b978a136a9737b63896eefe33d567dc54307cff9a61653c81",
+          "instructions": 49,
+          "reencoding_differences": [
+            {
+              "op": "v_fma_mixhi_f16",
+              "offset": 228,
+              "original": "3b808081",
+              "rendered": "00008081"
+            },
+            {
+              "op": "v_fma_mixlo_f16",
+              "offset": 240,
+              "original": "3b808081",
+              "rendered": "00008081"
+            }
+          ]
+        },
+        {
+          "stage": "VS",
+          "wave": 64,
+          "bytes": 264,
+          "sha256": "4fbcbd3e54fbe4d1362e24264d3f9d4cab91ed0f459b263a7ae55a08140bead3",
+          "instructions": 52,
+          "reencoding_differences": []
+        },
+        {
+          "stage": "VS",
+          "wave": 64,
+          "bytes": 116,
+          "sha256": "f9e2c497401ee73f40836c76bdd553d7d6ff9ad6084aa3e9d269048cfa19bab5",
+          "instructions": 23,
+          "reencoding_differences": []
+        }
+      ]
+    },
+    "driver": "7b8adc6fdba20c63c6e8742f735513da3cd8b8443a87c029d1a69d5784cc177a",
+    "plugin": "f16959a71cab7654384cf4cd0c8dbfa8ceca0afbf10b170fc1e78e6f22c226f8",
+    "exports": 22,
+    "metal_entries": 108,
+    "mock": {
+      "totals": {
+        "graphics": 198,
+        "compute": 132,
+        "ibs": 660,
+        "user_fences": 330,
+        "waits": 330,
+        "maps": 55,
+        "pages": 660
+      },
+      "routes": {
+        "single": {
+          "graphics": 2,
+          "compute": 0,
+          "waits": 2,
+          "maps": 11,
+          "pages": 4,
+          "writes": 629,
+          "ibs": 4,
+          "user_fences": 2
+        },
+        "dual": {
+          "graphics": 129,
+          "compute": 129,
+          "waits": 258,
+          "maps": 15,
+          "pages": 516,
+          "writes": 629,
+          "ibs": 516,
+          "user_fences": 258
+        },
+        "render": {
+          "graphics": 35,
+          "compute": 0,
+          "waits": 35,
+          "maps": 13,
+          "pages": 70,
+          "writes": 629,
+          "ibs": 70,
+          "user_fences": 35
+        },
+        "dedicated": {
+          "graphics": 32,
+          "compute": 3,
+          "waits": 35,
+          "maps": 16,
+          "pages": 70,
+          "writes": 629,
+          "ibs": 70,
+          "user_fences": 35
+        }
+      },
+      "plugin_pools": {
+        "allocated_buffers": 70,
+        "pool_reuses": 67,
+        "pools_destroyed": 3
+      },
+      "plugin_submits": 70,
+      "aco_records": 7,
+      "fixture_cases": 13
+    },
+    "physical_reference": {
+      "driver": "Windows Vulkan",
+      "plugin_pools": {
+        "allocated_buffers": 70,
+        "pool_reuses": 67,
+        "pools_destroyed": 3
+      },
+      "plugin_submits": 70,
+      "soak_words": 2113536,
+      "per_mode": {
+        "cache_imports": 1,
+        "draw_pixels": 589824,
+        "clear_pixels": 589824,
+        "words": 8192,
+        "metal_simd": 32,
+        "requested32_passed": true,
+        "requested64_passed": true
+      }
+    },
+    "completed": [
+      "native/test",
+      "native/firmware",
+      "native/replay",
+      "native/mes_replay",
+      "native/metal_queue",
+      "darwin/transport",
+      "darwin/test_pair",
+      "native/test_results",
+      "darwin/test_icd",
+      "darwin/test_air",
+      "darwin/metal_tools",
+      "darwin/fixture",
+      "darwin/shader_trial",
+      "darwin/bridge",
+      "darwin/reference",
+      "darwin/air_run"
+    ]
+  },
+  "qualification_without_hardware": {
+    "completed": 14,
+    "physical_reference": null
+  },
   "negative_controls": {
     "shader": 16,
     "icd": 15,
-    "pair": 235
+    "pair": 243,
+    "transcript": 719,
+    "isa": 105,
+    "firmware": 60,
+    "scheduler": 16
   },
   "transport": {
     "budget": 14,
     "kext": 134,
     "refused_sessions": 24,
     "timeline": 8192,
+    "sequence": 3300,
+    "interruptions": 20,
     "split": 257,
     "mixed": 256
   },
@@ -204,6 +470,6 @@
     "synthetic_frames_per_double_replay": 912,
     "expected_cancellations": 3,
     "toolchain": "clang version 23.1.7, ASan with leak detection disabled",
-    "limitation": "Host tests and simulated kernel calls. Mesa transport test on Windows uses a 32 MiB stack."
+    "limitation": "Host tests and simulated kernel calls. Mesa transport on Windows uses a 32 MiB stack. No hardware writes by the replay."
   }
 }

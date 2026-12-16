@@ -1,0 +1,63 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/src/amd/compiler/aco_interface.cpp
++++ b/src/amd/compiler/aco_interface.cpp
+@@ -197,8 +197,28 @@
+    std::string disasm;
+    if (options->record_asm)
+       disasm = get_disasm_string(program, options->family, code, params.exec_size);
+ 
++   /* Host fixture only. Cap a single shader record and exclude the end markers
++    * and constants beyond exec_size. Emit no addresses or shader source. */
++   const char* audit = getenv("X5_ACO_ISA");
++   if (audit && !strcmp(audit, "1") && options->record_asm && params.exec_size &&
++       !(params.exec_size & 3) && params.exec_size <= code.size() * 4 && params.exec_size <= 4096) {
++      const char* target = ac_get_llvm_processor_name(options->family);
++      if (target) {
++         std::string bytes;
++         static const char hex[] = "0123456789abcdef";
++         bytes.reserve(params.exec_size * 2);
++         for (unsigned i = 0; i < params.exec_size; ++i) {
++            unsigned octet = (code[i / 4] >> ((i % 4) * 8)) & 255;
++            bytes += hex[octet >> 4];
++            bytes += hex[octet & 15];
++         }
++         fprintf(stderr, "X5 ACO ISA %s %u %u %u %s\n", target, (unsigned)program->stage.sw,
++                 (unsigned)program->wave_size, params.exec_size, bytes.c_str());
++      }
++   }
++
+    params.config = *program->config;
+    params.wave_size = program->wave_size;
+    params.stats = program->collect_statistics ? &program->statistics : NULL;
+    params.ir_str = ir.data();
+--- a/src/amd/vulkan/radv_shader.c
++++ b/src/amd/vulkan/radv_shader.c
+@@ -4119,8 +4119,27 @@
+          free(stats);
+          goto fail;
+       }
+ 
++      /* Match the host test pipeline's CPU shadow to an ACO executable.
++       * No device pointer, constant section or GPU memory is read here. */
++      const char *audit = getenv("X5_ACO_ISA");
++      if (audit && !strcmp(audit, "1") && shader->code && shader->exec_size &&
++          shader->exec_size <= shader->code_size && shader->exec_size <= 4096) {
++         const uint8_t *raw = shader->code;
++         const char *target = ac_get_llvm_processor_name(radv_device_physical(device)->info.family);
++         char bytes[8193];
++         static const char hex[] = "0123456789abcdef";
++         for (unsigned i = 0; i < shader->exec_size; i++) {
++            bytes[i * 2] = hex[raw[i] >> 4];
++            bytes[i * 2 + 1] = hex[raw[i] & 15];
++         }
++         bytes[shader->exec_size * 2] = 0;
++         if (target)
++            fprintf(output, "X5 RADV ISA %s %u %u %u %s\n", target, (unsigned)mesa_to_vk_shader_stage(stage),
++                    (unsigned)shader->info.wave_size, shader->exec_size, bytes);
++      }
++
+       fprintf(output, "\n%s:\n", radv_get_shader_name(&shader->info, stage));
+       fprintf(output, "*** SHADER STATS ***\n");
+ 
+       for (unsigned i = 0; i < stat_count; i++) {

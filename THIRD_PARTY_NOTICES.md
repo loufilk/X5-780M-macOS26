@@ -38,7 +38,7 @@ Corporation, LunarG, Inc. Source: https://github.com/KhronosGroup/Vulkan-Loader.
 ## Mesa (RADV) — `nvmtl/libvulkan_radeon.dylib`, `mesa-patches-phoenix`
 
 MIT, Copyright The Mesa 3D Graphics Library contributors (https://docs.mesa3d.org/license.html). Built from Mesa
-`f5cb8ee0` with Cobalt64's Darwin patches and [`mesa-patches-phoenix`](mesa-patches-phoenix) (source:
+`f5cb8ee0` with Cobalt64's Darwin patches and [`mesa-patches-phoenix`](https://github.com/luuumi-dev/nullarc/tree/e1bbe9d0bd872786c25cec5cfe0c41432ed5e4c7/mesa-patches-phoenix) (source:
 https://gitlab.freedesktop.org/mesa/mesa). A few Mesa source files carry other permissive licenses, as listed on
 that page.
 
@@ -63,6 +63,6 @@ redistribution in binary form only; no reverse engineering, decompilation or dis
 - **Apple software.** Nothing from macOS or Xcode is redistributed. In particular NullMoth's `air-opt` (an Apple
   binary) and Apple's `AppleHDA.kext` are left out.
 - **OpenCore and its kexts** (Lilu, VirtualSMC, …): get them from their projects; see
-  [`hardware/REQUIRED_KEXTS.md`](hardware/REQUIRED_KEXTS.md).
+  [`hardware/REQUIRED_KEXTS.md`](https://github.com/luuumi-dev/nullarc/blob/e1bbe9d0bd872786c25cec5cfe0c41432ed5e4c7/hardware/REQUIRED_KEXTS.md).
 - **Firmware images of the reference laptop.** The VBIOS and the ACPI VFCT table that holds it were removed from
   the tree: they are AMD/OEM copyright with no redistribution grant.

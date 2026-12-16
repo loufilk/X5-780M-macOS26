@@ -37,12 +37,18 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('darwin/test_icd',[darwin],['rejected 15'])
         run('darwin/test_air',markers=['rejected 16'])
         pair=json.loads((runtime/'pair.json').read_text())
+        tools=run('darwin/metal_tools',structured=True)
+        check(tools['metallib']==pair['msl']['library']==pair['translation']['library'] and
+              tools['source']==pair['translation']['source'],'compiler or library mismatch')
         driver=pair['driver']
         check(driver['exports']==22 and driver['strong_dynamic']==0 and
               driver['sha256']==digest(darwin/'b/src/amd/vulkan/libvulkan_radeon.dylib')==
               digest(runtime/'nvmtl/libvulkan_radeon.dylib'),'Darwin artifact mismatch')
         vk=run('darwin/fixture',[fixture,include],structured=True)
         shader=run('darwin/shader_trial',[fixture,include],structured=True)
+        isa=shader['isa']
+        check(isa['target']=='gfx1103' and not isa['executed'] and isa['matched_pipeline_records']==7 and
+              isa['mutations_rejected']==105 and isa['pipeline_bytes']==1404 and isa['pipeline_instructions']==261,'shader binary coverage')
         bridge=run('darwin/bridge',[fixture,include,base,archive],structured=True)
         check(len(vk['passed'])==13 and not vk['hardware'] and not bridge['hardware'] and
               bridge['plugin_submits']==70 and len(shader['aco'])>=7,'fixture coverage')
@@ -64,7 +70,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
                   for k in ('source','vert','frag','comp')),'hardware/reference mismatch')
             check(capture['plugin_pools']==bridge['plugin_pools'],'reference pool coverage')
             reference=dict(driver='Windows Vulkan',plugin_pools=capture['plugin_pools'],plugin_submits=70,soak_words=2113536,per_mode=capture['result'])
-        return dict(schema=1,macos_executed=False,driver=driver['sha256'],plugin=pair['plugin']['sha256'],
+        return dict(schema=2,macos_executed=False,metal_tools=tools,isa=isa,driver=driver['sha256'],plugin=pair['plugin']['sha256'],
                     exports=driver['exports'],metal_entries=sum(pair['dispatch']['by_scope'].values()),
                     mock=dict(totals=totals,routes=routes,plugin_pools=bridge['plugin_pools'],plugin_submits=70,aco_records=len(shader['aco']),
                               fixture_cases=len(vk['passed'])),physical_reference=reference,completed=completed)

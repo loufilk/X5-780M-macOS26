@@ -49,7 +49,9 @@ def submit(work,include,tmp,options=None):
     check(n>=35 and size>=n*4 and comp>=3 and draw>=16 and acquire and not gaps,'incomplete top-level packets')
     record['packets']=dict(ibs=n,bytes=size,dispatch=comp,draw=draw,acquire=acquire,links=links,unparsed=gaps)
     if options and options.get('RADV_DEBUG'):
+        from isa import audit
         record['aco']=compiler_log(p.stderr)
+        record['isa']=audit(p.stderr,record['aco'],tmp)
     if options and options.get('X5_TEST_COMPUTE'):
         check('graphics 32 compute 3' in p.stderr and 'Dedicated compute dispatches verified by fence' in p.stderr,
               'incorrect hardware engine selection')
@@ -61,8 +63,8 @@ def trial(work,include):
         tmp=Path(name)
         proof=pack(tmp)
         normal=submit(work,include,tmp)
-        debug=submit(work,include,tmp,{'RADV_DEBUG':'shaders,shaderstats'})
+        debug=submit(work,include,tmp,{'RADV_DEBUG':'shaders,shaderstats','X5_ACO_ISA':'1'})
         check(debug['packets']==normal['packets'],'debug altered packet summary')
         dedicated=submit(work,include,tmp,{'X5_TEST_COMPUTE':'1'})
-        return dict(translation=proof,result=normal,aco=debug['aco'],dedicated=dedicated)
+        return dict(translation=proof,result=normal,aco=debug['aco'],isa=debug['isa'],dedicated=dedicated)
 if __name__=='__main__':print(json.dumps(trial(*(Path(x).resolve() for x in sys.argv[1:]))))
