@@ -1,0 +1,31 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -566,10 +566,12 @@
+       acd_sfence();
+       int r = kcall(k, ACD_SEL_SUBMIT, NULL, 0, buf, sizeof(hdr) + n * sizeof(struct n48n_cs_ib), sout, &nout,
+                     NULL, NULL);
++      /* The winsys retries -ENOMEM. After a partial success, such a retry
++       * would run the first IBs twice. Never retry an ambiguous success. */
+       if (r)
+-         return r;
+-      if (nout != 1)
+-         return -EIO;
++         return off ? -ECANCELED : r;
++      if (nout != 1 || !sout[0] || sout[0] <= seq)
++         return -ECANCELED;
+       seq = sout[0];
+       off += n;
+    }
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -684,7 +684,7 @@
+ 
+    acd_cs_plan_fini(&plan);
+    if (r)
+-      return r;
++      return seq ? -ECANCELED : r; /* posting succeeded but signal bookkeeping failed */
+    memset(&cs->out, 0, sizeof(cs->out));
+    cs->out.handle = seq;
+    return 0;

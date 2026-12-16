@@ -6,7 +6,7 @@
 #include <string.h>
 int acd_mock_open(struct acd_kext **p){(void)p;return -ENODEV;}
 int acd_kext_open_iokit(struct acd_kext **p){(void)p;return -ENODEV;}
-static unsigned calls,used,target;
+static unsigned calls,used,target,trigger,mode;
 static int record(void *ctx,uint32_t sel,const uint64_t *si,uint32_t n,const void *in,size_t bytes,
     uint64_t *so,uint32_t *no,void *out,size_t *os){
     struct n48n_cs_in hdr;
@@ -16,6 +16,12 @@ static int record(void *ctx,uint32_t sel,const uint64_t *si,uint32_t n,const voi
     used+=hdr.num_ibs;
     assert(used<=target && !!(hdr.flags&N48N_CS_HAS_FENCE)==(target==used));
     so[0]=++calls;
+    if(trigger==calls){
+        if(mode==1)return ACD_KR_NO_MEMORY;
+        if(mode==2)*no=0;
+        if(mode==3)so[0]=0;
+        if(mode==4)so[0]=calls-1;
+    }
     return 0;
 }
 static void plans(void){
@@ -54,6 +60,15 @@ int main(void){
         }
         assert(!acd_kext_submit(k,&p,&seq) && used==target && calls==(target+63)/64 && seq==calls);
     }
+    target=p.n_ibs=257;
+    for(mode=1;mode<=4;mode++)for(trigger=1;trigger<=5;trigger++){
+        calls=used=0;
+        uint64_t seq=0xdeadbeef;
+        int err=acd_kext_submit(k,&p,&seq);
+        assert(err==((mode==1 && trigger==1)?-ENOMEM:-ECANCELED));
+        assert(calls==trigger && seq==0xdeadbeef);
+    }
+    puts("20 split interruption and malformed ACK cases rejected");
     acd_kext_destroy(k);
     puts("257 split sizes and 256 mixed-engine refusals checked");
 }
