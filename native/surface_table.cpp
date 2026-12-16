@@ -16,13 +16,14 @@ static void IOLockWakeup(IOLock *,void *,bool){++wakeups;}
 static int64_t gCntSurfMarks;
 static void OSAddAtomic64(int64_t n,int64_t *v){__atomic_fetch_add(v,n,__ATOMIC_RELAXED);}
 static int gSurfGpuOn=1;
-struct NVRMSurfShareEsc {unsigned surfaceID,plane;};
+struct NVRMSurfShareEsc {unsigned surfaceID,plane,hClient,pad;uint64_t size;};
 static constexpr unsigned NVRM_SS_BUSY=0x80000007u,NVRM_SS_OFF=0x80000002u;
 static void proc_selfname(char *name,size_t n){snprintf(name,n,"%s",server?"WindowServer":"application");}
 #include "MarkTable.inc"
 #include "MarkEscape.inc"
-static unsigned mark(unsigned id,bool pending){
-    const NVRMSurfShareEsc msg{id,0x80000000u|unsigned(pending)};
+static constexpr uint64_t service=UINT64_C(0x12345678abcdef01);
+static unsigned mark(unsigned id,bool pending,uint64_t epoch=1,uint64_t provider=service){
+    const NVRMSurfShareEsc msg{id,0x80000000u|unsigned(pending),unsigned(provider),unsigned(provider>>32),epoch};
     return nvSurfGpuEscape(&msg);
 }
 static bool held(unsigned id){
@@ -37,6 +38,7 @@ static int gSurfWaitMaxUs;
 static int64_t gCntSurfWaits,gCntSurfTimeouts;
 static uint64_t now,releaseAt;
 static unsigned waits,lag,flips,symbols;
+static bool advancing;
 static uint64_t mach_absolute_time(){return now;}
 static void clock_interval_to_deadline(unsigned n,unsigned scale,uint64_t *v){*v=now+uint64_t(n)*scale;}
 static void absolutetime_to_nanoseconds(uint64_t ns,uint64_t *out){*out=ns;}
@@ -44,7 +46,10 @@ static void IOLockSleepDeadline(IOLock *l,void *event,uint64_t until,int mode){
     assert(mode==THREAD_UNINT && event==gSurfPend && now<until);
     ++waits;
     IOLockUnlock(l);
-    if(releaseAt && releaseAt<=until){
+    if(advancing){
+        now+=10;
+        assert(!mark(0,false,2) && !mark(51,true,2));
+    }else if(releaseAt && releaseAt<=until){
         now=releaseAt;
         assert(!mark(51,false));releaseAt=0;
     }else now=until;
@@ -113,6 +118,21 @@ int main(){
     for(unsigned k=1;k<=32;k++)assert(!mark(k+10000,false));
     assert(wakeups==64 && gCntSurfMarks==1184);
     timed();
+    for(unsigned k=1;k<=32;k++)assert(!mark(k,true));
+    for(unsigned bit=0;bit<64;bit++){
+        assert(mark(0,false,2,service^(UINT64_C(1)<<bit))==NVRM_SS_BUSY);
+        assert(mark(0,false,1) == 0 && mark(1,false,2)==NVRM_SS_BUSY);
+        for(unsigned k=1;k<=32;k++)assert(held(k));
+    }
+    assert(mark(0,false,0)==NVRM_SS_BUSY && mark(0,true,2)==NVRM_SS_BUSY);
+    assert(!mark(1,false) && !mark(51,true));
+    IOService fb; IOSurface s; NVRMFlipRequest f;
+    advancing=true;lag=0;
+    assert(nvAccelSubmitReady(&fb,&s,&f)==kIOReturnBusy && flips==5 && held(51));
+    for(unsigned k=1;k<=32;k++)assert(!held(k));
+    assert(mark(51,false,1)==NVRM_SS_BUSY && held(51) && mark(0,false,1)==NVRM_SS_BUSY);
+    assert(!mark(0,false,2) && held(51) && !mark(51,false,2) && !held(51));
+    puts("64 foreign providers refused, wake discarded the old flip and preserved the new hold");
     IOLockFree(gSurfPendLock);assert(!locks);
     puts("1024 full-table refusals preserved all 32 pending surfaces");
 }

@@ -2125,7 +2125,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
          if (!bos[h].kva)   // host imports: the CPU's own pages, which the GPU reads and writes snooped
              continue;
          const uint8_t *p = bos[h].kva;
-@@ -2349,29 +3082,52 @@
+@@ -2349,30 +3082,60 @@
      uint64_t size;
  };
  static_assert(sizeof(PhxSurfShareEsc) == 40, "NVRMSurfShareEsc layout");
@@ -2198,9 +2198,17 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
 +    if(accel->isInactive() || accel->getProvider()!=parent || parent->isInactive() ||
 +       owner->getProvider()!=parent || !owner->vmHealthy())return kIOReturnNotReady;
      PhxSurfShareEsc e{};
++    // Paired GPU_MARK only. Carry the provider and wake lifetime in
++    // otherwise unused fields of this 40-byte platform-function request.
++    const uint64_t service=owner->getRegistryEntryID();
++    if(!service || service==UINT64_MAX)return kIOReturnNotReady;
++    e.hClient=static_cast<uint32_t>(service);
++    e.pad=static_cast<uint32_t>(service>>32);
++    e.size=owner->x5Epoch();
      e.version = 2;
      e.surfaceID = static_cast<uint32_t>(a->scalarInput[0]);
-@@ -2383,14 +3139,16 @@
+     e.plane = 0x80000000u | (a->scalarInput[1] ? 1u : 0u);   // NVRM_SS_PLANE_GPU_MARK | pending
+@@ -2383,14 +3146,16 @@
  }
  
  IOReturn IOAccelPhxNativeClient::doWaitSeq(IOExternalMethodArguments *a) {
@@ -2219,7 +2227,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      }
      uint64_t target = a->scalarInput[0];
      const uint64_t em = emitted;
-@@ -2404,24 +3162,35 @@
+@@ -2404,24 +3169,35 @@
          uint64_t timeout = a->scalarInput[1];
          if (timeout > PHXN_WAIT_CAP_NS)
              timeout = PHXN_WAIT_CAP_NS;
@@ -2268,7 +2276,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
              retireFences(retired);
              IOLockUnlock(lock);
          }
-@@ -2430,8 +3199,5 @@
+@@ -2430,8 +3206,5 @@
          a->scalarOutput[2] = em;
          return kIOReturnSuccess;
      }

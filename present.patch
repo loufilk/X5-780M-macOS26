@@ -171,7 +171,7 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
          if (v && t0 > v) { uint64_t ns; absolutetime_to_nanoseconds(t0 - v, &ns); OSAddAtomic64((SInt64)(ns / 1000), &gIopPhaseUsSum); }
      }
      // 8 bytes (two pixels) per access when both sides allow it: half the uncached-side transactions of the dword loop.
-@@ -1538,41 +1596,49 @@
+@@ -1538,59 +1596,90 @@
  static int gSurfGpuOn = 1;
  static SInt64 gCntSurfMarks, gCntSurfWaits, gCntSurfTimeouts;
  static int gSurfWaitMaxUs;
@@ -203,10 +203,12 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
 +    }
 +    return l;
 +}
-+static bool nvSurfMark(unsigned int id, bool pending)
++static uint64_t gSurfEpoch,gSurfService; // protected by gSurfPendLock
++static bool nvSurfMark(unsigned int id,bool pending,uint64_t service,uint64_t epoch)
 +{
++    if(!service || service==UINT64_MAX || !epoch || (!id && pending))return false;
 +    IOLock *l=nvSurfLock();
-+    if(!l || !id)return false;
++    if(!l)return false;
      IOLockLock(l);
 -    unsigned slot = 32, oldest = 0;
 -    for (unsigned i = 0; i < 32; i++) {
@@ -220,6 +222,23 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
 -    } else if (slot < 32 && gSurfPend[slot].id == id) {
 -        gSurfPend[slot].id = 0;
 -        IOLockWakeup(l, gSurfPend, false);
++    if((gSurfService && gSurfService!=service) || epoch<gSurfEpoch || (epoch!=gSurfEpoch && id)){
++        IOLockUnlock(l);
++        return false;
++    }
++    // Only the paired zero-ID probe may adopt a later epoch. PhxBringup
++    // forwards it after a clean drain, successful wake and both queue probes.
++    if(!id){
++        if(epoch>gSurfEpoch){
++            bool changed=false;
++            for(auto &slot:gSurfPend)if(slot.id){slot.id=0;changed=true;}
++            gSurfService=service;
++            gSurfEpoch=epoch;
++            if(changed)IOLockWakeup(l,gSurfPend,false);
++        }
++        IOLockUnlock(l);
++        return true;
++    }
 +    unsigned slot=32;
 +    for(unsigned i=0;i<32;++i){
 +        if(gSurfPend[i].id==id){slot=i;break;}
@@ -246,8 +265,10 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
      uint64_t start = mach_absolute_time(), deadline = 0;
      clock_interval_to_deadline(kSurfGpuWaitMs, kMillisecondScale, &deadline);
      bool waited = false, ready = true;
-@@ -1580,17 +1646,19 @@
+     IOLockLock(l);
++    const uint64_t epoch=gSurfEpoch;
      for (;;) {
++        if(epoch!=gSurfEpoch){ready=false;break;}
          unsigned i = 0;
          while (i < 32 && gSurfPend[i].id != id) i++;
 +        if (i == 32 && !waited) break;
@@ -272,7 +293,7 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
      return ready;
  }
  SYSCTL_INT(_debug, OID_AUTO, nvaccel_surface_gpu, CTLFLAG_RD | CTLFLAG_LOCKED, &gSurfGpuOn, 0, "1 = WindowServer swaps wait for GPU completion here (same value as nvaccel_surface_gpu_on)");
-@@ -1868,12 +1936,12 @@
+@@ -1868,12 +1957,12 @@
  // WindowServer sandbox denies sysctl writes. Only WindowServer's own marks are taken, so no other process can hold a swap.
  static unsigned nvSurfGpuEscape(const struct NVRMSurfShareEsc *p)
  {
@@ -283,12 +304,12 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
      if (strcmp(nm, "WindowServer")) return NVRM_SS_OFF;
 -    if (p->surfaceID) nvSurfMark(p->surfaceID, (p->plane & 1u) != 0);
 -    return 0;
-+    if (!p->surfaceID) return nvSurfLock()?0:NVRM_SS_BUSY;
-+    return nvSurfMark(p->surfaceID,(p->plane & 1u)!=0)?0:NVRM_SS_BUSY;
++    const uint64_t service=(uint64_t(p->pad)<<32)|p->hClient;
++    return nvSurfMark(p->surfaceID,(p->plane & 1u)!=0,service,p->size)?0:NVRM_SS_BUSY;
  }
  static IOReturn nvAccelSurfVram(struct NVRMSurfShareEsc *p, task_t task, unsigned cmd)
  {
-@@ -1995,7 +2063,11 @@
+@@ -1995,7 +2084,11 @@
      }
      // a CPU lock that arrives while WindowServer's GPU is still writing this surface waits for that write first, as a
      // normal IOSurfaceLock does on Apple's drivers (the commit marked it pending; see nvmtl_ws_mark_pending)
@@ -301,7 +322,7 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
      IOMemoryDescriptor *md = (IOMemoryDescriptor *)_ZNK9IOSurface19getMemoryDescriptorEv(surf);
      if (!md || md->prepare(kIODirectionNone) != kIOReturnSuccess) {
          gNVSVPageoffFail++;
-@@ -2150,6 +2222,15 @@
+@@ -2150,6 +2243,15 @@
  // What the framebuffer's answer to a flip means for the frame: on the panel, kept (busy: the flip before it is still
  // landing, the next present follows it), or refused (copied, and three in a row turn the asynchronous swap off).
  enum { kNvFlipShown = 0, kNvFlipKept = 1, kNvFlipRefused = 2 };
@@ -317,7 +338,7 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
  static int nvAccelFlipOutcome(IOReturn rr)
  {
      return rr == kIOReturnSuccess ? kNvFlipShown : rr == kIOReturnBusy ? kNvFlipKept : kNvFlipRefused;
-@@ -2166,10 +2247,7 @@
+@@ -2166,10 +2268,7 @@
      const unsigned head = (unsigned)(e - gIopAs);
      IOSurface *s = e->s; e->s = nullptr;
    again:
@@ -329,7 +350,7 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
      const int outcome = nvAccelFlipOutcome(rr);
      if (outcome == kNvFlipShown) {
          gIopAsyncRefuseRun = 0;
-@@ -2293,10 +2371,7 @@
+@@ -2293,10 +2392,7 @@
      struct NVRMFlipRequest f; nvSVZero(&f, sizeof f);
      f.version = NVRM_FLIP_ABI_VERSION; f.kapiMemory = kmem; f.allocationCookie = vm->fAllocationCookie; f.width = (unsigned)W; f.height = (unsigned)H; f.pitch = (unsigned)P;
      if (gIopAsync && pipe) return nvAccelIopAsyncStart(pipe, fb, head, s, &f);

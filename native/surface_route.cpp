@@ -31,6 +31,8 @@ struct IOService:OSObject {
     bool inactive=false;
     std::atomic<unsigned> calls{0};
     IOService *getProvider(){return parent;}
+    uint64_t getRegistryEntryID(){return UINT64_C(0x12345678abcdef01);}
+    uint64_t x5Epoch(){return UINT64_C(0x100000002);}
     bool vmHealthy(){return fail!=8;}
     bool isInactive(){return inactive;}
     static OSDictionary *serviceMatching(const char *s){
@@ -76,6 +78,7 @@ IOReturn IOService::callPlatformFunction(const OSSymbol *fn,bool wait,void *addr
     auto &s=*static_cast<PhxSurfShareEsc *>(addr);
     assert(this==&a && refs && fn==&symbol && symbol.refs && task && !wait && uintptr_t(op)==0xe3);
     assert(s.version==2 && s.plane>>31 && s.status==0x80000002u);
+    assert(s.pad==0x12345678 && s.hClient==0xabcdef01 && s.size==owner.x5Epoch());
     ++calls;
     s.status=0;
     return fail==9;
