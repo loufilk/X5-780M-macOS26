@@ -141,6 +141,7 @@ struct PhxBringup {
     ~PhxBringup(){for(auto &c:vm)for(auto *p:c.chunk)if(p)p->release();}
     bool isStopped()const{return stopped;}
     uint32_t ack=0;
+    int driftOnBind=-1;
     bool dropFlush=false;
     Memory ctxRegs{0x3000*4};
     bool debug=false;
@@ -270,6 +271,10 @@ struct PhxBringup {
             }
             assert(reg>=0x28e8 && reg<=0x29b2);
             ctxRegs.at(reg*4)=val;
+            if(reg==kRegInvEng17Req && driftOnBind>=0){
+                fbAper->at(gq[driftOnBind/2].wbOff+16+4*(driftOnBind%2))^=0x80000000u;
+                driftOnBind=-1;
+            }
             if(reg==kRegInvEng17Req)ack=dropFlush?UINT32_MAX:val&0xffff;
             return;
         }
@@ -590,6 +595,30 @@ int main(){
         watchdogIdle(g,i);
         vmTest(g);
     }
+    for(int part=0;part<4;part++){
+        auto instance=std::make_unique<PhxBringup>(aperture);
+        auto &g=*instance;
+        assert(!boot(g,input,false));
+        uint64_t state[X5_MES_WORDS]{};
+        assert(!g.mesState(&g,1,state));
+        adopt(g,0);adopt(g,1);
+        assert(g.vmidAlloc()==1);
+        const auto &q=g.gq[part/2];
+        const auto p=q.wptr,seq=g.gSeq,door=read64(g.db,q.dbByte);
+        const auto at=q.ringOff+4*(p%q.ringDw);
+        const auto old=aperture.at(at);
+        const auto tail=q.tail;
+        uint64_t va=0x20000,ticket=UINT64_MAX;
+        uint32_t count=16;
+        g.driftOnBind=part;
+        assert(g.gpuSubmit(1,part/2,&va,&count,1,&ticket)==kIOReturnIOError);
+        assert(g.driftOnBind<0 && !g.registryOnline && !g.gpuLock->held && !g.vmHealthy());
+        assert(ticket==UINT64_MAX && g.gSeq==seq && q.wptr==p && q.tail==tail);
+        assert(read64(g.db,q.dbByte)==door && aperture.at(at)==old);
+        assert(g.gpuSubmit(1,!(part/2),&va,&count,1,&ticket)==kIOReturnNotReady);
+        aperture.at(q.wbOff+16+4*(part%2))^=0x80000000u;
+    }
+    puts("4 VMID bind write shadow changes quarantined before publication");
     for(unsigned which=0;which<2;which++){
         PhxBringup g(aperture);
         assert(!boot(g,input,false));

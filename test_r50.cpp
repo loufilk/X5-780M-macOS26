@@ -86,7 +86,13 @@ int main(){
         auto wait=[&](uint64_t ticket){return x5::waitRetired(ticket,[&]{return healthy;},
             [&]{return done;},[&]{++done;return ++polls<5;});};
         assert(wait(1) && !polls);
+        assert(!wait(6) && polls==5);
         assert(wait(6) && polls==5);
+        unsigned reads=0;
+        assert(!x5::waitRetired(1,[]{return true;},[&]{return reads++;},[]{return false;}));
+        assert(reads==1);
+        bool live=true;
+        assert(!x5::waitRetired(1,[&]{return live;},[&]{live=false;return 1;},[]{return true;}));
         assert(!wait(9) && polls==6);
         healthy=false;assert(!wait(0) && !wait(6));
         assert(!x5::waitRetired(3,[&]{return true;},[]{return 2;},[]{return false;}));

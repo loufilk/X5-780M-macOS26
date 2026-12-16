@@ -7,7 +7,8 @@ template<class Healthy,class Retired,class Pause>
 inline bool waitRetired(uint64_t ticket,Healthy healthy,Retired retired,Pause pause){
     while(healthy()){
         if(!ticket || retired()>=ticket) return healthy();
-        if(!pause()) return healthy() && retired()>=ticket && healthy();
+        // Timeout is terminal. A retry may observe a subsequent completion.
+        if(!pause()) return false;
     }
     return false;
 }
