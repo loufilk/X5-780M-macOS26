@@ -432,3 +432,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R383](docs/R383.md) Validate a 24-step Darwin session with three independent edge probes
 * [R384](docs/R384.md) Bind extended logs to the full pair and readback-capable tools
 * [R385](docs/R385.md) Exercise every bit of the three route readback records
+* [R386](docs/R386.md) Compile a Metal producer for eight bounded indirect dispatch records

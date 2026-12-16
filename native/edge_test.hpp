@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "X5Edge.h"
+#include "X5Relay.h"
 #include <algorithm>
 #include <vector>
 namespace edges {
 static void check(){
     assert(strstr(x5_edge_source,"x5edge("));
-    unsigned active=0;
+    assert(strstr(x5_relay_source,"x5relay("));
+    unsigned active=0,valid=0,mutations=0;
     for(unsigned i=0;i<X5_EDGE_N;i++){
         // Independent reference: iterate threadgroups rather than decoding offsets.
         auto &s=x5_edge_shapes[i];
@@ -28,6 +30,32 @@ static void check(){
         }
         assert(x5_edge_match(data.data(),4*data.size(),i));
         assert(!x5_edge_match(data.data(),X5_EDGE_BYTES-1,i));
+        std::vector<uint32_t> staging(65536,0xa5a5a5a5);
+        memcpy(staging.data(),data.data(),X5_EDGE_BYTES);
+        assert(!x5_relay_seed(nullptr,4*staging.size(),i));
+        assert(!x5_relay_seed(staging.data(),X5_RELAY_OFFSET+159,i));
+        assert(!x5_relay_seed(staging.data(),4*staging.size(),6));
+        assert(x5_relay_seed(staging.data(),4*staging.size(),i));
+        auto packet=staging.data()+X5_RELAY_OFFSET/4;
+        assert(!x5_relay_packet(packet,160,i));
+        for(unsigned m=0;m<8;m++){
+            auto out=packet+8+4*m;
+            for(unsigned a=0;a<3;a++){
+                for(unsigned pos=0;pos<n[a];pos+=l[a])
+                    out[a]+=((pos+l[a]>n[a])==bool(m&(1u<<a)));
+            }
+            if(out[0] && out[1] && out[2])++valid;
+            out[3]=0x58350000u|m;
+        }
+        for(unsigned bit=0;bit<1280;++bit){
+            packet[bit/32]^=1u<<(bit%32);
+            assert(!x5_relay_packet(packet,160,i));
+            packet[bit/32]^=1u<<(bit%32);++mutations;
+        }
+        assert(x5_relay_match(staging.data(),4*staging.size(),i));
+        for(unsigned w:{X5_EDGE_BYTES/4u,X5_RELAY_OFFSET/4u-1,(X5_RELAY_OFFSET+160u)/4u,65535u}){
+            staging[w]^=1u;assert(!x5_relay_match(staging.data(),4*staging.size(),i));staging[w]^=1u;
+        }
         for(unsigned other=0;other<X5_EDGE_N;other++)if(other!=i)
             assert(!x5_edge_match(data.data(),4*data.size(),other));
         for(size_t j=0;j<data.size();j+=97){
@@ -41,6 +69,8 @@ static void check(){
             data[j]^=1;
         }
     }
+    assert(valid==24 && mutations==7680);
+    puts("48 GPU argument records, 24 active, 7680 bit changes rejected");
     printf("Six 3D reference grids, %u positions and 30 substituted shapes rejected\n",active);
 }
 }
