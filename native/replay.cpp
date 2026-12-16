@@ -80,6 +80,7 @@ struct PhxBringup {
     uint64_t ringMc{},ringOff{},cmdOff{},cmdMc{},fenceOff{},fenceMc{};
     uint64_t tmrOff{},tmrMc{},tmrSize{},fwBufOff{},fwBufMc{},fwBufSize{};
     uint32_t fenceCounter{},tail{},arg{},resp{},flushes{},posted{},startup{};
+    uint32_t requestedTmr=X5_TMR_LEN;
     uint32_t reject=0,drop=0,enableReply=1,queries=0;
     bool createTimeout=false;
     uint32_t control=PHX_MBOX_TOS_READY;
@@ -178,6 +179,7 @@ struct PhxBringup {
         ++posted;
         tail=next;
         fbAper->at(cmdOff+PHX_PSP_GFX_RESP_OFFSET)=posted==reject?0x104:0;
+        if(id==0x20)fbAper->at(cmdOff+PHX_PSP_GFX_RESP_OFFSET+16)=requestedTmr;
         fbAper->at(fenceOff)=f.fence_value-(posted==drop);
     }
 #include "Decls.inc"

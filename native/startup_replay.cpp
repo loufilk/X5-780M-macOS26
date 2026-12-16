@@ -78,6 +78,16 @@ int main(){
         assert(!session(b,X5_BOOT_QUERY,epoch) && words[2]==X5_INTERRUPTED);
         assert(session(b,X5_BOOT_BEGIN,epoch));
     }
+    for (uint32_t size : {0u,1u,0x2000000u,0x3ffffffu,0x4000001u,0x8000000u,UINT32_MAX}) {
+        PhxBringup g(aperture);
+        Channel c(g);
+        Receipt r{};
+        g.requestedTmr=size;
+        assert(!BootClient(c,r).start(set));
+        assert(r.last==PHXN_SEL_DBG_PSP_RAW && r.loads==0 && r.chunks==1);
+        assert(g.posted==1 && !g.tmrSetUp && !g.tmrSize && !g.x5Start.ready());
+        assert(g.x5Start.step()==x5::Startup::Step::Failed && !g.x5Fw.sealed());
+    }
     for (unsigned i = 0; i <= 25; ++i) {
         PhxBringup g(aperture);
         Receipt r{};
@@ -103,5 +113,5 @@ int main(){
                    r.calls, r.bytes);
         }
     }
-    puts("25 blocked starts, no physical device");
+    puts("25 blocked starts and 7 refused TMR sizes, no physical device");
 }

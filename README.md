@@ -229,3 +229,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R188](docs/R188.md) Require a sealed firmware session before scheduler admission
 * [R189](docs/R189.md) Link the opt-in single-connection firmware client on Darwin
 * [R190](docs/R190.md) Retire the unpaired multi-process firmware launcher
+* [R191](docs/R191.md) Read the PSP requested TMR size before accepting reservation
