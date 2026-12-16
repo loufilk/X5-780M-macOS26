@@ -30,6 +30,8 @@ struct IOAccelPhxNativeClient {
     std::vector<Bo> bos=std::vector<Bo>(PHXN_MAX_BOS);
     uint64_t gttUsed=0,visUsed=0,hiUsed=0,hostUsed=0;
     bool owned=false;
+    int task=2;
+    IOReturn doBoImportHost(IOExternalMethodArguments *);
     Bo *findOwned(uint32_t);
     IOReturn doBoFree(IOExternalMethodArguments *);
     IOReturn doBoCreate(IOExternalMethodArguments *);

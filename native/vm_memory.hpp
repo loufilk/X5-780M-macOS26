@@ -11,8 +11,27 @@ class IOMemoryDescriptor {
 public:
     unsigned refs=1;
     bool heap=false;
-    virtual ~IOMemoryDescriptor()=default;
-    void complete(){assert(false);}
+    static inline unsigned hostFault=0, imported=0, prepared=0, completed=0;
+    bool host=false, pinned=false;
+    virtual ~IOMemoryDescriptor(){
+        if(host){assert(!pinned && imported);--imported;}
+    }
+    static IOMemoryDescriptor *withAddressRange(uint64_t va,uint64_t size,int direction,int task){
+        assert(va && size && task==2 && direction==kIODirectionInOut);
+        if(hostFault==1)return nullptr;
+        auto *md=new IOMemoryDescriptor;
+        md->heap=md->host=true;
+        md->length=size-(hostFault==2?4096:0);
+        ++imported;
+        return md;
+    }
+    IOReturn prepare(){
+        assert(host && !pinned);
+        if(hostFault==3)return kIOReturnVMError;
+        pinned=true;++prepared;
+        return kIOReturnSuccess;
+    }
+    void complete(){assert(host && pinned);pinned=false;++completed;}
     uint64_t phys=0x800000000ull,length=0x1000000,badOffset=UINT64_MAX,badAddress=0;
     void retain(){++refs;}
     void release(){

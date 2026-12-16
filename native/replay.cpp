@@ -26,12 +26,12 @@ static void OSIncrementAtomic(int *p){assert(p==&gHangKills);++*p;}
 static void nanoseconds_to_absolutetime(uint64_t t,uint64_t *out){*out=t;}
 static uint64_t mach_absolute_time(){return fakeTime;}
 static void absolutetime_to_nanoseconds(uint64_t t,uint64_t *out){*out=t;}
-#include "vm_memory.hpp"
-#include "VmConstants.inc"
 template<typename... A> static void IOLog(A...){}
 enum IOReturn {kIOReturnSuccess,kIOReturnNotReady,kIOReturnBadArgument,kIOReturnNotPermitted,
     kIOReturnExclusiveAccess,kIOReturnTimeout,kIOReturnIOError,kIOReturnUnsupported,kIOReturnBusy,
     kIOReturnNotFound,kIOReturnNoResources,kIOReturnNoMemory,kIOReturnNotOpen,kIOReturnVMError,kIOReturnNotPrivileged};
+#include "vm_memory.hpp"
+#include "VmConstants.inc"
 struct IOExternalMethodArguments {
     uint32_t scalarInputCount{},scalarOutputCount{},structureInputSize{},structureOutputSize{};
     const void *structureInput{},*structureInputDescriptor{},*structureOutputDescriptor{};

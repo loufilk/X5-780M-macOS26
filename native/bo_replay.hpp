@@ -5,6 +5,12 @@ namespace lab {
 struct Allocator {
     IOAccelPhxNativeClient c;
     explicit Allocator(PhxBringup &g):c(g){c.fenceHandle=0;c.owned=true;}
+    IOReturn pin(uint64_t address,uint64_t size,uint64_t flags=0,uint64_t gpu=0){
+        const uint64_t in[]={address,size,flags,gpu};
+        IOExternalMethodArguments a{};
+        a.scalarInputCount=a.scalarOutputCount=4;a.scalarInput=in;a.scalarOutput=out;
+        return c.doBoImportHost(&a);
+    }
     IOReturn drop(uint64_t id){
         IOExternalMethodArguments a{};
         a.scalarInput=&id;a.scalarInputCount=1;
@@ -49,6 +55,31 @@ static void allocations(PhxBringup &g){
         assert(!a.drop(2) && !a.drop(1) && a.c.liveBos.firstFree()==1);
         assert(!a.c.gttUsed && !x5Memory.used && D::live==live);
     }
+    using H=IOMemoryDescriptor;
+    constexpr uint64_t va=0x240000000ull;
+    assert(a.pin(va,0)==kIOReturnBadArgument && a.pin(va,4097)==kIOReturnBadArgument);
+    assert(a.pin(va+1,4096)==kIOReturnBadArgument && a.pin(0,4096)==kIOReturnBadArgument);
+    assert(a.pin(va,4096,1)==kIOReturnBadArgument && a.pin(va,4096,0,va)==kIOReturnBadArgument);
+    assert(a.pin(UINT64_MAX-4095,8192)==kIOReturnBadArgument);
+    assert(a.pin(va,kHostMaxBo+4096)==kIOReturnNoMemory);
+    for(unsigned i=1;i<=3;i++){
+        H::hostFault=i;
+        assert(a.pin(va,8192)==(i==3?kIOReturnVMError:kIOReturnNoMemory));
+        assert(!H::imported && !x5Memory.used && !a.c.hostUsed && !a.c.findOwned(1));
+        H::hostFault=0;
+    }
+    assert(x5Memory.reserve(x5::Memory::cap-4096));
+    assert(a.pin(va,8192)==kIOReturnNoMemory && a.create(8192)==kIOReturnNoMemory);
+    assert(x5Memory.release(x5::Memory::cap-4096));
+    for(unsigned i=0;i<128;i++){
+        assert(!a.pin(va,8192) && a.out[0]==1 && a.out[1]==8192 && !a.out[2] && !a.out[3]);
+        auto *b=a.c.findOwned(1);
+        assert(b && !b->kva && b->host && b->md->pinned && a.c.hostUsed==8192 && H::imported==1);
+        assert(!a.create(4096) && x5Memory.used==12288);
+        assert(!a.drop(1) && !H::imported && !a.c.hostUsed && x5Memory.used==4096);
+        assert(!a.drop(2) && !x5Memory.used && H::prepared==H::completed && H::completed==i+1);
+    }
+    puts("128 matched host prepares and completions, no descriptor or budget leak");
     puts("768 Phoenix BO releases and reuses, scalar truncation rejected");
     puts("Phoenix BO allocation: 3 descriptor faults rolled back, 8192 bytes zeroed");
 }

@@ -266,3 +266,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R225](docs/R225.md) Require a single Phoenix service before MES startup
 * [R226](docs/R226.md) Roll back failed IOKit BO descriptor views before zeroing
 * [R227](docs/R227.md) Preserve the full handle when releasing a Phoenix BO
+* [R228](docs/R228.md) Validate host descriptor lengths before wiring imported memory
