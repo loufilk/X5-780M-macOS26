@@ -1,7 +1,87 @@
 Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
 --- a/nvrm-accel.cpp
 +++ b/nvrm-accel.cpp
-@@ -1144,9 +1144,12 @@
+@@ -199,20 +199,53 @@
+     OSDeclareDefaultStructors(IOAccelNMXNativeProxy)
+ public:
+     IOUserClient *fInner = nullptr;
++    // Set fInner once before attachment. The last active call retires it after close.
++    static constexpr uint32_t closedBit=0x80000000u;
++    uint32_t fFlight{0};
++    void dropInner() {
++        IOUserClient *in=fInner;
++        fInner=nullptr;
++        if(in){ in->clientClose(); in->release(); }
++    }
++    bool closeGate(){
++        const uint32_t prior=__atomic_fetch_or(&fFlight,closedBit,__ATOMIC_ACQ_REL);
++        if(!prior)dropInner();
++        return !(prior&closedBit);
++    }
++    IOUserClient *enterCall(){
++        uint32_t count=__atomic_load_n(&fFlight,__ATOMIC_ACQUIRE);
++        for(;;){
++            if(count>=closedBit-1)return nullptr;
++            if(__atomic_compare_exchange_n(&fFlight,&count,count+1,false,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED))break;
++        }
++        retain();
++        IOUserClient *in=fInner;
++        if(!in)leaveCall();
++        return in;
++    }
++    void leaveCall(){
++        if(__atomic_fetch_sub(&fFlight,1u,__ATOMIC_ACQ_REL)==closedBit+1)dropInner();
++        release();
++    }
+     IOReturn externalMethod(uint32_t sel, IOExternalMethodArguments *a, IOExternalMethodDispatch *, OSObject *, void *) APPLE_KEXT_OVERRIDE {
+-        IOUserClient *in = fInner;
+-        if (!in) return kIOReturnNotAttached;
+-        return in->externalMethod(sel == 15 ? 3 : sel == 16 ? 21 : sel, a, nullptr, nullptr, nullptr);
++        IOUserClient *in=enterCall();
++        if(!in)return kIOReturnNotAttached;
++        const IOReturn result=in->externalMethod(sel==15?3:sel==16?21:sel,a,nullptr,nullptr,nullptr);
++        leaveCall();
++        return result;
+     }
+     IOReturn clientMemoryForType(UInt32 type, IOOptionBits *options, IOMemoryDescriptor **memory) APPLE_KEXT_OVERRIDE {
+-        return fInner ? fInner->clientMemoryForType(type, options, memory) : kIOReturnNotAttached;
+-    }
+-    void dropInner() {
+-        IOUserClient *in = (IOUserClient *)__atomic_exchange_n((void **)&fInner, nullptr, __ATOMIC_ACQ_REL);
+-        if (in) { in->clientClose(); in->release(); }
+-    }
+-    IOReturn clientClose() APPLE_KEXT_OVERRIDE { dropInner(); terminate(); return kIOReturnSuccess; }
+-    void free() APPLE_KEXT_OVERRIDE { dropInner(); IOUserClient::free(); }
++        IOUserClient *in=enterCall();
++        if(!in)return kIOReturnNotAttached;
++        const IOReturn result=in->clientMemoryForType(type,options,memory);
++        leaveCall();
++        return result;
++    }
++    IOReturn clientClose() APPLE_KEXT_OVERRIDE {
++        if(closeGate())terminate();
++        return kIOReturnSuccess;
++    }
++    void free() APPLE_KEXT_OVERRIDE {closeGate();IOUserClient::free();}
+ };
+ OSDefineMetaClassAndStructors(IOAccelNMXNativeProxy, IOUserClient)
+ #endif
+@@ -546,12 +579,13 @@
+         IOReturn r = fNative->newUserClient(owningTask, securityID, type, &inner);
+         if (r != kIOReturnSuccess || !inner) return r ? r : kIOReturnNoResources;
+         IOAccelNMXNativeProxy *p = OSTypeAlloc(IOAccelNMXNativeProxy);
+-        if (!p || !p->initWithTask(owningTask, securityID, type) || !p->attach(carrier)) {
++        if (!p || !p->initWithTask(owningTask, securityID, type)) {
+             if (p) p->release();
+             inner->clientClose(); inner->release();
+             return kIOReturnNoMemory;
+         }
+         p->fInner = inner;
++        if (!p->attach(carrier)) { p->release(); return kIOReturnNoMemory; }
+         if (!p->start(carrier)) { p->detach(carrier); p->release(); return kIOReturnInternalError; }
+         static SInt32 logged;
+         if (OSIncrementAtomic(&logged) < 8) ALOG("newUserClient('N48N'): RADV's native client through the accelerator (proxy %p)", p);
+@@ -1144,9 +1178,12 @@
  bool NVDisplayPipe::isTransactionComplete(IOAccelDisplayPipeTransaction2 *)
  {
      if (gNvIop == 0 || nvAccelIopAsyncBusy(this)) return false;
@@ -16,7 +96,7 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
      OSAddAtomic64(1, &gCntIopVsyncWaits);
      return false;
  }
-@@ -1241,14 +1244,14 @@
+@@ -1241,14 +1278,14 @@
          ALOG("iop: bench: reading the %ux%u source took %llu us (sum 0x%x)", w, h, ns / 1000, sum);
      }
      const uint64_t t0 = mach_absolute_time();
