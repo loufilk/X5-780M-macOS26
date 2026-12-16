@@ -25,9 +25,11 @@ static const X5EdgeShape x5_edge_shapes[X5_EDGE_N]={
 static inline uint32_t x5_pack5(const uint32_t a[3]){return a[0]|(a[1]<<5)|(a[2]<<10);}
 // One compact reference per output position. Compare guarded padding as well
 // as the inside of the box, including the groups shorter than their nominal size.
-static inline int x5_edge_match(const void *p,size_t bytes,unsigned which){
-    if(!p || bytes<X5_EDGE_BYTES || which>=X5_EDGE_N)return 0;
-    const X5EdgeShape *s=&x5_edge_shapes[which];
+static inline int x5_shape_match(const void *p,size_t bytes,const X5EdgeShape *s){
+    if(!p || !s || bytes<X5_EDGE_BYTES)return 0;
+    const unsigned maxGrid[3]={31,17,9};
+    for(unsigned a=0;a<3;a++)
+        if(!s->grid[a] || s->grid[a]>maxGrid[a] || !s->local[a] || s->local[a]>31)return 0;
     const uint8_t *src=(const uint8_t *)p;
     for(size_t i=0;i<X5_EDGE_PAD;i++)if(src[i]!=0xa5)return 0;
     for(size_t i=X5_EDGE_BYTES-X5_EDGE_PAD;i<bytes;i++)if(src[i]!=0xa5)return 0;
@@ -51,4 +53,7 @@ static inline int x5_edge_match(const void *p,size_t bytes,unsigned which){
         if(memcmp(src+X5_EDGE_PAD+16*(x+32*(y+18*z)),want,sizeof want))return 0;
     }
     return 1;
+}
+static inline int x5_edge_match(const void *p,size_t bytes,unsigned which){
+    return which<X5_EDGE_N && x5_shape_match(p,bytes,&x5_edge_shapes[which]);
 }

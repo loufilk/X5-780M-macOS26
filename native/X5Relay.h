@@ -43,11 +43,33 @@ static inline int x5_relay_packet(const void *ptr,size_t bytes,unsigned index) {
     }
     return 1;
 }
-static inline int x5_relay_match(const void *ptr,size_t bytes,unsigned index) {
+static inline int x5_relay_guards(const void *ptr,size_t bytes,unsigned index) {
     if(!ptr || bytes<X5_RELAY_OFFSET+X5_RELAY_SIZE || index>=X5_EDGE_N)return 0;
     const uint8_t *p=(const uint8_t *)ptr;
     if(!x5_relay_packet(p+X5_RELAY_OFFSET,X5_RELAY_SIZE,index))return 0;
     for(size_t i=X5_EDGE_BYTES;i<X5_RELAY_OFFSET;i++)if(p[i]!=0xa5)return 0;
     for(size_t i=X5_RELAY_OFFSET+X5_RELAY_SIZE;i<bytes;i++)if(p[i]!=0xa5)return 0;
-    return x5_edge_match(ptr,X5_EDGE_BYTES,index);
+    return 1;
+}
+static inline int x5_relay_match(const void *ptr,size_t bytes,unsigned index) {
+    return x5_relay_guards(ptr,bytes,index) && x5_edge_match(ptr,X5_EDGE_BYTES,index);
+}
+// Select one whole uniform grid per packet. A standard Metal indirect
+// dispatch obtains its group count from the buffer without a region origin.
+enum { X5_UNIFORM_BYTES=X5_RELAY_OFFSET+X5_RELAY_SIZE+256 };
+static inline int x5_uniform(unsigned index,X5EdgeShape *out,size_t *offset){
+    static const unsigned record[X5_EDGE_N]={0,0,7,0,1,3};
+    if(!out || !offset || index>=X5_EDGE_N)return 0;
+    const X5EdgeShape *s=&x5_edge_shapes[index];
+    const unsigned mask=record[index];
+    X5EdgeShape part;
+    for(unsigned a=0;a<3;a++){
+        const unsigned n=s->grid[a],k=s->local[a];
+        part.local[a]=(mask&(1u<<a))?n%k:k;
+        part.grid[a]=(mask&(1u<<a))?n%k:n-n%k;
+        if(!part.local[a] || !part.grid[a])return 0;
+    }
+    *out=part;
+    *offset=X5_RELAY_OFFSET+32+16*mask;
+    return 1;
 }

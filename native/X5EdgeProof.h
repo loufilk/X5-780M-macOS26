@@ -21,8 +21,8 @@ typedef struct {
     char items[X5_EDGE_N*67];
     unsigned count;
 } X5EdgeProof;
-static inline int x5_edge_record(X5EdgeProof *proof,const void *data,size_t bytes,unsigned index){
-    if(!proof || index!=proof->count || !x5_edge_match(data,bytes,index))return 0;
+static inline int x5_shape_record(X5EdgeProof *proof,const void *data,size_t bytes,unsigned index,const X5EdgeShape *shape){
+    if(!proof || index>=X5_EDGE_N || index!=proof->count || !x5_shape_match(data,bytes,shape))return 0;
     unsigned char h[32];
 #if defined(__APPLE__)
     if(!CC_SHA256(data,X5_EDGE_BYTES,h))return 0;
@@ -44,4 +44,7 @@ static inline int x5_edge_record(X5EdgeProof *proof,const void *data,size_t byte
     proof->items[pos]='\0';
     ++proof->count;
     return 1;
+}
+static inline int x5_edge_record(X5EdgeProof *proof,const void *data,size_t bytes,unsigned index){
+    return index<X5_EDGE_N && x5_shape_record(proof,data,bytes,index,&x5_edge_shapes[index]);
 }

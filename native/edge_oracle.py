@@ -29,3 +29,11 @@ def digests():
 
 if __name__=='__main__':
     print(*digests(),sep='\n')
+
+# Deliberately specify the indirect output independently from the C record selectors.
+UNIFORM = (((24,16,8),(8,4,2)), ((18,10,6),(6,5,3)), ((3,1,1),(3,1,1)),
+           ((16,9,6),(4,3,2)), ((1,9,6),(1,3,2)), ((1,1,6),(1,1,2)))
+
+@lru_cache(maxsize=1)
+def uniform_digests():
+    return tuple(hashlib.sha256(grid_image(*g)).hexdigest() for g in UNIFORM)

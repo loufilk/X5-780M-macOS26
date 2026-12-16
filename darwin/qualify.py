@@ -25,7 +25,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
             completed.append(name)
             if structured:return json.loads(result.stdout.strip().splitlines()[-1])
         run('darwin/transport_lock',[darwin,fixture],['2 swaps and 12 wrong symbol classes'])
-        run('native/test',markers=['X5 host checks passed','14 cache transactions','8224 threadgroup length','Six 3D reference grids','7680 bit changes','256 competing cache writes','65536 Metal plane byte faults rejected','352 corruptions rejected','131072 PCI command and 23 BAR layout','704 device binding bit flips','Three stable checkpoints','432 Metal compute argument boundaries','6561 scissor bounds','1836 volume copy shapes','28224 compressed block rectangles','12870 complete slice layouts'])
+        run('native/test',markers=['X5 host checks passed','14 cache transactions','8224 threadgroup length','Six 3D reference grids','7680 bit changes','5079 uniform positions','256 competing cache writes','65536 Metal plane byte faults rejected','352 corruptions rejected','131072 PCI command and 23 BAR layout','704 device binding bit flips','Three stable checkpoints','432 Metal compute argument boundaries','6561 scissor bounds','1836 volume copy shapes','28224 compressed block rectangles','12870 complete slice layouts'])
         run('darwin/relay',markers=['d5d585f4a21604cf'])
         edge=run('darwin/shaderpack',structured=True)
         check(edge['rejected']==15 and len(edge['proof']['edge'])==64,'offline edge compilation')

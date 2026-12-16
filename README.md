@@ -438,3 +438,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R389](docs/R389.md) Pin dual-engine indirect dispatch in the Darwin render probe
 * [R390](docs/R390.md) Replay ordered producer and consumer submissions through RADV and both kernel rings
 * [R391](docs/R391.md) Propagate indirect compute failures through both Metal encoders
+* [R392](docs/R392.md) Define a native Metal indirect readback with no host grid patching
