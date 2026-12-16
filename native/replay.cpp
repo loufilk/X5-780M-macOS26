@@ -135,6 +135,7 @@ struct PhxBringup {
     uint32_t reject=0,drop=0,enableReply=1,queries=0;
     uint32_t rejection=0x104;
     uint64_t pspStop=0;
+    unsigned ringControlWrites=0;
     bool createTimeout=false;
     uint32_t control=PHX_MBOX_TOS_READY;
     x5::MesOwner x5Mes;
@@ -223,6 +224,7 @@ struct PhxBringup {
         case PHX_PSP_C2PMSG_71:assert(val==PHX_PSP_RING_SIZE);break;
         case PHX_PSP_C2PMSG_64:
             assert(val==(PHX_PSP_RING_TYPE_KM<<16) || val==PHX_GFX_CTRL_CMD_ID_DESTROY_RINGS);
+            ++ringControlWrites;
             control=createTimeout?0:PHX_MBOX_TOS_READY;break;
         case PHX_PSP_C2PMSG_67:
             if(!fenceCounter){assert(!val);tail=0;break;}
@@ -337,6 +339,7 @@ static void failures(Memory &memory,Inputs &input){
             assert(g.posted==(i>20?20:i) && !g.mailbox.held && g.startup==1);
             assert(!g.x5Start.ready() && g.x5Start.step()==Step::Failed);
             assert(g.pspCtl(2,0,out)==kIOReturnNotReady);
+            assert(g.pspRing(2,0,out)==kIOReturnNotPermitted && g.ringControlWrites==1);
             assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnExclusiveAccess);
         }
     }
@@ -349,6 +352,13 @@ static void failures(Memory &memory,Inputs &input){
     assert(!g.x5DmaSeen);
     assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnTimeout && g.ringMc && g.x5DmaSeen);
     assert(g.x5Start.step()==Step::Failed && !g.mailbox.held && !g.posted);
+    assert(g.pspRing(2,0,out)==kIOReturnNotPermitted && g.ringControlWrites==1 && g.ringMc);
+    assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnExclusiveAccess);
+    {
+        PhxBringup unused(memory);
+        assert(!unused.pspRing(1,X5_RING_OFF,out) && !unused.fenceCounter);
+        assert(!unused.pspRing(2,0,out) && unused.ringControlWrites==2 && !unused.ringMc);
+    }
     g.smuUsed=true;
     uint32_t status=0,a=0;
     assert(g.smuMessage(2,0,&status,&a)==kIOReturnBusy && !g.mailbox.held);

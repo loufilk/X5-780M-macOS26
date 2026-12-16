@@ -352,3 +352,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R303](docs/R303.md) Replay all firmware errors through the production report writer
 * [R304](docs/R304.md) Stop reading PSP response memory when the completion fence is missing
 * [R305](docs/R305.md) Qualify SMU parameter reads and refuse an unavailable mailbox
+* [R306](docs/R306.md) Preserve the firmware stop across a late ring teardown request
