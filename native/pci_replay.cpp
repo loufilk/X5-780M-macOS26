@@ -57,6 +57,7 @@ static void attempt(IOPCIDevice &dev,bool allow=false,IOService *other=nullptr,u
     assert(driver.start(provider)==allow);
     if(allow){
         assert(sim.published==1 && sim.events==1 && sim.pm && (dev.cmd&6)==6);
+        assert(driver.props.at("phx-x5-registry")==X5_REGISTRY_V1 && driver.props.at("phx-x5-online"));
         assert(driver.props.at("phx-x5-layout")==X5_LAYOUT_V1);
         assert(driver.props.at("phx-x5-plan")==X5_PLAN_VERSION);
         assert(!driver.props.at("phx-x5-queues-ready") && !driver.props.at("phx-x5-startup"));
@@ -110,6 +111,7 @@ static void sleep_case(unsigned mode){
         if(mode==6)d.x5Mes.release(&dev);
     }
     assert(!d.setPowerState(0,&dev) && d.isSleeping && !*d.hangCall);
+    assert(!d.props.at("phx-x5-online"));
     assert(!d.x5Lease.held(&dev) && !d.x5Queues.bits() && !d.props.at("phx-x5-queues-ready"));
     assert(!d.setPowerState(0,&dev) && !d.x5Queues.current(1));
     const bool failed=mode>=1 && mode<=6;
@@ -138,6 +140,7 @@ static void sleep_case(unsigned mode){
         sim.flush=0x1000;sim.badRead=0;
         assert(!d.setPowerState(1,&dev));
     }
+    assert(d.props.at("phx-x5-online")==!failed);
     assert(d.isSleeping==failed && *d.hangCall==!failed && d.x5Queues.current(2)==!failed);
     assert(!d.x5Queues.ready() && sim.events==(failed?1u:2u));
     assert(d.hdpFlushDword==(mode==21?0x800u:0x400u));

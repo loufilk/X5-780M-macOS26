@@ -24,7 +24,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
                   (name,log[-2000:]))
             completed.append(name)
             if structured:return json.loads(result.stdout.strip().splitlines()[-1])
-        run('native/test',markers=['X5 host checks passed','352 corruptions rejected','131072 PCI command and 23 BAR layout','432 Metal compute argument boundaries','6561 scissor bounds','1836 volume copy shapes','28224 compressed block rectangles'])
+        run('native/test',markers=['X5 host checks passed','352 corruptions rejected','131072 PCI command and 23 BAR layout','Three stable checkpoints','432 Metal compute argument boundaries','6561 scissor bounds','1836 volume copy shapes','28224 compressed block rectangles'])
         run('native/firmware',[archive],['60 failures blocked'])
         run('native/startup',[archive,base],['36 negative','909 faults'])
         run('native/startup_replay',[base,archive],['439 calls','7 refused TMR sizes'])

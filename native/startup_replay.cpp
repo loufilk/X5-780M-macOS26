@@ -59,6 +59,7 @@ int main(){
         const bool ok = BootClient(channel, r).start(set,g.x5Epoch());
         assert(channel.calls == r.calls && !g.mailbox.held);
         assert(g.x5Fw.sealed() == ok);
+        if(ok)assert(g.bootProperty==X5_COMPLETE);
         assert(ok == !i && r.acknowledged == ok && g.x5Start.ready() == ok);
         if (i) {
             assert(r.failed == r.calls && g.startup != 2);

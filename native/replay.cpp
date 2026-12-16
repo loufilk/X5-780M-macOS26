@@ -120,13 +120,18 @@ struct PhxBringup {
         v={fbMcBase,fbPhys,fbSize,fbAperLen};
         return live && x5_valid(v);
     }
+    unsigned bootProperty=0,mesProperty=0;
+    bool registryOnline=true;
     void setProperty(const char *name,uint64_t value,unsigned width){
+        if(!strcmp(name,"phx-x5-boot-state")){assert(width==32 && value<=3);bootProperty=value;return;}
+        if(!strcmp(name,"phx-x5-mes-state")){assert(width==32 && value<=3);mesProperty=value;return;}
         if(!strcmp(name,"phx-topology-cu")){assert(width==32 && value==12);return;}
         if(!strcmp(name,"phx-topology-rb-mask")){assert(width==32 && value==13);return;}
         assert(!strcmp(name,"phx-x5-startup") && width==32 && value<=2);
         startup=uint32_t(value);
     }
     void setProperty(const char *name,bool value){
+        if(!strcmp(name,"phx-x5-online")){assert(!value);registryOnline=false;return;}
         assert(!strcmp(name,"phx-x5-queues-ready") && !queuePublished && value);
         queuePublished=true;
     }

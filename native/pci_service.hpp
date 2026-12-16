@@ -11,6 +11,7 @@
 #include "X5Regions.h"
 #include "X5Queues.hpp"
 #include "X5MesOwner.hpp"
+#include "X5Registry.h"
 #include "X5Lease.hpp"
 using UInt8=uint8_t;
 using IOReturn=int;

@@ -14,6 +14,7 @@
 #include "X5Readback.h"
 #include "X5Metal.h"
 #include "X5Pci.hpp"
+#include "X5Registry.h"
 int main(){
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
@@ -347,6 +348,21 @@ int main(){
         assert(!flushDword(0,4096) && !flushDword(3,4096) && !flushDword(4096,4096));
         assert(flushDword(4092,4096)==1023 && !flushDword(0xfffffffcu,0xffffffffu));
         puts("131072 PCI command and 23 BAR layout checks passed");
+    }
+    {
+        unsigned accepted=0,total=0;
+        for(unsigned s=0;s<4;++s)for(unsigned b=0;b<4;++b)for(unsigned m=0;m<4;++m)
+        for(unsigned active=0;active<2;++active)for(unsigned ready=0;ready<2;++ready){
+            unsigned phase=x5_checkpoint(s,b,m,active,ready);
+            if(phase){
+                assert(active && (phase==X5_COLD?(!s && !b && !m && !ready):
+                    (s==2 && b==2 && (phase==X5_FIRMWARE?(!m && !ready):(phase==X5_QUEUES && m==2 && ready)))));
+                ++accepted;
+            }
+            ++total;
+        }
+        assert(accepted==3 && total==256);
+        puts("Three stable checkpoints among 256 registry states");
     }
     puts("X5 host checks passed");
 }
