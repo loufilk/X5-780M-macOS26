@@ -10,12 +10,19 @@
 #define GET(x) auto x=(PFN_##x)proc(instance,#x); if(!x){fprintf(stderr,"missing %s\n",#x);return 1;}
 int wmain(int n,wchar_t**args){
    SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
+#ifdef X5_REFERENCE
+   if(n!=2 || wcscmp(args[1],L"--reference"))return 5;
+   HMODULE m=LoadLibraryExW(L"vulkan-1.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+   if(!m)return 4;
+   auto proc=(PFN_vkGetInstanceProcAddr)GetProcAddress(m,"vkGetInstanceProcAddr");
+#else
    if(n!=3 || !AddDllDirectory(args[2]))return 5;
    const char *fixture=getenv("RADV_DARWIN_MOCK");
    if(!fixture || strcmp(fixture,"1"))return 5;
    HMODULE m=LoadLibraryExW(args[1],nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
    if(!m){fprintf(stderr,"Load %ld\n",GetLastError());return 4;}
    auto proc=(PFN_vkGetInstanceProcAddr)GetProcAddress(m,"vk_icdGetInstanceProcAddr");
+#endif
    if(!proc)return 1;
    VkInstance instance=nullptr;
    GET(vkCreateInstance);
@@ -32,9 +39,26 @@ int wmain(int n,wchar_t**args){
    GET(vkDestroyInstance);
    uint32_t count=0;
    OK(vkEnumeratePhysicalDevices(instance,&count,nullptr));fprintf(stderr,"Devices %u\n",count);
-   if(count!=1){vkDestroyInstance(instance,nullptr);return 3;}
-   VkPhysicalDevice p;
-   OK(vkEnumeratePhysicalDevices(instance,&count,&p));
+   if(!count || count>32){vkDestroyInstance(instance,nullptr);return 3;}
+   VkPhysicalDevice all[32]={},p=nullptr;
+   OK(vkEnumeratePhysicalDevices(instance,&count,all));
+   for(unsigned i=0;i<count;i++){
+      VkPhysicalDeviceProperties info{};vkGetPhysicalDeviceProperties(all[i],&info);
+      if(info.vendorID==0x1002 && info.deviceID==0x1900 && info.apiVersion>=VK_API_VERSION_1_3){
+         if(p)return 5;
+         p=all[i];
+      }
+   }
+   if(!p)return 5;
+#ifdef X5_REFERENCE
+   GET(vkGetPhysicalDeviceProperties2);
+   VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+   VkPhysicalDeviceProperties2 props2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+   props2.pNext=&driver;
+   vkGetPhysicalDeviceProperties2(p,&props2);
+   fprintf(stderr,"Windows reference driver %u\n",unsigned(driver.driverID));
+   if(driver.driverID!=VK_DRIVER_ID_AMD_PROPRIETARY)return 5;
+#endif
    VkPhysicalDeviceProperties props;vkGetPhysicalDeviceProperties(p,&props);
    fprintf(stderr,"GPU %s %x:%x\n",props.deviceName,props.vendorID,props.deviceID);
    if(props.vendorID!=0x1002 || props.deviceID!=0x1900 || props.apiVersion<VK_API_VERSION_1_3)return 5;
@@ -114,7 +138,12 @@ int wmain(int n,wchar_t**args){
    vkFreeMemory(d,mem,nullptr);
    vkDestroyFence(d,fence,nullptr);vkDestroyCommandPool(d,pool,nullptr);vkDestroyDevice(d,nullptr);vkDestroyInstance(instance,nullptr);
    FreeLibrary(m);
+#ifdef X5_REFERENCE
+   if(!sourceOK || !executed || untouched)return 7;
+   fprintf(stderr,"Windows hardware. Source, copy and fill verified 12288 words.\n");
+#else
    if(!sourceOK || executed || !untouched)return 7;
    fprintf(stderr,"Mock only. Both target regions remained untouched.\n");
+#endif
    return 0;
 }
