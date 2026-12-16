@@ -96,3 +96,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R58](docs/R58.md) Keep a live BO intact on duplicate kernel handles
 * [R59](docs/R59.md) Reject unresolved strong symbols in the finished ICD
 * [R60](docs/R60.md) Automate a clean Mesa to Darwin RADV rebuild
+* [R61](docs/R61.md) Require a live matching Phoenix topology and ABI

@@ -1,0 +1,51 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -148,6 +148,29 @@
+    return v && v[0] == '1';
+ }
+ 
++/* X5 requires a runtime-confirmed 12 CU topology from the same client. */
++static bool
++x5_phoenix_ready(const struct phx_topology *p)
++{
++   return phx_topology_valid(p) && (p->flags & PHX_TOPOLOGY_RUNTIME_READY) &&
++          phx_topology_matches(p, 0x1002, 0x1900, 0xba, 0x1d05, 0x5008) &&
++          p->num_shader_engines == 1 && p->num_shader_arrays_per_engine == 2 &&
++          p->num_cu_per_sh == 6 && p->cu_active_number == 12 && p->num_rb_pipes == 4 &&
++          p->cu_bitmap[0][0] == 63 && p->cu_bitmap[0][1] == 63;
++}
++
++static bool
++x5_session(const struct acd_hello *h, const struct n48n_info *i, const struct phx_topology *p)
++{
++   return x5_phoenix_ready(p) && h->abi == 1 && h->minor >= 12 && h->build >= 34 &&
++          h->vmid == 8 && h->max_ibs == N48N_MAX_IBS && i->abi_version == h->abi &&
++          i->reserved[2] == h->minor && i->kext_build == h->build && i->vmid == h->vmid &&
++          i->max_ibs == h->max_ibs && i->max_bos == N48N_MAX_BOS &&
++          i->fence_slots == N48N_FENCE_SLOTS && i->gc_version == 0xb0001 &&
++          i->gb_addr_config == 0x242 && i->vram_vis_free <= i->vram_vis_total &&
++          i->vram_hi_free <= i->vram_hi_total && i->gtt_used <= i->gtt_cap;
++}
++
+ /* Hello, live checks and the info snapshot; every failure is one clear stderr line. */
+ static int
+ acd_native_handshake(struct acd_kext *kext, const struct amdgpu_device *canned, uint32_t *minor_out, struct phx_topology *topology)
+@@ -177,6 +200,8 @@
+    }
+ 
+    r = acd_kext_query_topology(kext, topology);
++   if (!env_is_1("RADV_DARWIN_MOCK") && (r || !x5_session(&h, &info, topology)))
++      return r ? r : -ENODEV;
+    if (r == -EINVAL) {
+       /* Old PhxBringup/Navi48 or mock without a profile: unchanged canned path. */
+       memset(topology, 0, sizeof(*topology));
+@@ -381,6 +406,7 @@
+    const struct phx_topology *p = &dev->core->topology;
+    if (phx_topology_matches(p, phx_hp_760m.vendor, phx_hp_760m.device, phx_hp_760m.revision, phx_hp_760m.subvendor, phx_hp_760m.subdevice))
+       return "AMD Radeon 760M Graphics";
++   if (x5_phoenix_ready(p)) return "AMD Radeon 780M Graphics";
+    if (p->version) return "AMD Phoenix captured profile";
+    if (!strcmp(dev->canned->name, "phoenix"))
+       return "AMD Radeon 780M Graphics";
