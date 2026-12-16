@@ -25,6 +25,9 @@ def prepare_queue(base,tmp):
             one(r'^struct nvmtl_inflight \{ nvk_cmdbuf [^\n]*\};')]
     methods=[one(r'^(?:static )?(?:int|void|long) '+key+r'\([^;{]*\)\s*\{.*?^\}')
              for key in ['nvmtl_gpu_wait_budget_ms','nvmtl_pre_drop','nvmtl_vk_submit_begin_at','nvmtl_vk_submit_finish']]
+    async_type=one(r'^typedef struct \{ nvmtl_inflight infl; [^\n]*\} nvmtl_asyncup;')
+    finish=one(r'^static void nvmtl_asyncup_finish\([^;{]*\)\s*\{.*?^\}')
+    (tmp/'AsyncFinish.inc').write_text(async_type+'\n'+finish+'\n',encoding='utf8')
     (tmp/'MetalTypes.inc').write_text('\n'.join(fields)+'\n')
     (tmp/'MetalSubmit.inc').write_text('\n'.join(methods)+'\n',encoding='utf8',newline='\n')
 

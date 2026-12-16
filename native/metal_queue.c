@@ -135,12 +135,29 @@ static void exercise(enum Fault mode){
         assert(nvmtl_vk_submit_begin_at(&cb,&pending,"after-fault")==-2 && published==1);
     }
 }
+#include "AsyncFinish.inc"
+static unsigned stage_released;
+void nvmtl_vk_buffer_destroy(nvk_buffer *b){assert(b && g_state==1);++stage_released;}
+static void async_case(enum Fault mode){
+    fault=mode;g_state=1;witness=1;verdict=1;stage_released=0;
+    nvmtl_asyncup *a=calloc(1,sizeof *a);assert(a);
+    a->cb.cb=primary;
+    assert(!nvmtl_vk_submit_begin_at(&a->cb,&a->infl,"async"));
+    nvmtl_asyncup_finish((uint64_t)(uintptr_t)a);
+    if(mode==OK)assert(stage_released==1);
+    else{
+        assert(g_state==-1 && !stage_released && a->cb.cb==primary);
+        free(a); // No GPU exists in the standalone unit process.
+    }
+}
 int main(void){
     pvkEndCommandBuffer=end;pvkCreateFence=create;pvkDestroyFence=destroy;
     pvkCmdPipelineBarrier=barrier;pvkQueueSubmit=send_work;pvkWaitForFences=finish;
     nvmtl_pre_submit_hook=stage;nvmtl_pre_release_hook=drop;
     for(int i=0;i<=NO_WITNESS;i++)exercise((enum Fault)i);
     assert(g_cmd_submitted==6 && g_pre_fail==1);
+    async_case(OK);async_case(LOST);async_case(STALL);
+    puts("Async upload lifetime checks passed");
     puts("Ten Metal queue outcomes checked with simulated Vulkan responses");
 }
 #else
