@@ -24,3 +24,11 @@ The client validates the entire file set before any device call, then reads Hell
 A disconnected owner leaves the transaction interrupted until a clean driver lifecycle. Do not retry after an ambiguous response. A sealed transaction allows subsequent scheduler tests. A successful firmware receipt alone establishes no queue, readback or acceleration. The old multi-process script exits without touching hardware.
 
 The offline transport checks call shapes and failure propagation. The selector replay uses extracted production method bodies with memory-backed registers and synthetic completion. It does not check actual PSP timing, VRAM coherency, PCI mapping, IOKit scheduling or native execution. The explicit hardware path can hang the only display, including before diagnostic output becomes available. It has not been run on this board.
+
+## Direct queue isolation
+
+The same build now also produces X5Ring. This diagnostic is separate from firmware loading and requires queues already adopted by the paired development driver. No arguments returns a usage error without opening a service. The two explicit hardware modes use only fixed-size private data and fixed packet patterns. A short path attempts eight submissions. The repeat path attempts 260. Neither is part of any build or host test command.
+
+For each paired operation one engine writes a pattern to a private buffer. The other copies part of it in reverse order. The CPU checks every dword after both fences and compares per-connection engine counters. Both canonical VA halves and submission orders are required. If the submission outcome is uncertain, the client stops immediately and leaves GPU resource lifetimes to the driver's deferred close logic.
+
+Run \`python native/ring_replay.py BASE ARCHIVE\` to exercise the host interpreter. Its output never qualifies as Darwin execution. It does not establish hardware packet semantics, cache visibility, use of Metal, or WindowServer support.
