@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "X5Binding.h"
+#include "X5Surface.h"
 typedef unsigned io_connect_t,io_service_t;
 enum {kIOMainPortDefault=0,KERN_SUCCESS=0};
 static unsigned g_dev=1,fail,services,active,marks,opens;
@@ -62,7 +63,32 @@ static int IOConnectCallScalarMethod(unsigned c,unsigned sel,const uint64_t *in,
     return fail==20;
 }
 #include "MarkLink.inc"
+static unsigned attempts,denied;
+static uint32_t reply(uint32_t sid,int pending){
+    assert(sid==51 && (pending==0 || pending==1));
+    return ++attempts<=denied?0x80000007:0;
+}
+static void policy(void){
+    assert(!x5_surface_notify(NULL,51,1) && !x5_surface_notify(reply,0,0) && !x5_surface_notify(reply,51,2));
+    for(denied=0;denied<=2;denied++)for(int pending=0;pending<=1;pending++){
+        attempts=0;
+        const int pass=x5_surface_notify(reply,51,pending);
+        assert(pass==(denied<(pending?1u:2u)) && attempts==(pending || !denied?1u:2u));
+    }
+    unsigned checked=0;
+    for(unsigned n=0;n<=64;n++)for(unsigned yes=0;yes<=n+1;yes++){
+        const int ack=x5_surface_acknowledged(n,yes);
+        for(unsigned f=0;f<8;f++){
+            const int wait=x5_surface_must_wait(f&1,f&2,f&4,ack);
+            assert(wait==((f&1) && (f&6) && (!n || n!=yes)));
+            ++checked;
+        }
+    }
+    assert(checked==17680);
+    puts("17680 compositor wait decisions and six bounded notification retries");
+}
 int main(void){
+    policy();
     for(fail=1;fail<=16;fail++){
         nvmtl_phx_mark_open();
         assert(!active && !services && !marks && !g_phx_mark_conn);

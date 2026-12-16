@@ -425,3 +425,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R376](docs/R376.md) Retire compositor holds only on a verified later queue generation
 * [R377](docs/R377.md) Carry the wake generation through both asynchronous flip slots
 * [R378](docs/R378.md) Serialize flip publication and retain the original display pipe
+* [R379](docs/R379.md) Use per-buffer surface acknowledgements and bounded completion retries
