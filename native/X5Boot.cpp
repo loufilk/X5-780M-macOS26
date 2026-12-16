@@ -41,7 +41,7 @@ int main(int argc, const char **argv){
         Device dev;
         Receipt r{};
         X5Layout layout{};
-        if (!dev.connect() || !BootClient(dev,r).probe(layout) || !dev.phase(dev.initial.phase)) return 4;
+        if (!dev.connect() || !BootClient(dev,r).probe(layout) || !dev.finish(dev.initial.phase)) return 4;
         const auto state=dev.initial.startup;
         printf("{\"mode\":\"probe\",\"service\":%llu,\"parent\":%llu,\"epoch\":%llu,\"phase\":%u,\"state\":%llu,\"calls\":%u,\"firmware_writes\":0}\n",
                (unsigned long long)dev.entry,(unsigned long long)dev.initial.parent,
@@ -57,7 +57,7 @@ int main(int argc, const char **argv){
         Device dev;
         if (!dev.connect(X5_COLD,true) || !dev.stable(0)) return 4;
         Receipt r{};
-        const bool ok = BootClient(dev,r).start(images,dev.epoch) && dev.phase(X5_FIRMWARE);
+        const bool ok = BootClient(dev,r).start(images,dev.epoch) && dev.finish(X5_FIRMWARE);
         printf("{\"mode\":\"firmware\",\"service\":%llu,\"parent\":%llu,\"epoch\":%llu,\"ok\":%s,\"calls\":%u,"
                "\"failed_call\":%u,\"last_selector\":%u,\"io_result\":%u,"
                "\"chunks\":%u,\"bytes\":%u,\"loads\":%u,\"driver_if\":%u,\"pmfw\":%u}\n",

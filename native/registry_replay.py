@@ -19,5 +19,8 @@ def run():
             r['client_opens'] or r['selectors'] or r['linked']!=(i<4) or
             set(r)&{'phys','mc','address','serial','path'} for i,r in enumerate(rows)):
             raise ValueError('invalid inventory report')
+        if result.stdout.count('21 single close and provider rediscovery cases passed')!=1:
+            raise ValueError('incomplete close coverage')
+        print('21 single close and provider rediscovery cases passed')
         print(result.stdout.splitlines()[-1])
 if __name__=='__main__':run()

@@ -29,7 +29,7 @@ int main(int argc,const char **argv){
     if(!rounds)return 2;
     x5ring::Darwin port;
     x5ring::Direct driver(port);
-    const bool ok=driver.run(rounds);
+    const bool ok=driver.run(rounds) && port.finish(X5_QUEUES);
     const auto &s=driver.trace;
     printf("{\"mode\":\"direct-ib\",\"service\":%llu,\"parent\":%llu,\"cu\":%llu,\"rb\":%llu,\"ok\":%s,\"epoch\":%llu,\"first\":%llu,\"last\":%llu,"
            "\"graphics\":%u,\"compute\":%u,\"submits\":%u,\"waits\":%u,\"passed\":%u,"

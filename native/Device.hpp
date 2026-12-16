@@ -17,13 +17,31 @@ struct Device {
         if (port) IOServiceClose(port);
         if (service) IOObjectRelease(service);
     }
-    bool phase(unsigned expected) const {
+    bool phaseOf(io_service_t selected,unsigned expected) const {
         X5Status now{};
-        return expected && service && x5_registry_stable(service,&now) && now.phase==expected &&
+        return expected && selected && x5_registry_stable(selected,&now) && now.phase==expected &&
             now.service==entry && now.parent==initial.parent && now.epoch==epoch &&
             x5_same(initial.layout,now.layout) && now.debug==initial.debug &&
             now.command==initial.command && now.flush==initial.flush &&
             (expected!=initial.phase || x5_equal_status(&initial,&now));
+    }
+    bool phase(unsigned expected) const { return phaseOf(service,expected); }
+    // Never retry a close of uncertain status. Check the unique current provider
+    // after closing, since the last client release may change readiness.
+    bool finish(unsigned expected) {
+        const auto owned=port;
+        if(!owned)return false;
+        port=IO_OBJECT_NULL;
+        if(IOServiceClose(owned)!=KERN_SUCCESS)return false;
+        io_iterator_t iter=IO_OBJECT_NULL;
+        auto match=IOServiceMatching("PhxBringup");
+        if(!match || IOServiceGetMatchingServices(kIOMainPortDefault,match,&iter) || !iter)return false;
+        const auto selected=IOIteratorNext(iter),extra=IOIteratorNext(iter);
+        const bool ok=selected && !extra && phaseOf(selected,expected) && IOIteratorIsValid(iter);
+        if(extra)IOObjectRelease(extra);
+        if(selected)IOObjectRelease(selected);
+        IOObjectRelease(iter);
+        return ok;
     }
     bool stable(uint64_t state) const {
         return state==initial.startup && phase(initial.phase);

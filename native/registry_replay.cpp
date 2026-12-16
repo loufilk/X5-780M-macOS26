@@ -54,7 +54,14 @@ static int IOServiceOpen(unsigned s,unsigned task,unsigned type,unsigned *p){
     if(afterOpen==4)ordinal=reads+10,mutation=3;
     return 0;
 }
-static void IOServiceClose(unsigned p){assert(p==19 && opens>closes);++closes;}
+static unsigned closeCase;
+static int IOServiceClose(unsigned p){
+    assert(p==19 && opens>closes);++closes;
+    if(closeCase==2)regStage=0;
+    if(closeCase==3)regFault=11;
+    if(closeCase>=4)inventoryCase=closeCase==4?3:closeCase==5?4:6;
+    return closeCase==1?-1:0;
+}
 static int IOConnectCallMethod(unsigned port,unsigned op,const uint64_t *,unsigned,const uint8_t *,unsigned,
                                uint64_t *out,uint32_t *n,void *,void *){
     assert(port==19 && op==X5_SEL_LAYOUT && *n==4);
@@ -86,6 +93,22 @@ int main(){
         clean();
     }
     assert(opens==6 && closes==6);
+    for(unsigned phase=1;phase<=3;phase++)for(closeCase=0;closeCase<=6;closeCase++){
+        regStage=phase==2?1:phase;
+        {
+            x5client::Device d;
+            assert(d.connect(regStage,true));
+            regStage=phase;
+            assert(d.finish(phase)==!closeCase);
+            assert(!d.port && !d.finish(phase) && !d.connect());
+            uint32_t n=0;
+            assert(d.call(X5_SEL_LAYOUT,nullptr,0,nullptr,0,nullptr,n)==kIOReturnNotOpen);
+        }
+        clean();
+    }
+    closeCase=0;
+    assert(opens==27 && closes==27);
+    puts("21 single close and provider rediscovery cases passed");
     puts("Eight connection, identity and live layout cases");
     unsigned failures=0;
     X5Status a{};
