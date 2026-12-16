@@ -112,6 +112,7 @@ struct MesHost {
             out[0]=regs.at(in[0]*4)=fault==4 && in[0]==0xc807?0:uint32_t(in[1]);
             if(x5_cp_slot(uint32_t(in[0]))>=0){
                 assert(!packets && !probes && !adoptions);
+                g.cp[x5_cp_slot(uint32_t(in[0]))]=uint32_t(in[1]);
                 if(fault>=52 && fault<58 && in[0]==x5_cp[fault-52].dword)out[0]^=1;
             }
             ++writes;++registers;return 0;

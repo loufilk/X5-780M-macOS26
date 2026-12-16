@@ -12,6 +12,7 @@
 #include "PhxNativeABI.h"
 #include "PhxRange.h"
 #include "X5Boot.hpp"
+#include "X5Cp.h"
 #include "X5Progress.h"
 #include "X5Binding.h"
 #include "X5MesOwner.hpp"
@@ -88,6 +89,7 @@ struct PhxBringup {
     Memory *doorbellMap=&db;
     IOLock gpu;
     IOLock *gpuLock=&gpu;
+    uint32_t cp[X5_CP_COUNT]{};
     uint32_t scratch[2]{},rb=0x20,gb=0x242;
     bool isSleeping=false;
 #include "VmFields.inc"
@@ -143,6 +145,8 @@ struct PhxBringup {
     void hdpFlush(){++flushes;}
     uint32_t rreg(uint32_t reg)const{
         if(gpuLock->held){
+            const int slot=x5_cp_slot(reg);
+            if(slot>=0)return cp[slot];
             switch(reg){
             case kRegRlcSafeMode:return rlcStatus;
             case kRegInvEng17Ack:return ack;
@@ -442,6 +446,7 @@ int main(){
     }
     puts("Both watchdog loss paths rejected delayed completion and retained VM ownership");
     puts("Posted and inspected both kernel PM4 routes, wrap and out-of-order retirement");
+    puts("192 CP bit mutations rejected for each queue at adoption");
     puts("Both queue adoption orders passed, 60 invalid proof, packet, PTE and topology cases rejected");
     puts("Two complete PSP and SMU replays passed in memory");
     return 0;

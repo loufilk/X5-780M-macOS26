@@ -8,6 +8,7 @@ static void adopt(PhxBringup &g,unsigned which,bool noCsb=false){
     auto &magic=v.at(0x2520000+0x40*which);
     const unsigned initial=g.x5Queues.bits();
     const unsigned flushed=g.flushes;
+    if(!initial)for(unsigned i=0;i<X5_CP_COUNT;++i)g.cp[i]=x5_cp[i].value;
     assert(!g.gpuReady());
     const auto va=X5_GART_VA+0x2520000+64*which;
     const auto page=X5_GART_PT+8*(0x2520000>>12);
@@ -42,6 +43,13 @@ static void adopt(PhxBringup &g,unsigned which,bool noCsb=false){
     assert(g.adoptQueue(desc,&g)==kIOReturnNotReady);
     g.rb=0x20;
     assert(g.x5Queues.bits()==initial && !g.queuePublished && g.flushes==flushed);
+    for(unsigned i=0;i<X5_CP_COUNT;++i)for(unsigned bit=0;bit<32;++bit){
+        g.cp[i]^=1u<<bit;
+        assert(g.adoptQueue(desc,&g)==kIOReturnNotReady);
+        g.cp[i]^=1u<<bit;
+        assert(!g.gpuLock->held && !g.gq[which].ready && g.x5Queues.bits()==initial &&
+               g.flushes==flushed && !g.queuePublished);
+    }
     if(g.x5Mes.held(&g))assert(g.adoptQueue(desc,&v)==kIOReturnNotPermitted);
     assert(g.adoptQueue(desc,&g)==kIOReturnSuccess);
     assert(!g.gpuLock->held && g.flushes==flushed+1 && g.x5DmaSeen);
