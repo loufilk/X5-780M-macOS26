@@ -284,3 +284,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R243](docs/R243.md) Preserve scissor bounds across the Metal to Vulkan conversion
 * [R244](docs/R244.md) Validate Metal texture transfer coordinates and slice arithmetic
 * [R245](docs/R245.md) Honor volume depth and compressed image edges in Vulkan copies
+* [R246](docs/R246.md) Route viewport, graphics pipeline and scissors through the NVMTL encoder

@@ -235,6 +235,12 @@ int main(void){
 #include "command_pool.h"
 // Host fixture only. One sequential owner. The production plugin uses a single family.
 #include "X5Provider.h"
+#include "X5Metal.h"
+#include <math.h>
+static PFN_vkCmdSetViewport pvkCmdSetViewport;
+static PFN_vkCmdSetScissor pvkCmdSetScissor;
+static PFN_vkCmdBindPipeline pvkCmdBindPipeline;
+#include "Graphics.inc"
 static X5Commands latest;
 static X5Commands counts(void){
     X5Commands a={0};
@@ -242,7 +248,18 @@ static X5Commands counts(void){
     return a;
 }
 static nvk_cmdbuf enc;
-static unsigned allocated,reuses,drained;
+static unsigned allocated,reuses,drained,clips;
+int x5_plugin_clip(VkCommandBuffer cb,VkPipeline pipe,uint32_t w,uint32_t h,const VkRect2D *sc){
+    if(!cb || enc.cb!=cb || !pipe || !w || !h || !sc || g_state!=1)return -1;
+    nvk_pipeline pipeline={0};
+    pipeline.pipe=(void *)pipe;
+    nvmtl_vk_cmd_bind_pipeline(&enc,&pipeline);
+    nvmtl_vk_cmd_set_viewport(&enc,0,0,(float)w,(float)h,0,1);
+    nvmtl_vk_cmd_set_scissor(&enc,sc->offset.x,sc->offset.y,sc->extent.width,sc->extent.height);
+    if(enc.encoding_error)return -1;
+    ++clips;
+    return 0;
+}
 static void drain(void){
     while(g_keep_npool){
         pvkDestroyCommandPool(g_dev,g_keep_pool[--g_keep_npool],NULL);
@@ -254,6 +271,7 @@ int x5_plugin_begin(VkDevice dev,VkQueue queue,uint32_t family,VkCommandBuffer *
     if(g_qfam!=family)drain();
     g_qfam=family;g_dev=dev;g_queue=queue;
 #define BIND(name) do { pvk##name=(PFN_vk##name)gdpa(dev,"vk" #name); if(!pvk##name)return -1; } while(0)
+    BIND(CmdSetViewport);BIND(CmdSetScissor);BIND(CmdBindPipeline);
     BIND(CreateCommandPool);BIND(DestroyCommandPool);BIND(AllocateCommandBuffers);
     BIND(FreeCommandBuffers);BIND(BeginCommandBuffer);
     BIND(QueueBindSparse);BIND(QueueSubmit);BIND(EndCommandBuffer);BIND(CreateFence);BIND(DestroyFence);
@@ -267,6 +285,8 @@ int x5_plugin_begin(VkDevice dev,VkQueue queue,uint32_t family,VkCommandBuffer *
     return 0;
 }
 int x5_plugin_close(void){
+    fprintf(stderr,"X5 NVMTL clipped %u\n",clips);
+    if(clips!=16)return -1;
     drain();
     if(enc.cb || enc.pool || retired!=35 || allocated!=retired || g_cmd_begun!=retired ||
        (drained!=1 && drained!=2) || allocated-reuses!=drained)return -1;

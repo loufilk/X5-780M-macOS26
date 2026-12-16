@@ -8,6 +8,7 @@
 extern "C" int x5_plugin_begin(VkDevice,VkQueue,uint32_t,VkCommandBuffer *,PFN_vkGetDeviceProcAddr);
 extern "C" int x5_plugin_submit(VkQueue,VkCommandBuffer);
 extern "C" int x5_plugin_close(void);
+extern "C" int x5_plugin_clip(VkCommandBuffer,VkPipeline,uint32_t,uint32_t,const VkRect2D *);
 #endif
 #include <array>
 #include <utility>
@@ -256,9 +257,14 @@ struct Trial {
         VkGraphicsPipelineCreateInfo pi{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,&rendering};
         pi.stageCount=2;pi.pStages=stages;pi.pVertexInputState=&vi;pi.pInputAssemblyState=&ia;
         pi.pViewportState=&viewports;pi.pRasterizationState=&rs;pi.pMultisampleState=&ms;
-        const VkDynamicState scissor=VK_DYNAMIC_STATE_SCISSOR;
+        const VkDynamicState states[]={VK_DYNAMIC_STATE_SCISSOR,VK_DYNAMIC_STATE_VIEWPORT};
         VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-        dynamic.dynamicStateCount=1;dynamic.pDynamicStates=&scissor;
+#ifdef X5_PLUGIN_QUEUE
+        dynamic.dynamicStateCount=2;
+#else
+        dynamic.dynamicStateCount=1;
+#endif
+        dynamic.pDynamicStates=states;
         pi.pDynamicState=&dynamic;
         pi.pColorBlendState=&blend;pi.layout=layout;
         OK(vkCreateGraphicsPipelines(d,cache,1,&pi,nullptr,&pipe));
@@ -288,11 +294,15 @@ struct Trial {
             ri.renderArea.extent={width,height};ri.layerCount=1;ri.colorAttachmentCount=1;ri.pColorAttachments=&color;
             vkCmdBeginRendering(cb,&ri);
             if(i>=16){
-                vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,pipe);
-                if(!translated)vkCmdPushConstants(cb,layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(i),&i);
                 X5Clip clip=x5_clip(i);
                 const VkRect2D sc={{int32_t(clip.x),int32_t(clip.y)},{clip.w,clip.h}};
+#ifdef X5_PLUGIN_QUEUE
+                require(!x5_plugin_clip(cb,pipe,width,height,&sc),"plugin dynamic state");
+#else
+                vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,pipe);
                 vkCmdSetScissor(cb,0,1,&sc);
+#endif
+                if(!translated)vkCmdPushConstants(cb,layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(i),&i);
                 vkCmdDraw(cb,3,1,translated?3*i:0,0);
             }
             vkCmdEndRendering(cb);

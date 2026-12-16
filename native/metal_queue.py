@@ -29,6 +29,10 @@ def prepare_queue(base,tmp):
     setup=[record]+[one(r'^(?:static )?(?:int|void|VkResult|VkCommandPool) '+key+r'\([^;{]*\)\s*\{.*?^\}')
            for key in ['nvmtl_opaque_AllocateCommandBuffers','nvmtl_keep_pool_pop','nvmtl_keep_pool_push',
                        'nvmtl_cmd_refused','nvmtl_vk_cmd_counts','nvmtl_vk_cmd_begin','x5_command_release']]
+    def method(key):
+        return one(r'^(?:static )?(?:inline )?\w+\s+'+key+r'\([^;{]*?\)\s*\{[^;]*?;.*?^\}')
+    graphics=[method(key) for key in ('nvmtl_vk_cmd_set_viewport','nvmtl_vk_cmd_bind_pipeline','nvmtl_vk_cmd_set_scissor')]
+    (tmp/'Graphics.inc').write_text('\n'.join(graphics)+'\n',encoding='utf8')
     (tmp/'CommandPool.inc').write_text('\n'.join(setup)+'\n',encoding='utf8')
     extra=[one(r'^static int '+name+r'\([^;{]*\)\s*\{.*?^\}')
            for name in ['nvmtl_vk_zero_dummies','nvmtl_vk_sparse_bind']]

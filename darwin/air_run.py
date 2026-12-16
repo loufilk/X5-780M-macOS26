@@ -24,6 +24,7 @@ def trial(tmp,plugin=None,proof=None):
         p=subprocess.run([tmp/'trial.exe'],env={**env,**options},cwd=tmp,timeout=60,capture_output=True,text=True)
         check(not p.returncode,p.stderr[-1200:])
         pools=re.findall(r'X5 NVMTL pools (\d+) reused (\d+) drained (\d+)',p.stderr)
+        check(re.findall(r'X5 NVMTL clipped (\d+)',p.stderr)==(['16'] if plugin else []),'missing plugin clips')
         expected=('35','33','2') if options else ('35','34','1')
         check(pools==([expected] if plugin else []),'unexpected command pool lifetime')
         calls=[int(n) for n in re.findall(r'X5 NVMTL queue (\d+)',p.stderr)]

@@ -46,6 +46,7 @@ def bridge(work,include,base,archive):
             check(all(e[3]==1 for e in events),'user fence not attached')
             if exe.stem=='gpu26':
                 pools=re.findall(r'X5 NVMTL pools (\d+) reused (\d+) drained (\d+)',log)
+                check(re.findall(r'X5 NVMTL clipped (\d+)',log)==['16'],'plugin scissor routing')
                 check(pools==[('35','33','2') if compute else ('35','34','1')],'command pool lifetime')
                 client=[int(x) for x in re.findall(r'X5 NVMTL queue (\d+)',log)]
                 check(client==list(range(1,36)),'missing plugin submissions')
