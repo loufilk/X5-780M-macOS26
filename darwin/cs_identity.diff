@@ -1,0 +1,109 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG Darwin transport. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.h
++++ b/src/amd/common/darwin/ac_darwin_kext.h
+@@ -168,6 +168,7 @@
+    uint32_t handle;
+    uint64_t point;
+    bool timeline;
++   uint64_t born; /* local sync slot identity, never serialized */
+ };
+ 
+ struct acd_cs_plan {
+--- a/src/amd/common/darwin/ac_darwin_drm.h
++++ b/src/amd/common/darwin/ac_darwin_drm.h
+@@ -80,6 +80,10 @@
+ int acd_sync_cs_wait_ready(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t timeout_ns, uint32_t engine);
+ /* CS path: attaches the returned seqno to (handle, point); point 0 = binary payload. */
+ struct acd_cs_sync;
++struct acd_cs_plan;
++int acd_sync_cs_bind(struct util_sync_provider *p, struct acd_cs_plan *plan);
++int acd_sync_cs_wait_item(struct util_sync_provider *p, const struct acd_cs_sync *item,
++                          uint64_t timeout_ns, uint32_t engine);
+ int acd_sync_cs_batch(struct util_sync_provider *p, const struct acd_cs_sync *items, uint32_t count,
+                       uint64_t seq, uint32_t engine);
+ int acd_sync_cs_attach(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t seq, uint32_t engine);
+--- a/src/amd/common/darwin/ac_darwin_sync.c
++++ b/src/amd/common/darwin/ac_darwin_sync.c
+@@ -575,9 +575,45 @@
+ 
+ /* ---- called by the CS path (ac_darwin_drm.c) ---- */
+ 
++/* A plan is private to this submit. Bind both lists simultaneously. If
++ * called again, validate an existing binding rather than replacing it. */
++int
++acd_sync_cs_bind(struct util_sync_provider *p, struct acd_cs_plan *plan)
++{
++   if (!plan || (plan->n_waits && !plan->waits) || (plan->n_signals && !plan->signals))
++      return -EINVAL;
++   if (!plan->n_waits && !plan->n_signals)
++      return 0;
++   struct acd_sync *s = to_sync(p);
++   pthread_mutex_lock(&s->mtx);
++   for (unsigned pass = 0; pass < 2; pass++) {
++      uint32_t count = pass ? plan->n_signals : plan->n_waits;
++      struct acd_cs_sync *items = pass ? plan->signals : plan->waits;
++      for (uint32_t i = 0; i < count; i++) {
++         struct acd_syncobj *o = lookup(s, items[i].handle);
++         if (!o || (items[i].born && items[i].born != o->born)) {
++            pthread_mutex_unlock(&s->mtx);
++            return -EINVAL;
++         }
++         items[i].born = o->born;
++      }
++   }
++   pthread_mutex_unlock(&s->mtx);
++   return 0;
++}
++
+ int
+ acd_sync_cs_wait_ready(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t timeout_ns, uint32_t engine)
+ {
++   struct acd_cs_sync item = {.handle = handle, .point = point};
++   return acd_sync_cs_wait_item(p, &item, timeout_ns, engine);
++}
++
++int
++acd_sync_cs_wait_item(struct util_sync_provider *p, const struct acd_cs_sync *item, uint64_t timeout_ns, uint32_t engine)
++{
++   const uint32_t handle = item->handle;
++   const uint64_t point = item->point;
+    struct acd_sync *s = to_sync(p);
+    if (engine > AMDGPU_HW_IP_COMPUTE)
+       return -EINVAL;
+@@ -588,7 +624,7 @@
+    const uint64_t serial = s->serial;
+    for (;;) {
+       struct acd_syncobj *o = lookup(s, handle);
+-      if (!o || o->born > serial) {
++      if (!o || o->born > serial || (item->born && o->born != item->born)) {
+          pthread_mutex_unlock(&s->mtx);
+          return -EINVAL;
+       }
+@@ -639,7 +675,7 @@
+    int r = 0;
+    for (uint32_t i = 0; i < count; i++) {
+       struct acd_syncobj *o = lookup(s, items[i].handle);
+-      if (!o) {
++      if (!o || (items[i].born && o->born != items[i].born)) {
+          r = -EINVAL;
+          goto out;
+       }
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -678,9 +678,13 @@
+       return -EINVAL;
+    }
+    const uint32_t engine = plan.ibs[0].ip_type;
+-   r = acd_sync_cs_batch(dev->sync, plan.signals, plan.n_signals, 0, engine);
++   r = acd_sync_cs_bind(dev->sync, &plan);
++   if (!r)
++      r = acd_sync_cs_batch(dev->sync, plan.signals, plan.n_signals, 0, engine);
+    for (uint32_t i = 0; i < plan.n_waits && !r; i++)
+-      r = acd_sync_cs_wait_ready(dev->sync, plan.waits[i].handle, plan.waits[i].point, ACD_CS_DEP_TIMEOUT_NS, engine);
++      r = acd_sync_cs_wait_item(dev->sync, &plan.waits[i], ACD_CS_DEP_TIMEOUT_NS, engine);
++   if (!r && plan.n_waits)
++      r = acd_sync_cs_bind(dev->sync, &plan);
+ 
+    uint64_t seq = 0;
+    if (!r)
