@@ -1,0 +1,29 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -590,7 +590,9 @@
+    int r = kcall(k, ACD_SEL_WAIT_SEQ, sin, 3, NULL, 0, sout, &nout, NULL, NULL);
+    if (r)
+       return r;
+-   if (nout != 3)
++   const uint64_t target = seq == N48N_SEQ_LAST ? sout[2] : seq;
++   if (nout != 3 || sout[0] > 1 || sout[1] > sout[2] || target > sout[2] ||
++       (sout[0] != 0) != (sout[1] < target))
+       return -EIO;
+    *busy = sout[0] != 0;
+    if (st) {
+--- a/src/amd/common/darwin/test/acd_kext_test.c
++++ b/src/amd/common/darwin/test/acd_kext_test.c
+@@ -75,8 +75,9 @@
+       f->last_wait_rel = sin[1];
+       f->now += sin[1]; /* the kernel waited the whole slice when busy */
+       sout[0] = f->busy_polls ? (f->busy_polls--, 1) : 0;
+-      sout[1] = 0;
+-      sout[2] = f->seq;
++      /* Advertise the target used by test_wait and a coherent progress tuple. */
++      sout[2] = f->seq < 5 ? 5 : f->seq;
++      sout[1] = sout[0] ? 0 : sout[2];
+       *nsout = 3;
+       break;
+    case ACD_SEL_HELLO:

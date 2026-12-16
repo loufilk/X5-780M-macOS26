@@ -174,3 +174,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R136](docs/R136.md) Prevent command replay after a partial split or failed signal attachment
 * [R137](docs/R137.md) Validate and publish all semaphore signals as one provider transaction
 * [R138](docs/R138.md) Run translated compute shaders on ring zero of the dedicated compute family
+* [R139](docs/R139.md) Validate the full completion tuple before folding GPU sequence progress

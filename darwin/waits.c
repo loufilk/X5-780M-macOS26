@@ -5,7 +5,36 @@
 #include <stdio.h>
 int acd_mock_open(struct acd_kext **p){(void)p;return -ENODEV;}
 int acd_kext_open_iokit(struct acd_kext **p){(void)p;return -ENODEV;}
+static uint64_t status[3];
+static int reply(void *ctx,uint32_t sel,const uint64_t *si,uint32_t n,const void *in,size_t bytes,
+    uint64_t *so,uint32_t *no,void *out,size_t *os){
+    assert(sel==ACD_SEL_WAIT_SEQ && *no==3);
+    for(unsigned i=0;i<3;i++)so[i]=status[i];
+    return 0;
+}
+static void sequences(void){
+    struct acd_kext_ops ops={.call=reply};
+    struct acd_kext *k=acd_kext_create(&ops,NULL);
+    assert(k);
+    unsigned tried=0;
+    for(unsigned i=0;i<=9;i++)for(unsigned j=0;j<=9;j++)for(unsigned b=0;b<3;b++)
+        for(unsigned q=0;q<=10;q++){
+            bool busy=false;
+            status[0]=b;status[1]=i;status[2]=j;
+            uint64_t target=q==10?N48N_SEQ_LAST:q;
+            unsigned effective=q==10?j:q;
+            bool expected=b<2 && i<=j && effective<=j && b==(i<effective);
+            struct acd_wait_status st={.retired=100,.emitted=100};
+            int r=acd_kext_wait_seq(k,target,0,&busy,&st);
+            if(expected)assert(!r && busy==!!b && st.retired==i && st.emitted==j);
+            else assert(r==-EIO && st.retired==100 && st.emitted==100 && !busy);
+            tried++;
+        }
+    acd_kext_destroy(k);
+    printf("%u sequence replies checked\\n",tried);
+}
 int main(void){
+    sequences();
     struct drm_amdgpu_cs_chunk_ib ib={.ib_bytes=32};
     struct drm_amdgpu_cs_chunk_syncobj records[4096];
     for(unsigned i=0;i<4096;i++)records[i]=(struct drm_amdgpu_cs_chunk_syncobj){.handle=i+1,.point=(1ull<<40)+i};
