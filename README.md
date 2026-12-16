@@ -415,3 +415,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R366](docs/R366.md) Keep pre-ring SMU transactions closed across a power loss
 * [R367](docs/R367.md) Replay power loss on the actual PSP failure paths
 * [R368](docs/R368.md) Run four scheduler lifetimes against one retained aperture
+* [R369](docs/R369.md) Verify clients cannot refresh an expired queue generation
