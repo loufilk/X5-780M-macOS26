@@ -385,7 +385,42 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  }
  static VkQueryPool nvmtl_tspool_pop(void) {
      VkQueryPool q = VK_NULL_HANDLE;
-@@ -6308,8 +6396,9 @@
+@@ -4752,27 +4840,29 @@
+ int nvmtl_vk_cmd_begin(nvk_queue *q, nvk_cmdbuf *out)
+ {
+     (void)q;
++    if(!out)return -1;
++    memset(out,0,sizeof *out);
+     if (nvmtl_vk_init()) return nvmtl_cmd_refused(NVMTL_REFUSE_BACKEND_DOWN, 0);
+     const uint64_t b0 = nvmtl_perf_now();
+-    memset(out, 0, sizeof *out);
+     VkCommandPool pool = nvmtl_keep_pool_pop();
+     VkCommandPoolCreateInfo cpci = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, NULL,
+         VK_COMMAND_POOL_CREATE_TRANSIENT_BIT, g_qfam };
+     VkResult result = pool != VK_NULL_HANDLE ? VK_SUCCESS : pvkCreateCommandPool(g_dev, &cpci, NULL, &pool);
+-    if (result != VK_SUCCESS) { nvlog("vk: recording pool creation -> %d", result); return nvmtl_cmd_refused(NVMTL_REFUSE_POOL, result); }
++    if(result!=VK_SUCCESS || !pool)return nvmtl_cmd_refused(NVMTL_REFUSE_POOL,result);
+     out->pool = pool;
+     VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, NULL, pool,
+         VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1 };
+     result = nvmtl_opaque_AllocateCommandBuffers(g_dev, &ai, &out->cb);
+-    if (result != VK_SUCCESS) { pvkDestroyCommandPool(g_dev, pool, NULL); memset(out, 0, sizeof *out); return nvmtl_cmd_refused(NVMTL_REFUSE_ALLOC, result); }
++    if(result!=VK_SUCCESS || !out->cb){pvkDestroyCommandPool(g_dev,pool,NULL);memset(out,0,sizeof *out);return nvmtl_cmd_refused(NVMTL_REFUSE_ALLOC,result);}
+     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL,
+         VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, NULL };
+     result = pvkBeginCommandBuffer(out->cb, &bi);
+     if (result != VK_SUCCESS) { pvkDestroyCommandPool(g_dev, pool, NULL); memset(out, 0, sizeof *out); return nvmtl_cmd_refused(NVMTL_REFUSE_BEGIN, result); }
+-    if (pvkGetCalibratedTimestampsEXT && g_timestamp_bits) {
++    if (pvkGetCalibratedTimestampsEXT && g_timestamp_bits && pvkCreateQueryPool &&
++        pvkDestroyQueryPool && pvkCmdResetQueryPool && pvkCmdWriteTimestamp && pvkGetQueryPoolResults) {
+         VkQueryPoolCreateInfo qi = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, NULL, 0, VK_QUERY_TYPE_TIMESTAMP, 2, 0 };
+         VkQueryPool timing = nvmtl_tspool_pop();
+-        if (timing != VK_NULL_HANDLE || pvkCreateQueryPool(g_dev, &qi, NULL, &timing) == VK_SUCCESS) {
++        if (timing != VK_NULL_HANDLE || (pvkCreateQueryPool(g_dev, &qi, NULL, &timing)==VK_SUCCESS && timing)) {
+             out->timing_pool = timing;
+             pvkCmdResetQueryPool(out->cb, timing, 0, 2);
+             pvkCmdWriteTimestamp(out->cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timing, 0);
+@@ -6308,8 +6398,9 @@
  #endif
  static void nvmtl_copy_from_surface(void *dst, const void *src, size_t n)
  {
@@ -397,7 +432,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
          nvmtl_copy_surface_stream(dst, src, n); return;
      }
  #endif
-@@ -6997,7 +7086,7 @@
+@@ -6997,7 +7088,7 @@
          VkComputePipelineCreateInfo pi = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, NULL, 0,
                                            stage, layout, VK_NULL_HANDLE, -1 };
          VkPipeline pipeline = VK_NULL_HANDLE;
