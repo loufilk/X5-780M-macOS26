@@ -1,0 +1,81 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -611,16 +611,11 @@
+ 
+ /* ---- BO table (handle -> Mesa-side state) ---- */
+ 
++/* Callers hold bo_lock across both lookup and use. */
+ static struct amdgpu_bo *
+-bo_lookup(struct acd_device *dev, uint32_t handle)
+-{
+-   struct amdgpu_bo *b = NULL;
+-   if (handle && handle < N48N_MAX_BOS) {
+-      pthread_mutex_lock(&dev->core->bo_lock);
+-      b = dev->core->bos[handle];
+-      pthread_mutex_unlock(&dev->core->bo_lock);
+-   }
+-   return b;
++bo_lookup_locked(struct acd_device *dev, uint32_t handle)
++{
++   return handle && handle < N48N_MAX_BOS ? dev->core->bos[handle] : NULL;
+ }
+ 
+ /* ---- DRM_AMDGPU_* command emulation ---- */
+@@ -728,10 +723,12 @@
+    int r = acd_kext_wait_deadline(dev->core->kext, N48N_SEQ_LAST, deadline, &busy);
+    if (r)
+       return r;
+-   struct amdgpu_bo *bo = bo_lookup(dev, handle);
++   pthread_mutex_lock(&dev->core->bo_lock);
++   struct amdgpu_bo *bo = bo_lookup_locked(dev, handle);
+    memset(&args->out, 0, sizeof(args->out));
+    args->out.status = busy;
+    args->out.domain = bo ? bo->placed_domain : 0;
++   pthread_mutex_unlock(&dev->core->bo_lock);
+    return 0;
+ }
+ 
+@@ -739,7 +736,7 @@
+ acd_cmd_gem_metadata(struct acd_device *dev, struct drm_amdgpu_gem_metadata *m)
+ {
+    /* Mesa-only (contract 7): SET stores <= 256 B per BO, GET returns it; always succeeds. */
+-   struct amdgpu_bo *bo = bo_lookup(dev, m->handle);
++   struct amdgpu_bo *bo = bo_lookup_locked(dev, m->handle);
+    if (!bo)
+       return -ENOENT;
+    if (m->op == AMDGPU_GEM_METADATA_OP_SET_METADATA) {
+@@ -765,7 +762,7 @@
+ static int
+ acd_cmd_gem_op(struct acd_device *dev, struct drm_amdgpu_gem_op *op)
+ {
+-   struct amdgpu_bo *bo = bo_lookup(dev, op->handle);
++   struct amdgpu_bo *bo = bo_lookup_locked(dev, op->handle);
+    if (!bo)
+       return -ENOENT;
+    switch (op->op) {
+@@ -825,11 +822,21 @@
+    case DRM_AMDGPU_GEM_METADATA:
+       if (dev->host_bo)
+          ACD_KERNEL_STUB("GEM_METADATA");
+-      return acd_cmd_gem_metadata(dev, data);
++      {
++         pthread_mutex_lock(&dev->core->bo_lock);
++         int result = acd_cmd_gem_metadata(dev, data);
++         pthread_mutex_unlock(&dev->core->bo_lock);
++         return result;
++      }
+    case DRM_AMDGPU_GEM_OP:
+       if (dev->host_bo)
+          ACD_KERNEL_STUB("GEM_OP");
+-      return acd_cmd_gem_op(dev, data);
++      {
++         pthread_mutex_lock(&dev->core->bo_lock);
++         int result = acd_cmd_gem_op(dev, data);
++         pthread_mutex_unlock(&dev->core->bo_lock);
++         return result;
++      }
+    case DRM_AMDGPU_GEM_WAIT_IDLE:
+       if (dev->host_bo)
+          return 0; /* out.status stays 0: idle */

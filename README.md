@@ -97,3 +97,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R59](docs/R59.md) Reject unresolved strong symbols in the finished ICD
 * [R60](docs/R60.md) Automate a clean Mesa to Darwin RADV rebuild
 * [R61](docs/R61.md) Require a live matching Phoenix topology and ABI
+* [R62](docs/R62.md) Hold the BO table lock until metadata reads complete

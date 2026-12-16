@@ -7,7 +7,7 @@ from configure import setup
 from icd import audit
 HERE=Path(__file__).resolve().parent
 def extra(tree):
-    for name in ('cpu','aco','ownership','board'):
+    for name in ('cpu','aco','ownership','board','lifetime'):
         delta=HERE/(name+'.diff')
         subprocess.run(['git','-c','core.autocrlf=false','apply','--whitespace=nowarn','-'],
             cwd=tree,input=delta.read_bytes().replace(b'\r\n',b'\n'),
