@@ -123,3 +123,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R85](docs/R85.md) Reject incomplete command state before recording
 * [R86](docs/R86.md) Use the vertex index for frame transport and add a Metal compute kernel
 * [R87](docs/R87.md) Compile the probe MSL to a three-entry Apple library on Windows
+* [R88](docs/R88.md) Check the AIR translation layout and pin three logical-address modules
