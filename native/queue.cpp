@@ -16,7 +16,8 @@
 #ifdef __APPLE__
 int main(int n,char**args){
    if(n!=2)return 5;
-   const bool dual=!strcmp(args[1],"--dual-queue");
+   const bool soak=!strcmp(args[1],"--dual-soak");
+   const bool dual=soak || !strcmp(args[1],"--dual-queue");
    if(!dual && strcmp(args[1],"--native-submit"))return 5;
    x5probe::Provider image{};
    if(!image.load())return 4;
@@ -29,14 +30,16 @@ int wmain(int n,wchar_t**args){
    SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
 #ifdef X5_REFERENCE
    if(n!=2)return 5;
-   const bool dual=!wcscmp(args[1],L"--dual-reference");
+   const bool soak=!wcscmp(args[1],L"--soak-reference");
+   const bool dual=soak || !wcscmp(args[1],L"--dual-reference");
    if(!dual && wcscmp(args[1],L"--reference"))return 5;
    HMODULE m=LoadLibraryExW(L"vulkan-1.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
    if(!m)return 4;
    auto proc=(PFN_vkGetInstanceProcAddr)GetProcAddress(m,"vkGetInstanceProcAddr");
 #else
    if(n!=3 || !AddDllDirectory(args[2]))return 5;
-   const bool dual=getenv("X5_TEST_DUAL")!=nullptr;
+   const bool soak=getenv("X5_TEST_SOAK")!=nullptr;
+   const bool dual=soak || getenv("X5_TEST_DUAL")!=nullptr;
    const char *fixture=getenv("RADV_DARWIN_MOCK");
    if(!fixture || strcmp(fixture,"1"))return 5;
    HMODULE m=LoadLibraryExW(args[1],nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
@@ -165,11 +168,9 @@ int wmain(int n,wchar_t**args){
    void *raw=nullptr;OK(vkMapMemory(d,mem,0,VK_WHOLE_SIZE,0,&raw));
    if(!raw)return 6;
    auto *data=static_cast<volatile uint32_t*>(raw);
-   auto value=[](uint32_t i){return (0xa739ce81u*i)^0x36f7c85au;};
-   for(uint32_t i=0;i<4*words;i++)data[i]=i<words?value(i):poison;
    VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
    range.memory=mem;range.size=VK_WHOLE_SIZE;
-   OK(vkFlushMappedMemoryRanges(d,1,&range));
+   DEV(vkResetFences);
    VkFence fence{};VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};OK(vkCreateFence(d,&fi,nullptr,&fence));
    VkCommandPool pool{};
    VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};pi.queueFamilyIndex=q;OK(vkCreateCommandPool(d,&pi,nullptr,&pool));
@@ -197,43 +198,54 @@ int wmain(int n,wchar_t**args){
    vkCmdPipelineBarrier(cb2,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
                         0,1,&barrier,0,nullptr,0,nullptr);
    OK(vkEndCommandBuffer(cb2));
-   VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};si.commandBufferCount=1;si.pCommandBuffers=&cb;
-#ifdef __APPLE__
-   if(snapshot(d,before,X5_PROGRESS_LEN) || !x5_progress_valid(before))return 8;
-#endif
-   const uint64_t firstValue=1,lastValue=2;
-   VkTimelineSemaphoreSubmitInfo ts{VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO};
-   ts.signalSemaphoreValueCount=1;ts.pSignalSemaphoreValues=&firstValue;
-   si.pNext=&ts;si.signalSemaphoreCount=1;si.pSignalSemaphores=&sem;
-   OK(vkQueueSubmit(queue,1,&si,VK_NULL_HANDLE));
-   VkSemaphoreSubmitInfo wait{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
-   wait.semaphore=sem;wait.value=firstValue;wait.stageMask=VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-   auto signal=wait;signal.value=lastValue;
-   VkCommandBufferSubmitInfo packet{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
-   packet.commandBuffer=cb2;packet.deviceMask=1;
-   VkSubmitInfo2 next{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
-   next.waitSemaphoreInfoCount=1;next.pWaitSemaphoreInfos=&wait;
-   next.commandBufferInfoCount=1;next.pCommandBufferInfos=&packet;
-   next.signalSemaphoreInfoCount=1;next.pSignalSemaphoreInfos=&signal;
-   OK(vkQueueSubmit2(queue2,1,&next,fence));fprintf(stderr,"Submit OK\n");
-   OK(vkWaitForFences(d,1,&fence,1,2000000000));fprintf(stderr,"Fence OK\n");
-#ifdef __APPLE__
-   if(snapshot(d,after,X5_PROGRESS_LEN) || !x5_progress_proves(before,after,dual?3:2))return 9;
-#endif
-   VkSemaphoreWaitInfo tw{VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
-   tw.semaphoreCount=1;tw.pSemaphores=&sem;tw.pValues=&lastValue;
-   OK(vkWaitSemaphores(d,&tw,2000000000));
-   uint64_t completed=0;
-   OK(vkGetSemaphoreCounterValue(d,sem,&completed));
-   if(completed!=lastValue)return 10;
-   fprintf(stderr,"Timeline 2 confirmed\n");
-   OK(vkInvalidateMappedMemoryRanges(d,1,&range));
+   const unsigned rounds=soak?129:1;
    bool untouched=true,executed=true,sourceOK=true;
-   for(uint32_t i=0;i<words;i++){
-      sourceOK &= data[i]==value(i);
-      untouched &= data[i+words]==poison && data[i+words*2]==poison && data[i+words*3]==poison;
-      executed &= data[i+words]==value(i) && data[i+words*2]==fill && data[i+words*3]==fill;
+   for(unsigned round=0;round<rounds;round++){
+      if(round)OK(vkResetFences(d,1,&fence));
+      auto value=[round](uint32_t i){return (0xa739ce81u*i)^0x36f7c85au^(round*0x53ac0ff1u);};
+      for(uint32_t i=0;i<4*words;i++)data[i]=i<words?value(i):poison;
+      OK(vkFlushMappedMemoryRanges(d,1,&range));
+      VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};si.commandBufferCount=1;si.pCommandBuffers=&cb;
+#ifdef __APPLE__
+      uint64_t current[X5_PROGRESS_LEN]={};
+      if(snapshot(d,current,X5_PROGRESS_LEN) || !x5_progress_valid(current))return 8;
+      if(!round)memcpy(before,current,sizeof before);
+      if(current[X5_P_EPOCH]!=before[X5_P_EPOCH] || current[X5_P_RETIRED]<after[X5_P_RETIRED])return 9;
+#endif
+      const uint64_t firstValue=1+round*2,lastValue=firstValue+1;
+      VkTimelineSemaphoreSubmitInfo ts{VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO};
+      ts.signalSemaphoreValueCount=1;ts.pSignalSemaphoreValues=&firstValue;
+      si.pNext=&ts;si.signalSemaphoreCount=1;si.pSignalSemaphores=&sem;
+      OK(vkQueueSubmit(queue,1,&si,VK_NULL_HANDLE));
+      VkSemaphoreSubmitInfo wait{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
+      wait.semaphore=sem;wait.value=firstValue;wait.stageMask=VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+      auto signal=wait;signal.value=lastValue;
+      VkCommandBufferSubmitInfo packet{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
+      packet.commandBuffer=cb2;packet.deviceMask=1;
+      VkSubmitInfo2 next{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
+      next.waitSemaphoreInfoCount=1;next.pWaitSemaphoreInfos=&wait;
+      next.commandBufferInfoCount=1;next.pCommandBufferInfos=&packet;
+      next.signalSemaphoreInfoCount=1;next.pSignalSemaphoreInfos=&signal;
+      OK(vkQueueSubmit2(queue2,1,&next,fence));if(!round)fprintf(stderr,"Submit OK\n");
+      OK(vkWaitForFences(d,1,&fence,1,2000000000));if(!round)fprintf(stderr,"Fence OK\n");
+#ifdef __APPLE__
+      if(snapshot(d,after,X5_PROGRESS_LEN) || !x5_progress_proves(current,after,dual?3:2))return 9;
+#endif
+      VkSemaphoreWaitInfo tw{VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
+      tw.semaphoreCount=1;tw.pSemaphores=&sem;tw.pValues=&lastValue;
+      OK(vkWaitSemaphores(d,&tw,2000000000));
+      uint64_t completed=0;
+      OK(vkGetSemaphoreCounterValue(d,sem,&completed));
+      if(completed!=lastValue)return 10;
+      if(!round)fprintf(stderr,"Timeline 2 confirmed\n");
+      OK(vkInvalidateMappedMemoryRanges(d,1,&range));
+      for(uint32_t i=0;i<words;i++){
+         sourceOK &= data[i]==value(i);
+         untouched &= data[i+words]==poison && data[i+words*2]==poison && data[i+words*3]==poison;
+         executed &= data[i+words]==value(i) && data[i+words*2]==fill && data[i+words*3]==fill;
+      }
    }
+   fprintf(stderr,"Queue rounds %u timeline %u words %u\n",rounds,rounds*2,rounds*4*words);
    vkDestroySemaphore(d,sem,nullptr);
    vkUnmapMemory(d,mem);
    vkDestroyBuffer(d,buffer,nullptr);
@@ -245,11 +257,11 @@ int wmain(int n,wchar_t**args){
 #ifdef __APPLE__
    if(!sourceOK || !executed || untouched)return 7;
    printf("{\"backend\":\"Darwin RADV\",\"epoch\":%llu,\"start\":%llu,\"submitted\":%llu,"
-          "\"retired\":%llu,\"graphics\":%llu,\"compute\":%llu,\"words\":16384}\n",after[X5_P_EPOCH],before[X5_P_SUBMIT],
-          after[X5_P_SUBMIT],after[X5_P_RETIRED],after[X5_P_GFX]-before[X5_P_GFX],after[X5_P_COMPUTE]-before[X5_P_COMPUTE]);
+          "\"retired\":%llu,\"graphics\":%llu,\"compute\":%llu,\"words\":%u}\n",after[X5_P_EPOCH],before[X5_P_SUBMIT],
+          after[X5_P_SUBMIT],after[X5_P_RETIRED],after[X5_P_GFX]-before[X5_P_GFX],after[X5_P_COMPUTE]-before[X5_P_COMPUTE],rounds*4*words);
 #elif defined(X5_REFERENCE)
    if(!sourceOK || !executed || untouched)return 7;
-   fprintf(stderr,"Windows hardware. Source, copy and fill verified 16384 words.\n");
+   fprintf(stderr,"Windows hardware. Source, copy and fill verified %u words.\n",rounds*4*words);
 #else
    if(!sourceOK || executed || !untouched)return 7;
    fprintf(stderr,"Mock only. Three target regions remained untouched.\n");

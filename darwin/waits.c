@@ -31,7 +31,7 @@ static void sequences(void){
             tried++;
         }
     acd_kext_destroy(k);
-    printf("%u sequence replies checked\\n",tried);
+    printf("%u sequence replies checked\n",tried);
 }
 int main(void){
     sequences();
