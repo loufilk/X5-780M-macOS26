@@ -37,7 +37,9 @@ def pair(runtime,work):
             check(marker in raw,'missing sibling binding')
         if kind==8:
             check(b'vk_icdGetInstanceProcAddr' in raw and b'X5: incompatible RADV' in raw,'plugin gate')
-            check('_OBJC_CLASS_$_NVMTLDevice' in output('llvm-nm','-gjU',file).splitlines(),'Metal class')
+            exports=set(output('llvm-nm','-gjU',file).splitlines())
+            check({'_OBJC_CLASS_$_NVMTLDevice','_x5_metal_progress_v1'}<=exports and
+                  b'x5_radv_progress_v1' in raw,'Metal progress export')
         else:
             check({'_MTLCopyAllDevices','_class_getImageName','_CC_SHA256'}<=imports,'probe identity')
             # clang can emit the two vector comparison constants in reverse order.

@@ -161,3 +161,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R123](docs/R123.md) Count top-level GFX11 commands at the actual RADV mock submit boundary
 * [R124](docs/R124.md) Build X5Render for verified direct-ICD compute and offscreen draw readback
 * [R125](docs/R125.md) Verify the paired Darwin queue and rendering bundle with mutation tests
+* [R126](docs/R126.md) Bind the Metal backend to live RADV progress at device initialization
