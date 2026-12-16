@@ -32,7 +32,8 @@ struct Trial {
 #else
     static constexpr bool translated=false;
 #endif
-    static constexpr unsigned words=8192,width=256,height=144,bytes=width*height*4;
+    static constexpr unsigned words=8192,width=X5_WIDTH,height=X5_HEIGHT,bytes=X5_BYTES;
+    unsigned shaded=0,guards=0;
     static_assert(bytes>=words*8);
     VkShaderModule vert{},frag{};
     VkPipelineCache cache{};
@@ -255,6 +256,10 @@ struct Trial {
         VkGraphicsPipelineCreateInfo pi{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,&rendering};
         pi.stageCount=2;pi.pStages=stages;pi.pVertexInputState=&vi;pi.pInputAssemblyState=&ia;
         pi.pViewportState=&viewports;pi.pRasterizationState=&rs;pi.pMultisampleState=&ms;
+        const VkDynamicState scissor=VK_DYNAMIC_STATE_SCISSOR;
+        VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+        dynamic.dynamicStateCount=1;dynamic.pDynamicStates=&scissor;
+        pi.pDynamicState=&dynamic;
         pi.pColorBlendState=&blend;pi.layout=layout;
         OK(vkCreateGraphicsPipelines(d,cache,1,&pi,nullptr,&pipe));
     }
@@ -285,6 +290,9 @@ struct Trial {
             if(i>=16){
                 vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,pipe);
                 if(!translated)vkCmdPushConstants(cb,layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(i),&i);
+                X5Clip clip=x5_clip(i);
+                const VkRect2D sc={{int32_t(clip.x),int32_t(clip.y)},{clip.w,clip.h}};
+                vkCmdSetScissor(cb,0,1,&sc);
                 vkCmdDraw(cb,3,1,translated?3*i:0,0);
             }
             vkCmdEndRendering(cb);
@@ -293,14 +301,16 @@ struct Trial {
             vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
                 0,0,nullptr,0,nullptr,1,&b);
             VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+            copy.bufferOffset=X5_OFFSET;copy.bufferRowLength=X5_STRIDE/4;copy.bufferImageHeight=height;
             copy.imageExtent={width,height,1};
             vkCmdCopyImageToBuffer(cb,image,b.newLayout,buffer,1,&copy);
             finish(VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
 #ifdef X5_MOCK
             unchanged();++recorded;continue;
 #endif
-            if(i>=16)require(x5_pattern(static_cast<const uint8_t*>(ptr),bytes,width,height,width*4,i),"draw mismatch");
-            else require(x5_pixels(static_cast<const uint8_t*>(ptr),bytes,width,height,width*4,red),"pixel mismatch");
+            require(x5_frame(static_cast<const uint8_t*>(ptr),bytes,i),"clipped frame or guard mismatch");
+            if(i>=16){auto clip=x5_clip(i);shaded+=clip.w*clip.h;}
+            guards+=bytes-width*height*4;
         }
     }
     void prepare(){
@@ -435,6 +445,7 @@ int main(){
         std::printf("{\"hardware\":false,\"submissions\":35,\"dispatches\":3,\"clears\":16,\"draws\":16,\"untouched\":true}\n");
         return 0;
 #endif
+        require(t.shaded==240687 && t.guards==1196032,"insufficient raster coverage");
 #if defined(X5_DIRECT) && defined(__APPLE__)
         require(t.verified==35 && a==32 && b==32 && c==32,"incomplete native render");
         std::printf("{\"backend\":\"Darwin RADV\",\"submissions\":%u,\"epoch\":%llu,\"dedicated\":%s,"
@@ -446,7 +457,7 @@ int main(){
         return 0;
 #endif
         if(Trial::translated){
-            std::printf("{\"cache_imports\":1,\"draw_pixels\":%u,\"clear_pixels\":%u,\"words\":%u,\"metal_simd\":%u,\"requested32_passed\":%s,\"requested64_passed\":%s}\n",t.width*t.height*16,t.width*t.height*16,t.words,a,b?"true":"false",c?"true":"false");
+            std::printf("{\"cache_imports\":1,\"draw_pixels\":%u,\"clear_pixels\":%u,\"raster_pixels\":%u,\"guard_bytes\":%u,\"words\":%u,\"metal_simd\":%u,\"requested32_passed\":%s,\"requested64_passed\":%s}\n",t.width*t.height*16,t.width*t.height*16,t.shaded,t.guards,t.words,a,b?"true":"false",c?"true":"false");
             return 0;
         }
         std::printf("{\"cache_imports\":1,\"draw_pixels\":%u,\"clear_pixels\":%u,\"words\":%u,\"auto\":%u,\"wave32\":%u,\"wave64\":%u}\n",t.width*t.height*16,t.width*t.height*16,t.words,a,b,c);

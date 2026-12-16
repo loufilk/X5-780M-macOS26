@@ -31,7 +31,7 @@ def trial(tmp,plugin=None,proof=None):
         return json.loads(p.stdout)
     result=run({})
     check(result==dict(cache_imports=1,draw_pixels=589824,clear_pixels=589824,words=8192,
-                       metal_simd=32,requested32_passed=True,requested64_passed=True),'readback failed')
+                       raster_pixels=240687,guard_bytes=1196032,metal_simd=32,requested32_passed=True,requested64_passed=True),'readback failed')
     dual=run({'X5_TEST_COMPUTE':'1'})
     check(dual==result,'dedicated compute readback failed')
     if plugin:
