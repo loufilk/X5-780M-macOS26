@@ -99,7 +99,7 @@ void exercise(PhxBringup &g) {
             for(unsigned i=0;i<65;++i) {
                 Pattern pattern{mix(199,i+65*high),bool(high)};
                 assert(pair(c,h.storage,c.ctx,c.bo.handle,pattern,bool(i%2),c.trace));
-                assert(!h.c.pendingFences.head && h.c.mem.refs==1 && c.trace.last==g.gSeq);
+                assert(!h.c.pendingFences.head && h.view && h.view->refs==2 && c.trace.last==g.gSeq);
             }
             c.bind(base,false);
         }
@@ -107,6 +107,8 @@ void exercise(PhxBringup &g) {
     }
     assert(h.maps==1 && h.unmaps==1 && h.frees==1 && !h.c.ctx[1] && !h.bound);
     assert(h.engine.submitted==260 && g.vmidFree(1,g.gSeq));
+    assert(h.calls==919 && !h.view && !x5Memory.used && !h.c.gttUsed && h.c.liveBos.firstFree()==1);
+    puts("Mesa allocator and mapping lifecycle balanced");
     printf("Mesa wire host replay: 260 IBs, 1064960 dwords, %u calls, hardware=false\n",h.calls);
 }
 }

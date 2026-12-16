@@ -1,6 +1,7 @@
 #pragma once
 // Host implementation of the same bounded call boundary as the Darwin tool.
-// BO allocation and memory mapping are test storage, never IOKit pointers.
+// Real allocator, descriptor lookup and map handlers. Only the descriptor's
+// backing storage and the operating system callbacks are substituted here.
 namespace lab {
 struct RingHost {
     PhxBringup &gpu;
@@ -8,14 +9,23 @@ struct RingHost {
     uint64_t epoch;
     alignas(4096) Arena storage{};
     Engine engine;
+    IOMemoryDescriptor *view=nullptr;
     bool allocated=false,mapped=false,bound=false;
     unsigned calls=0,maps=0,unmaps=0,frees=0;
     explicit RingHost(PhxBringup &g):gpu(g),c(g),epoch(g.x5Epoch()),engine{g,c,storage,0}{
-        c.hello=false;c.privileged=true;
+        c.hello=false;c.privileged=true;c.owned=true;
+        assert(!x5Memory.used);
         gpu.debug=true;
     }
     ~RingHost(){
         c.retireFences(UINT64_MAX,false);
+        assert(!mapped && !view);
+        if(allocated){
+            // Only after the test has retired all packets and released its VMID.
+            assert(gpu.gpuRetired()==gpu.gSeq && c.bos[1].md->refs==1);
+            c.boRelease(c.bos[1]);
+        }
+        assert(!x5Memory.used && !IOBufferMemoryDescriptor::external);
         gpu.debug=false;
     }
     bool connect(){return !c.hello;}
@@ -26,10 +36,17 @@ struct RingHost {
     }
     uint32_t map(uint32_t handle,uint64_t &addr,uint64_t &size){
         assert(handle==1 && allocated && !mapped);
-        ++maps;mapped=true;addr=uintptr_t(&storage);size=sizeof(storage);return 0;
+        IOOptionBits options=0;
+        assert(!c.clientMemoryForType(handle,&options,&view) && view && !options);
+        assert(view==c.bos[1].md && view->refs==2);
+        ++maps;mapped=true;addr=uintptr_t(c.bos[1].kva);size=view->getLength();return 0;
     }
     uint32_t unmap(uint32_t handle,uint64_t addr){
         assert(handle==1 && allocated && mapped && addr==uintptr_t(&storage));
+        // A lost submit reply can leave one pending user fence at CPU unmap.
+        // Its descriptor is retained independently until retirement.
+        assert(view && view->refs==2u+unsigned(c.pendingFences.head!=nullptr));
+        view->release();view=nullptr;
         ++unmaps;mapped=false;return 0;
     }
     uint32_t exchange(uint32_t op,const uint64_t *in,uint32_t n,const void *data,
@@ -51,9 +68,12 @@ struct RingHost {
             const auto &bo=*static_cast<const phxn_gem_create_in *>(data);
             assert(bo.bo_size==sizeof(Arena) && bo.alignment==4096 && bo.domains==2 &&
                    bo.domain_flags==PHX_AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED);
-            c.fenceHandle=1;c.fence.kva=reinterpret_cast<uint8_t *>(&storage);
-            c.fence.size=sizeof(Arena);allocated=true;
-            out[0]=1;out[1]=sizeof(Arena);out[2]=2;out[3]=PHXN_PLACED_ZEROED;
+            IOBufferMemoryDescriptor::external=&storage;
+            assert(!c.doBoCreate(&a));
+            IOBufferMemoryDescriptor::external=nullptr;
+            assert(out[0]==1 && c.bos[1].kva==reinterpret_cast<uint8_t *>(&storage));
+            c.bos[1].md->phys=c.pageBase(1);
+            allocated=true;
             return 0;
         }
         case PHXN_SEL_GEMVA:{
@@ -63,7 +83,10 @@ struct RingHost {
             assert(v.va_address==lowVA || v.va_address==highVA);
             assert(v.operation==(bound?2u:1u));
             engine.base=v.va_address;
-            if(c.bind({true,1,v.va_address&kVaMask,v.map_size,0,v.flags},!bound))return 1;
+            IOLockLock(c.lock);
+            const auto result=c.doGemVa(&a);
+            IOLockUnlock(c.lock);
+            if(result)return result;
             bound=!bound;return 0;
         }
         case PHXN_SEL_SUBMIT:
@@ -74,6 +97,7 @@ struct RingHost {
             return c.doWaitSeq(&a);
         case PHXN_SEL_BOFREE:
             assert(allocated && !mapped && !bound && n==1 && *in==1 && !bytes && !count);
+            assert(!c.doBoFree(&a) && !c.findOwned(1) && !x5Memory.used);
             ++frees;allocated=false;return 0;
         default:assert(false);return 1;
         }
