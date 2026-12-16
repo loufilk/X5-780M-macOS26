@@ -263,6 +263,11 @@ struct PhxBringup {
         tail=next;
         fbAper->at(cmdOff+PHX_PSP_GFX_RESP_OFFSET)=posted==reject?rejection:0;
         if(id==0x20)fbAper->at(cmdOff+PHX_PSP_GFX_RESP_OFFSET+16)=requestedTmr;
+        if(posted==drop){
+            // Poison every response slot before simulating a missing fence.
+            fbAper->at(cmdOff+PHX_PSP_GFX_RESP_OFFSET+8)=0xdecafbad;
+            fbAper->at(cmdOff+PHX_PSP_GFX_RESP_OFFSET+12)=0xbadd00d;
+        }
         fbAper->at(fenceOff)=f.fence_value-(posted==drop);
     }
 #include "Decls.inc"
@@ -350,7 +355,8 @@ static void failures(Memory &memory,Inputs &input){
         assert(delayed.pspRing(1,X5_RING_OFF,out)==kIOReturnSuccess && delayed.x5DmaSeen);
         preempt=6100000000ull;
         assert(delayed.pspSubmit(0x50,out)==kIOReturnTimeout);
-        assert(out[0]==UINT32_MAX && out[1]==6100025 && !delayed.mailbox.held);
+        assert(out[0]==UINT32_MAX && out[1]==6100025 && !out[2] && !out[3] && !delayed.mailbox.held);
+        assert(delayed.pspSubmit(0x50,out)==kIOReturnNotReady && !delayed.pspStop);
         assert(delayed.posted==1 && delayed.x5Start.step()==Step::Failed);
     }
     g.control=0;

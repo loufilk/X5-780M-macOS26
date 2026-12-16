@@ -350,3 +350,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R301](docs/R301.md) Bind firmware failure details to the observed device and wake
 * [R302](docs/R302.md) Diagnose interrupted firmware runs without manufacturing success
 * [R303](docs/R303.md) Replay all firmware errors through the production report writer
+* [R304](docs/R304.md) Stop reading PSP response memory when the completion fence is missing
