@@ -45,7 +45,7 @@ static inline void IOObjectRelease(unsigned service){
     assert(service && service<=3 && (x5_objects&(1u<<service)));
     x5_objects&=~(1u<<service);
 }
-void IOServiceClose(io_connect_t);
+kern_return_t IOServiceClose(io_connect_t);
 int IOConnectCallScalarMethod(io_connect_t,unsigned,const uint64_t *,unsigned,uint64_t *,unsigned *);
 int IOConnectCallMethod(io_connect_t,unsigned,const uint64_t *,unsigned,const void *,size_t,
                         uint64_t *,unsigned *,void *,size_t *);

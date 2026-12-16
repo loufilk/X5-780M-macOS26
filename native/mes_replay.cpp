@@ -27,7 +27,13 @@ int main(int argc,char **argv){
         g.fbAperLen=saved;
     }
     test.fault=argc<2?0:unsigned(atoi(argv[1]));
-    assert(test.fault<=50);
+    assert(test.fault<=51);
+    if(test.fault==51){
+        assert(startMes(test)==8 && test.closed==1 && g.gpuReady());
+        assert(test.adoptions==2 && g.mesProperty==X5_COMPLETE);
+        puts("MES failure contained after close failure");
+        return 0;
+    }
     if(test.fault>=49){
         assert(startMes(test)==7 && test.closed==1 && g.gpuReady());
         assert(test.adoptions==2 && g.mesProperty==X5_COMPLETE);

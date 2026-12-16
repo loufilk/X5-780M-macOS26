@@ -38,11 +38,13 @@ def exercise(base,archive):
                         HERE/'mes_replay.cpp',obj,'-o',exe],cwd=tmp,env=env,check=True,timeout=90)
         payload=b''.join(data for _,_,data in images(archive))
         trial=subprocess.run([exe],input=payload,env=env,cwd=tmp,timeout=60,check=True,stdout=subprocess.PIPE)
-        rows=[json.loads(line) for line in trial.stdout.splitlines() if line.startswith(b"{")]
+        lines=[line for line in trial.stdout.splitlines() if line.strip()]
+        check(len(lines)==2 and lines[1].startswith(b"MES verified "),'unexpected scheduler stdout')
+        rows=[json.loads(lines[0])]
         check(rows==[dict(mode="scheduler",service=1001,parent=1004,epoch=1,queues=3,packets=4,cursor=512,table_reads=264,
                           uploads=367,upload_words=77469)],("scheduler receipt",rows))
         print(trial.stdout.decode("utf8","replace").strip())
-        for case in range(1,51):
+        for case in range(1,52):
             run=subprocess.run([exe,str(case)],input=payload,env=env,cwd=tmp,timeout=60,
                                stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
             check(run.returncode==0 and b'MES failure contained' in run.stdout and b'"scheduler"' not in run.stdout and

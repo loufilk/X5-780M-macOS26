@@ -1,19 +1,26 @@
 Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
 --- a/mesboot.c
 +++ b/mesboot.c
-@@ -9,6 +9,11 @@
+@@ -9,6 +9,18 @@
  #include <stddef.h>
  #include <unistd.h>
  #include "mes_v11_api_def.h"
 +#include "X5Gart.h"
 +#include "X5Mes.h"
 +#include "X5RegistryIO.h"
++// Keep read-side effects of the diagnostic calls, but do not leak register
++// dumps or mix free-form text into the paired receipt stream.
++#ifdef X5_PAIRED_MES
++__attribute__((format(printf,1,2))) static void x5_note(const char *fmt,...){(void)fmt;}
++#else
++#define x5_note printf
++#endif
 +static X5Status x5_service;
 +static X5Layout layout;
  
  #define UC_TYPE 0x4E34384Eu
  #define SEL_HELLO 0
-@@ -21,7 +26,8 @@
+@@ -21,7 +33,8 @@
  #define SEL_DBG_ADOPTQ 112
  
  static io_connect_t conn;
@@ -23,7 +30,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
  
  static kern_return_t check_io(kern_return_t kr, const char *what)
  {
-@@ -33,31 +39,85 @@
+@@ -33,31 +46,85 @@
     return kr;
  }
  
@@ -114,7 +121,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     uint64_t in[3] = {byteOff, v & 0xffffffffu, v >> 32};
     return check_io(IOConnectCallScalarMethod(conn, SEL_DBG_DOORBELL, in, 3, NULL, NULL), "doorbell");
  }
-@@ -71,22 +131,32 @@
+@@ -71,22 +138,32 @@
  }
  static void vw(uint64_t off, uint32_t v)
  {
@@ -150,7 +157,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
  
  #define SEG0(o) (0x1260u + (o))
  #define SEG1(o) (0xA000u + (o))
-@@ -101,26 +171,62 @@
+@@ -101,26 +178,62 @@
  #define SCH_EOP  0x2513000ull
  #define TESTBUF  0x2520000ull
  
@@ -218,11 +225,12 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     wr(SEG0(0x15c5), 0x00060000);                                                // L2_PROTECTION_FAULT_CNTL2
     wr(SEG0(0x15c4), env_on("FAULT_DEFAULT") ? 0x3ffffffc : 0x00000002);   // debug: no default-page redirect so faults are recorded                                                // L2_PROTECTION_FAULT_CNTL (fault handling on; was missing -> silent drops)
     wr(SEG0(0x15ce), 0xffffffff); wr(SEG0(0x15cf), 0x0000000f); wr(SEG0(0x15d0), 0);  // identity aperture LOW/HIGH (disabled)
-@@ -149,7 +255,21 @@
+@@ -149,8 +262,22 @@
     wr(SEG1(0x900), 0);
     wr(SEG0(0x1e1f), rd(SEG0(0x1e1f)) | 0x8000);   // CP_DEBUG.CPG_UTCL1_ERROR_HALT_DISABLE (linux sets it with the gfxhub)
     wr(SEG0(0x16ab + 17), 0x00F80001);          // GCVM_INVALIDATE_ENG17_REQ (the engine amdgpu uses for gmc flushes)
 -   usleep(2000);
+-   printf("gart: ack17=0x%x ctx0=0x%x\n", rd(SEG0(0x16bd + 17)), rd(SEG0(0x1688)));
 +   if(x5_fixed){
 +      unsigned n;
 +      for(n=0;n<200;n++){
@@ -238,24 +246,81 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
 +         !x5_reg_pair(SEG0(0x15a8),pages.scratch) ||
 +         !x5_reg_pair(SEG0(0x15cb),pages.fault)){failed=1;return;}
 +   }else usleep(2000);
-    printf("gart: ack17=0x%x ctx0=0x%x\n", rd(SEG0(0x16bd + 17)), rd(SEG0(0x1688)));
++   x5_note("gart: ack17=0x%x ctx0=0x%x\n", rd(SEG0(0x16bd + 17)), rd(SEG0(0x1688)));
  }
  static void grbm_select(uint32_t me, uint32_t pipe, uint32_t queue, uint32_t vmid)
-@@ -169,6 +289,10 @@
+ {
+@@ -169,7 +296,11 @@
     grbm_select(0, 0, 0, 0);
     wr(SEG1(0x2807), (1u << 26) | (1u << 27));                // PIPE0/1 ACTIVE
     usleep(2000);
+-   printf("mes: CP_MES_CNTL=0x%x\n", rd(SEG1(0x2807)));
 +   if(x5_fixed){
 +      uint32_t status=rd(SEG1(0x2807));
 +      if(status==UINT32_MAX || (status&0x0c030000u)!=0x0c000000u){failed=1;return;}
 +   }
-    printf("mes: CP_MES_CNTL=0x%x\n", rd(SEG1(0x2807)));
++   x5_note("mes: CP_MES_CNTL=0x%x\n", rd(SEG1(0x2807)));
  }
  static void mqd_build(uint64_t mqd, uint64_t ring, uint64_t wb, uint64_t eop, int doorbell, uint32_t db_index)
-@@ -305,13 +429,28 @@
-    printf("sched: hqd active=%u pq_base=0x%x\n", rd(SEG0(0x1fab)), rd(SEG0(0x1fb1)));
+ {
+@@ -243,7 +374,7 @@
+    if (use_db) {
+       vw(KIQ_WB + 16, 5); vw(KIQ_WB + 20, 0);
+       kern_return_t kr = db(0x18 * 4, 5);
+-      printf("doorbell write kr=0x%x\n", kr);
++      x5_note("doorbell write kr=0x%x\n", kr);
+    } else {
+       grbm_select(3, 1, 0, 0);
+       wr(SEG0(0x323f), 5); wr(SEG0(0x3240), 0);
+@@ -254,7 +385,7 @@
+    vw(KIQ_RING + 20, 0xC0017900); vw(KIQ_RING + 24, 0x40); vw(KIQ_RING + 28, 0xDEADBEEF);
+    if (use_db) { vw(KIQ_WB + 16, 8); db(0x18 * 4, 8); }
+    usleep(100000);
+-   printf("scratch0=0x%08x (expect deadbeef)\n", rd(SEG1(0x2040)));
++   x5_note("scratch0=0x%08x (expect deadbeef)\n", rd(SEG1(0x2040)));
+    // map the SCHED pipe's queue through the KIQ: MAP_QUEUES(me=2 eng_sel=5 pipe0 queue0)
+    mqd_build(SCH_MQD, SCH_RING, SCH_WB, SCH_EOP, 1, 0x16);
+    for (int i = 0; i < 4; i++) { vw(SCH_WB + i * 4, 0); vw(SCH_WB + 16 + i * 4, 0); }
+@@ -266,25 +397,25 @@
+    if (use_db) { vw(KIQ_WB + 16, 15); db(0x18 * 4, 15); }
+    usleep(200000);
+    grbm_select(3, 0, 0, 0);
+-   printf("sched hqd: active=%u pq_base=0x%x rptr=%u dbctl=0x%x\n", rd(SEG0(0x1fab)), rd(SEG0(0x1fb1)), rd(SEG0(0x1fb3)), rd(SEG0(0x1fb8)));
++   x5_note("sched hqd: active=%u pq_base=0x%x rptr=%u dbctl=0x%x\n", rd(SEG0(0x1fab)), rd(SEG0(0x1fb1)), rd(SEG0(0x1fb3)), rd(SEG0(0x1fb8)));
+    grbm_select(3, 1, 0, 0);
+-   printf("kiq rptr after map=%u\n", rd(SEG0(0x1fb3)));
++   x5_note("kiq rptr after map=%u\n", rd(SEG0(0x1fb3)));
+    grbm_select(3, 1, 0, 0);
+    uint32_t rp = rd(SEG0(0x1fb3)), act = rd(SEG0(0x1fab)), wp = rd(SEG0(0x323f));
     grbm_select(0, 0, 0, 0);
+-   printf("kiq: active=%u rptr=%u wptr=%u target=0x%08x wb_rptr=0x%08x\n", act, rp, wp, vr(TESTBUF), vr(KIQ_WB));
++   x5_note("kiq: active=%u rptr=%u wptr=%u target=0x%08x wb_rptr=0x%08x\n", act, rp, wp, vr(TESTBUF), vr(KIQ_WB));
  }
+ 
+ static void mesdump(void)
+ {
+    for (int p = 0; p < 2; p++) {
+       grbm_select(3, p, 0, 0);
+-      printf("pipe%d: IC_BASE=%08x:%08x MDBASE=%08x:%08x PC_START=%08x INSTR_PNTR=%08x HDR=%08x GP0=%08x GP1=%08x MIBOUND=%08x\n", p,
++      x5_note("pipe%d: IC_BASE=%08x:%08x MDBASE=%08x:%08x PC_START=%08x INSTR_PNTR=%08x HDR=%08x GP0=%08x GP1=%08x MIBOUND=%08x\n", p,
+              rd(SEG1(0x5851)), rd(SEG1(0x5850)), rd(SEG1(0x5855)), rd(SEG1(0x5854)), rd(SEG1(0x2800)),
+              rd(SEG1(0x2813)), rd(SEG1(0x280d)), rd(SEG1(0x2843)), rd(SEG1(0x2845)), rd(SEG1(0x585b)));
+    }
+    grbm_select(0, 0, 0, 0);
+-   printf("CP_MES_CNTL=%08x RLC_CP_SCHEDULERS=%08x\n", rd(SEG1(0x2807)), rd(SEG1(0x98a)));
++   x5_note("CP_MES_CNTL=%08x RLC_CP_SCHEDULERS=%08x\n", rd(SEG1(0x2807)), rd(SEG1(0x98a)));
+ }
+ 
+ // ---- MES scheduler pipe (pipe0) driven by direct HQD programming + API ring ----
+@@ -302,16 +433,31 @@
+    if (!skip_hqd) hqd_program(3, 0, SCH_MQD, SCH_RING, SCH_WB, pq, (0x16u << 2) | (1u << 30));
+    sch_wptr = 0; sch_seq = 0;
+    grbm_select(3, 0, 0, 0);
+-   printf("sched: hqd active=%u pq_base=0x%x\n", rd(SEG0(0x1fab)), rd(SEG0(0x1fb1)));
+-   grbm_select(0, 0, 0, 0);
++   x5_note("sched: hqd active=%u pq_base=0x%x\n", rd(SEG0(0x1fab)), rd(SEG0(0x1fb1)));
++   grbm_select(0, 0, 0, 0);
++}
 +static uint64_t vr64(uint64_t off){
 +   flush_batch();
 +   uint64_t in[2]={off,2};
@@ -263,7 +328,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
 +   check_io(IOConnectCallMethod(conn,SEL_DBG_VRAM_READ,in,2,NULL,0,NULL,NULL,data,&sz),"VRAM pair");
 +   if(sz!=sizeof(data)){IOServiceClose(conn);exit(EXIT_FAILURE);}
 +   return x5_qword(data);
-+}
+ }
  static int mes_submit(void *pkt, size_t size, size_t api_status_off, const char *what)
  {
 -   uint32_t *dw = pkt;
@@ -284,7 +349,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     union MESAPI__QUERY_MES_STATUS q;
     memset(&q, 0, sizeof(q));
     q.header.type = MES_API_TYPE_SCHEDULER;
-@@ -320,7 +459,7 @@
+@@ -320,7 +466,7 @@
     sch_seq++;
     q.api_status.api_completion_fence_addr = VA(SCH_WB + 32);
     q.api_status.api_completion_fence_value = sch_seq;
@@ -293,7 +358,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     for (size_t i = 0; i < size / 4; i++) vw(SCH_RING + (sch_wptr + i) * 4, dw[i]);
     for (size_t i = 0; i < sizeof(q) / 4; i++) vw(SCH_RING + (sch_wptr + size / 4 + i) * 4, qd[i]);
     sch_wptr += (uint32_t)((size + sizeof(q)) / 4);
-@@ -328,14 +467,16 @@
+@@ -328,14 +474,16 @@
     db(0x16 * 4, sch_wptr);
     for (int t = 0; t < 400; t++) {
        usleep(5000);
@@ -301,20 +366,22 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
 +      if (x5_mes_done(sch_seq,vr64(SCH_WB+32),vr64(SCH_WB+64))) break;
     }
     grbm_select(3, 0, 0, 0);
-    printf("  sched hqd: rptr=%u wptr_lo=%u dbctl=0x%08x active=%u\n", rd(SEG0(0x1fb3)), rd(SEG0(0x323f)), rd(SEG0(0x1fb8)), rd(SEG0(0x1fab)));
-    grbm_select(0, 0, 0, 0);
+-   printf("  sched hqd: rptr=%u wptr_lo=%u dbctl=0x%08x active=%u\n", rd(SEG0(0x1fb3)), rd(SEG0(0x323f)), rd(SEG0(0x1fb8)), rd(SEG0(0x1fab)));
+-   grbm_select(0, 0, 0, 0);
 -   uint32_t f = vr(SCH_WB + 32), st = vr(SCH_WB + 64);
 -   printf("mes %s: fence=%u (want %llu) status=%u -> %s\n", what, f, (unsigned long long)sch_seq, st, (f == sch_seq && st) ? "OK" : "TIMEOUT");
 -   if (f != sch_seq || !st) {
++   x5_note("  sched hqd: rptr=%u wptr_lo=%u dbctl=0x%08x active=%u\n", rd(SEG0(0x1fb3)), rd(SEG0(0x323f)), rd(SEG0(0x1fb8)), rd(SEG0(0x1fab)));
++   grbm_select(0, 0, 0, 0);
 +   uint64_t f=vr64(SCH_WB+32),st=vr64(SCH_WB+64);
 +   int ok=x5_mes_done(sch_seq,f,st);
-+   printf("mes %s: fence=%llu (want %llu) status=%llu -> %s\n",what,
++   x5_note("mes %s: fence=%llu (want %llu) status=%llu -> %s\n",what,
 +          (unsigned long long)f,(unsigned long long)sch_seq,(unsigned long long)st,ok?"OK":"TIMEOUT");
 +   if(!ok){
        failed = 1;
        return 1;
     }
-@@ -366,9 +507,11 @@
+@@ -366,28 +514,33 @@
     a.map_legacy_kq = 1;
     if (mes_submit(&a, sizeof(a), offsetof(union MESAPI__ADD_QUEUE, api_status), "ADD_QUEUE(compute, map_legacy_kq)")) return;
     wr(SEG1(0x2040), 0xCAFEDEAD);
@@ -327,15 +394,19 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     vw(CMP_WB + 16, 8); vw(CMP_WB + 20, 0);
     db(6 * 4, 8);
     for (int i = 0; i < 50; i++) { usleep(10000); if (rd(SEG1(0x2040)) == 0xDEADBEEF && vr(TESTBUF) == 0xFEEDF00D) break; }
-@@ -378,14 +521,17 @@
+    grbm_select(1, 0, 0, 0);
+-   printf("compute: scratch0=0x%08x (want deadbeef) testbuf=0x%08x (want feedf00d) hqd_active=%u rptr=%u\n", rd(SEG1(0x2040)), vr(TESTBUF), rd(SEG0(0x1fab)), rd(SEG0(0x1fb3)));
++   x5_note("compute: scratch0=0x%08x (want deadbeef) testbuf=0x%08x (want feedf00d) hqd_active=%u rptr=%u\n", rd(SEG1(0x2040)), vr(TESTBUF), rd(SEG0(0x1fab)), rd(SEG0(0x1fb3)));
+    grbm_select(0, 0, 0, 0);
     if (rd(SEG1(0x2040)) != 0xDEADBEEF || vr(TESTBUF) != 0xFEEDF00D) { failed = 1; return; }
     if (env_on("ADOPT")) {   // hand the working compute queue to the kext: SUBMIT from RADV goes here from now on
        uint64_t in[6] = {CMP_RING, 1024, CMP_WB, 6 * 4, 8, 0x2550000};
 +      flush_batch();
 +      if (!x5_queue(in)) { IOServiceClose(conn); exit(EXIT_FAILURE); }
        kern_return_t kr = check_io(IOConnectCallScalarMethod(conn, SEL_DBG_ADOPTQ, in, 6, NULL, NULL), "adopt queue");
+-      printf("adopt queue -> kr 0x%x\n", kr);
 +      x5_adopted|=1;
-       printf("adopt queue -> kr 0x%x\n", kr);
++      x5_note("adopt queue -> kr 0x%x\n", kr);
        return;
     }
     if (env_on("VM8")) { vm8_test(); return; }
@@ -344,9 +415,115 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
 -      uint64_t phys = 0, len = 0, val = 0;
 +      uint64_t phys = 0, len = 0;
        kern_return_t kr = sm(1, 1 << 20, 0, &phys, &len);
-       printf("sysmem alloc kr=0x%x phys=0x%llx len=0x%llx\n", kr, (unsigned long long)phys, (unsigned long long)len);
+-      printf("sysmem alloc kr=0x%x phys=0x%llx len=0x%llx\n", kr, (unsigned long long)phys, (unsigned long long)len);
++      x5_note("sysmem alloc kr=0x%x phys=0x%llx len=0x%llx\n", kr, (unsigned long long)phys, (unsigned long long)len);
        if (kr) return;
-@@ -637,6 +783,7 @@
+       if (env_on("AGPTEST")) {   // can the GPU write system memory at all? identity AGP aperture MC==physical, no page tables
+          wr(SEG0(0x167c), 0); wr(SEG0(0x167b), 0); wr(SEG0(0x167a), 0x000001ff);       // AGP BASE=0, BOT=0, TOP=0x1ff (8 GiB, 16 MiB units)
+@@ -413,11 +566,11 @@
+                vw(CMP_RING + b * 4 + 8, (uint32_t)cp[k].src); vw(CMP_RING + b * 4 + 12, (uint32_t)(cp[k].src >> 32));
+                vw(CMP_RING + b * 4 + 16, (uint32_t)cp[k].dst); vw(CMP_RING + b * 4 + 20, (uint32_t)(cp[k].dst >> 32));
+                b += 6; vw(CMP_WB + 16, b); db(6 * 4, b); usleep(300000);
+-               printf("COPY_DATA test %d (%s): dst=0x%08x\n", k, k ? "system->VRAM" : "VRAM->VRAM", vr(TESTBUF + (k ? 0x114 : 0x110)));
++               x5_note("COPY_DATA test %d (%s): dst=0x%08x\n", k, k ? "system->VRAM" : "VRAM->VRAM", vr(TESTBUF + (k ? 0x114 : 0x110)));
+             }
+          }
+          uint64_t pp, v = 0; sm(2, 0x80000ull + 0x2000, 0, &pp, &v);
+-         printf("AGP identity write to system memory phys 0x%llx: value=0x%08x (want a6a6a6a6)\n", (unsigned long long)tgt, (uint32_t)v);
++         x5_note("AGP identity write to system memory phys 0x%llx: value=0x%08x (want a6a6a6a6)\n", (unsigned long long)tgt, (uint32_t)v);
+          return;
+       }
+       const uint64_t vaoff = 0x7F00000;
+@@ -439,7 +592,7 @@
+       }
+       if (pt_sys) {
+          wr(SEG0(0x16f3), (uint32_t)((sysphys & ~0xfffull) | (getenv("ROOT_FL") && *getenv("ROOT_FL") ? strtoul(getenv("ROOT_FL"), 0, 0) : 3))); wr(SEG0(0x16f4), (uint32_t)(sysphys >> 32));   // PDB base in SYSTEM memory
+-         printf("PT in system memory at phys 0x%llx\n", (unsigned long long)sysphys);
++         x5_note("PT in system memory at phys 0x%llx\n", (unsigned long long)sysphys);
+       }
+       wr(SEG0(0x16ab + 17), 0x00F80001); usleep(2000);       // invalidate (eng17)
+       const char *vo = getenv("VARONLY"); const int only = (vo && *vo) ? atoi(vo) : -1;
+@@ -463,7 +616,7 @@
+       for (int idx = 0; idx < 25; idx++) {
+          if (only >= 0 && idx != only) continue;
+          uint64_t pp, val = 0; if (vram_t) val = vr(0x2600000 + idx * 4096ull); else sm(2, (pt_sys ? 0x80000ull : 0) + idx * 4096ull, 0, &pp, &val);
+-         if ((uint32_t)val == 0xABCD0000u + idx) { printf("  HIT: mtype=%d flags=0x%llx\n", idx / 5, (unsigned long long)lowf[idx % 5]); hit++; }
++         if ((uint32_t)val == 0xABCD0000u + idx) { x5_note("  HIT: mtype=%d flags=0x%llx\n", idx / 5, (unsigned long long)lowf[idx % 5]); hit++; }
+       }
+       // read test: CPU puts a magic into system page 0, GPU COPY_DATA gart-VA -> MC testbuf
+       if (env_on("COPYTEST")) {
+@@ -475,18 +628,18 @@
+          vw(CMP_RING + b * 4 + 8, (uint32_t)src); vw(CMP_RING + b * 4 + 12, (uint32_t)(src >> 32));
+          vw(CMP_RING + b * 4 + 16, (uint32_t)dst); vw(CMP_RING + b * 4 + 20, (uint32_t)(dst >> 32));
+          wp += 6; vw(CMP_WB + 16, wp); db(6 * 4, wp); usleep(200000);
+-         printf("GART read test: testbuf+8 = 0x%08x (want c0ffee11)\n", vr(TESTBUF + 8));
++         x5_note("GART read test: testbuf+8 = 0x%08x (want c0ffee11)\n", vr(TESTBUF + 8));
+       }
+       grbm_select(1, 0, 0, 0);
+-      printf("compute rptr=%u wptr_written=%u fault status=0x%x addr=0x%x:%x\n", rd(SEG0(0x1fb3)), wp, rd(SEG0(0x15c8)), rd(SEG0(0x15ca)), rd(SEG0(0x15c9)));
++      x5_note("compute rptr=%u wptr_written=%u fault status=0x%x addr=0x%x:%x\n", rd(SEG0(0x1fb3)), wp, rd(SEG0(0x15c8)), rd(SEG0(0x15ca)), rd(SEG0(0x15c9)));
+       grbm_select(0, 0, 0, 0);
+       if (!vram_t) {   // where did the GPU writes go? scan the first dword of every page of the 1 MiB buffer
+          int nz = 0;
+          for (int pg = 0; pg < 256; pg++) { uint64_t pp, v = 0; sm(2, pg * 4096ull, 0, &pp, &v);
+-            if (pg >= 0x80 || !pt_sys) { if ((uint32_t)v) { printf("  page %d: 0x%08x\n", pg, (uint32_t)v); nz++; } } }
+-         printf("scan: %d non-zero target pages\n", nz);
++            if (pg >= 0x80 || !pt_sys) { if ((uint32_t)v) { x5_note("  page %d: 0x%08x\n", pg, (uint32_t)v); nz++; } } }
++         x5_note("scan: %d non-zero target pages\n", nz);
+       }
+-      printf("system-memory write via GART: %u hits of 25 variants (value=0x%08x)\n", hit, hit ? 0xabcd1234 : 0);
++      x5_note("system-memory write via GART: %u hits of 25 variants (value=0x%08x)\n", hit, hit ? 0xabcd1234 : 0);
+    }
+ }
+ 
+@@ -494,7 +647,7 @@
+ static void vm8_test(void)
+ {
+    uint64_t phys = 0, len = 0, d0, d1;
+-   if (sm(1, 1 << 20, 0, &phys, &len)) { printf("vm8: sysmem alloc failed\n"); return; }
++   if (sm(1, 1 << 20, 0, &phys, &len)) { x5_note("vm8: sysmem alloc failed\n"); return; }
+    const uint64_t T2 = phys, T1 = phys + 0x1000, T0 = phys + 0x2000, TP = phys + 0x3000;
+    const uint64_t VA_IB = env_on("VM8_HI") ? 0x800100000000ull : 0x100000000ull, VA_T = VA_IB + 0x1000;   // VM8_HI: upper half (bit 47), like RADV
+    const uint64_t IBO = 0x2700000ull, TGO = 0x2701000ull;           // VRAM offsets backing the two pages
+@@ -554,10 +707,10 @@
+    const int tsys = env_on("VM8_SYS");
+    uint64_t sv = 0;
+    for (int i = 0; i < 50; i++) { usleep(10000); if (tsys) { uint64_t pp; sm(2, 0x10000, 0, &pp, &sv); if ((uint32_t)sv == 0x1BADB002) break; } else if (vr(TGO) == 0x1BADB002) break; }
+-   if (tsys) printf("vm8 SYSTEM target: 0x%08x (want 1badb002)\n", (uint32_t)sv);
++   if (tsys) x5_note("vm8 SYSTEM target: 0x%08x (want 1badb002)\n", (uint32_t)sv);
+    grbm_select(1, 0, 0, 0);
+-   printf("vm8 RELEASE_MEM fence = 0x%08x (want 77)\n", vr(0x2550000));
+-   printf("vm8 test (mtype %u): target=0x%08x (want 1badb002) rptr=%u fault=0x%x addr=0x%x:%x\n", mt, vr(TGO), rd(SEG0(0x1fb3)), rd(SEG0(0x15c8)), rd(SEG0(0x15ca)), rd(SEG0(0x15c9)));
++   x5_note("vm8 RELEASE_MEM fence = 0x%08x (want 77)\n", vr(0x2550000));
++   x5_note("vm8 test (mtype %u): target=0x%08x (want 1badb002) rptr=%u fault=0x%x addr=0x%x:%x\n", mt, vr(TGO), rd(SEG0(0x1fb3)), rd(SEG0(0x15c8)), rd(SEG0(0x15ca)), rd(SEG0(0x15c9)));
+    grbm_select(0, 0, 0, 0);
+ }
+ 
+@@ -600,10 +753,10 @@
+ #define MEC_EOP  0x2533000ull
+ static void mec_test(void)
+ {
+-   printf("MEC: CP_MEC_CNTL=0x%x before\n", rd(SEG1(0x802)));
++   x5_note("MEC: CP_MEC_CNTL=0x%x before\n", rd(SEG1(0x802)));
+    wr(SEG1(0x802), 0);                                  // unhalt ME1 + ME2
+    usleep(5000);
+-   printf("MEC: CP_MEC_CNTL=0x%x after, RS64_CNTL=0x%x\n", rd(SEG1(0x802)), rd(SEG1(0x2904)));
++   x5_note("MEC: CP_MEC_CNTL=0x%x after, RS64_CNTL=0x%x\n", rd(SEG1(0x802)), rd(SEG1(0x2904)));
+    for (int i = 0; i < 1024; i++) vw(MEC_RING + i * 4, 0);
+    for (int i = 0; i < 32; i++) vw(MEC_WB + i * 4, 0);
+    mqd_build(MEC_MQD, MEC_RING, MEC_WB, MEC_EOP, 1, 6);
+@@ -618,8 +771,8 @@
+    db(6 * 4, 8);
+    usleep(100000);
+    grbm_select(1, 0, 0, 0);
+-   printf("MEC hqd: active=%u rptr=%u scratch0=0x%08x (expect deadbeef)\n", rd(SEG0(0x1fab)), rd(SEG0(0x1fb3)), rd(SEG1(0x2040)));
+-   printf("MEC testbuf=0x%08x (expect feedf00d)\n", vr(TESTBUF));
++   x5_note("MEC hqd: active=%u rptr=%u scratch0=0x%08x (expect deadbeef)\n", rd(SEG0(0x1fab)), rd(SEG0(0x1fb3)), rd(SEG1(0x2040)));
++   x5_note("MEC testbuf=0x%08x (expect feedf00d)\n", vr(TESTBUF));
+    grbm_select(0, 0, 0, 0);
+ }
+ 
+@@ -637,6 +790,7 @@
     for (unsigned i = 0; i < GFX_RDW; i++) vw(GFX_RING + i * 4, 0);
     for (int i = 0; i < 32; i++) vw(GFX_WB + i * 4, 0);
     for (int i = 0; i < 512; i++) vw(GFX_MQD + i * 4, 0);
@@ -354,8 +531,12 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     const unsigned ncsb = sizeof(kCsbGfx11) / 4;
     for (unsigned i = 0; i < ncsb; i++) vw(GFX_CSB + i * 4, kCsbGfx11[i]);
     wr(SEG1(0x988), (uint32_t)(MC(GFX_CSB) >> 32)); wr(SEG1(0x987), (uint32_t)MC(GFX_CSB) & 0xfffffffc); wr(SEG1(0x989), ncsb);   // RLC_CSIB_ADDR_HI/LO/LENGTH
-@@ -672,11 +819,13 @@
-    printf("gfx hqd after map: active=%u base=0x%x cntl=0x%08x dbctl=0x%08x rptr=%u\n", rd(SEG0(0x1e80)), rd(SEG0(0x1e86)),
+@@ -669,26 +823,31 @@
+    a.map_legacy_kq = 1;
+    if (mes_submit(&a, sizeof(a), offsetof(union MESAPI__ADD_QUEUE, api_status), "ADD_QUEUE(gfx, map_legacy_kq)")) return;
+    grbm_select(0, 0, 0, 0);
+-   printf("gfx hqd after map: active=%u base=0x%x cntl=0x%08x dbctl=0x%08x rptr=%u\n", rd(SEG0(0x1e80)), rd(SEG0(0x1e86)),
++   x5_note("gfx hqd after map: active=%u base=0x%x cntl=0x%08x dbctl=0x%08x rptr=%u\n", rd(SEG0(0x1e80)), rd(SEG0(0x1e86)),
            rd(SEG0(0x1e8f)), rd(SEG0(0x1e8d)), rd(SEG0(0x1e88)));
     wr(SEG1(0x2041), 0xCAFEDEAD);
 +   if(x5_fixed && (vr(TESTBUF+0x40)!=0 || rd(SEG1(0x2041))!=0xCAFEDEAD)){failed=1;return;}
@@ -369,21 +550,61 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     vw(GFX_RING + w++ * 4, 0x6F7A6F7A);
     vw(GFX_WB + 16, w); vw(GFX_WB + 20, 0);
     db(GFX_DB * 4, w);
-@@ -687,7 +836,10 @@
+    for (int i = 0; i < 50; i++) { usleep(10000); if (rd(SEG1(0x2041)) == 0xDEADBEEF && vr(TESTBUF + 0x40) == 0x6F7A6F7A) break; }
+    grbm_select(0, 0, 0, 0);
+-   printf("gfx: scratch1=0x%08x (want deadbeef) testbuf=0x%08x (want 6f7a6f7a) rptr=%u rptr_wb=%u grbm=0x%08x cp_stat=0x%08x\n",
++   x5_note("gfx: scratch1=0x%08x (want deadbeef) testbuf=0x%08x (want 6f7a6f7a) rptr=%u rptr_wb=%u grbm=0x%08x cp_stat=0x%08x\n",
+           rd(SEG1(0x2041)), vr(TESTBUF + 0x40), rd(SEG0(0x1e88)), vr(GFX_WB), rd(0x2004), rd(0x21a0));
     if (rd(SEG1(0x2041)) != 0xDEADBEEF || vr(TESTBUF + 0x40) != 0x6F7A6F7A) { failed = 1; return; }
     if (env_on("ADOPT_GFX")) {   // hand the gfx queue to the kext as its second queue
        uint64_t in[6] = {GFX_RING, GFX_RDW, GFX_WB, GFX_DB * 4, w, 0x2580000 | 1};
 +      flush_batch();
 +      if (!x5_queue(in)) { IOServiceClose(conn); exit(EXIT_FAILURE); }
        kern_return_t kr = check_io(IOConnectCallScalarMethod(conn, SEL_DBG_ADOPTQ, in, 6, NULL, NULL), "adopt queue");
+-      printf("adopt gfx queue -> kr 0x%x\n", kr);
 +      x5_adopted|=2;
-       printf("adopt gfx queue -> kr 0x%x\n", kr);
++      x5_note("adopt gfx queue -> kr 0x%x\n", kr);
     }
  }
-@@ -755,10 +907,65 @@
-    printf("SDMA control write to VRAM: 0x%08x (want 6e6e6e6e)\n", vr(TESTBUF + 0x200));
+ 
+@@ -702,7 +861,7 @@
+    for (int i = 0; i < 1024; i++) vw(KIQ_RING + i * 4, 0);
+    for (int i = 0; i < 32; i++) vw(KIQ_WB + i * 4, 0);
+    hqd_program(3, 1, KIQ_MQD, KIQ_RING, KIQ_WB, 0xd8308011, (0x18u << 2) | (1u << 30));
+-   printf("kiq init: RLC_CP_SCHEDULERS=0x%x\n", rd(SEG1(0x98a)));
++   x5_note("kiq init: RLC_CP_SCHEDULERS=0x%x\n", rd(SEG1(0x98a)));
+ }
+ static void kiqreg_test(void)
+ {
+@@ -720,7 +879,7 @@
+    db(0x18 * 4, 3);
+    for (int i = 0; i < 20; i++) { usleep(10000); if (rd(SEG1(0x2040)) == 0xDEADBEEF) break; }
+    grbm_select(3, 1, 0, 0);
+-   printf("kiqreg: scratch0=0x%08x (expect deadbeef) rptr=%u wb_rptr=0x%x\n", rd(SEG1(0x2040)), rd(SEG0(0x1fb3)), vr(KIQ_WB));
++   x5_note("kiqreg: scratch0=0x%08x (expect deadbeef) rptr=%u wb_rptr=0x%x\n", rd(SEG1(0x2040)), rd(SEG0(0x1fb3)), vr(KIQ_WB));
+    grbm_select(0, 0, 0, 0);
  }
  
+@@ -744,21 +903,84 @@
+ static void sdma_sys_test(void)
+ {
+    uint64_t phys = 0, len = 0, v = 0;
+-   if (sm(1, 1 << 20, 0, &phys, &len)) { printf("sysmem alloc failed\n"); return; }
++   if (sm(1, 1 << 20, 0, &phys, &len)) { x5_note("sysmem alloc failed\n"); return; }
+    // MMHUB AGP aperture identity (BASE=0, BOT=0, TOP=0x1ff): MC address == system physical address for SDMA
+    wr(0x1a8f0, 0); wr(0x1a8ef, 0); wr(0x1a8ee, 0x000001ff);
+    uint64_t tgt = phys + 0x1000;
+    sdma_write(tgt, 0x5D5D5D5D);
+    uint64_t pp; sm(2, 0x1000, 0, &pp, &v);
+-   printf("SDMA write to system phys 0x%llx via MMHUB AGP: 0x%08x (want 5d5d5d5d)\n", (unsigned long long)tgt, (uint32_t)v);
++   x5_note("SDMA write to system phys 0x%llx via MMHUB AGP: 0x%08x (want 5d5d5d5d)\n", (unsigned long long)tgt, (uint32_t)v);
+    sdma_write(MC(TESTBUF + 0x200), 0x6E6E6E6E);
+-   printf("SDMA control write to VRAM: 0x%08x (want 6e6e6e6e)\n", vr(TESTBUF + 0x200));
+-}
+-
++   x5_note("SDMA control write to VRAM: 0x%08x (want 6e6e6e6e)\n", vr(TESTBUF + 0x200));
++}
++
 +static int x5_state(uint64_t reserve,uint64_t data[X5_MES_WORDS]){
 +   const uint64_t in[2]={X5_MES_V1,reserve};
 +   uint32_t n=X5_MES_WORDS;
@@ -405,7 +626,12 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
 +   if(failed)return 4;
 +   flush_batch();
 +   if(!x5_state(0,data) || !x5_mes_state(data,epoch,X5_COMPLETE,3))return 5;
-+   if(x5_adopted!=3 || sch_seq!=4 || sch_wptr!=512 || x5_reads!=264)return 6;
++   if(x5_adopted!=3 || sch_seq!=4 || sch_wptr!=512 || x5_reads!=264 ||
++      x5_bursts!=367 || x5_writes!=77469)return 6;
++   return 0;
++}
++static int x5_receipt(void){
++   const uint64_t epoch=x5_service.epoch;
 +   io_service_t svc=0;
 +   X5Status final_state;
 +   if(x5_discover(&svc,&final_state,X5_QUEUES))return 7;
@@ -428,13 +654,16 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
 +   if(argc!=3 || strcmp(argv[1],"x5-start") || strcmp(argv[2],"--acknowledge-device-writes"))return 2;
 +   if(open_kext())return 1;
 +   int rc=x5_start();
-+   IOServiceClose(conn);
-+   return rc;
++   const kern_return_t closed=IOServiceClose(conn);
++   if(rc)return rc;
++   if(closed)return 8;
++   return x5_receipt();
 +#else
 +   if(argc<2){fprintf(stderr,"mesboot x5-start | dump | claim\n");return 2;}
 +   if(open_kext())return 1;
 +   if(!strcmp(argv[1],"x5-start")){
 +      int rc=argc==2?x5_start():1;
++      if(!rc)rc=x5_receipt();
 +      if(rc)fprintf(stderr,"X5 start stopped at stage %d\n",rc);
 +      IOServiceClose(conn);return rc;
 +   }
@@ -448,7 +677,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     int all = !strcmp(argv[1], "all");
     if (getenv("MESBOOT_MC") && *getenv("MESBOOT_MC") == '1') use_mc = 1;
     if (!strcmp(argv[1], "db") && argc >= 4) { printf("db +0x%llx <- %llu kr=0x%x\n", strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0), db(strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0))); IOServiceClose(conn); return failed; }
-@@ -772,7 +979,10 @@
+@@ -772,7 +994,10 @@
        printf("claim -> kr 0x%x\n", check_io(IOConnectCallScalarMethod(conn, 113, in, 1, NULL, NULL), "claim"));
     }
     if (!strcmp(argv[1], "gfx")) {   // MES already running (after kiqsched): continue its ring where the last run left it
@@ -460,7 +689,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        printf("sched ring: wptr=%u seq=%llu\n", sch_wptr, (unsigned long long)sch_seq);
        gfx_via_mes();
     }
-@@ -784,4 +994,5 @@
+@@ -784,4 +1009,5 @@
     if (all || !strcmp(argv[1], "kiq")) kiq_test();
     IOServiceClose(conn);
     return failed;

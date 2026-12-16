@@ -190,9 +190,10 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
     else return activeHost->readVram(in,n,out,size);
     return 0;
 }
-extern "C" void IOServiceClose(unsigned conn){
+extern "C" int IOServiceClose(unsigned conn){
     assert(activeHost && conn==1);
     activeHost->gpu.x5Mes.release(activeHost);++activeHost->closed;
+    return activeHost->fault==51?1:0;
 }
 static int startMes(MesHost &host){
     assert(!activeHost);

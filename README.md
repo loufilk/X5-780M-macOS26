@@ -319,3 +319,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R278](docs/R278.md) Check the actual program addresses and all three dispatched transfer grids
 * [R279](docs/R279.md) Model 128-bit loads and stores between pending and retired submissions
 * [R280](docs/R280.md) Reject corrupted transfer IBs and mappings before any modeled store
+* [R281](docs/R281.md) Withhold scheduler receipts until close and final registry verification
