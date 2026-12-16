@@ -322,3 +322,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R281](docs/R281.md) Withhold scheduler receipts until close and final registry verification
 * [R282](docs/R282.md) Revalidate the unique provider after closing boot and direct ring clients
 * [R283](docs/R283.md) Bind an offline startup transcript to seven queue and Metal routes
+* [R284](docs/R284.md) Reject mixed startup, ring, RADV and Metal session evidence

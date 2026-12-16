@@ -42,6 +42,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
                                                       '64 context IDs accepted','CPU cache balanced','Hello refused 8','30 direct and proxy','Mesa binding pin refused'])
         run('darwin/test_pair',[runtime,darwin,base],['rejected 259'])
         run('native/test_results',[runtime/'pair.json'],['rejected 1099 malformed transcripts'])
+        run('native/test_session',[runtime/'pair.json'],['rejected 1148 corrupt records across 18 steps'])
         run('darwin/test_icd',[darwin],['rejected 15'])
         run('darwin/test_air',markers=['rejected 16'])
         pair=json.loads((runtime/'pair.json').read_text())
