@@ -1,0 +1,30 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -869,8 +869,10 @@
+       dev->core->bos[c.handle] = b;
+    pthread_mutex_unlock(&dev->core->bo_lock);
+    if (dup) {
+-      fprintf(stderr, "radv-darwin: kext returned BO handle %u twice\n", c.handle);
+-      (void)acd_kext_bo_free(dev->core->kext, c.handle);
++      /* A duplicate names the existing allocation. There is no unambiguous new
++       * kernel object here. Only close the local wrapper. Session teardown
++       * remains responsible for any unidentifiable allocation. */
++      fprintf(stderr, "radv-darwin: invalid or occupied BO handle %u\n", c.handle);
+       free(b);
+       return -EIO;
+    }
+@@ -1000,8 +1002,10 @@
+       dev->core->bos[c.handle] = b;
+    pthread_mutex_unlock(&dev->core->bo_lock);
+    if (dup) {
+-      fprintf(stderr, "radv-darwin: kext returned BO handle %u twice\n", c.handle);
+-      (void)acd_kext_bo_free(dev->core->kext, c.handle);
++      /* A duplicate names the existing allocation. There is no unambiguous new
++       * kernel object here. Only close the local wrapper. Session teardown
++       * remains responsible for any unidentifiable allocation. */
++      fprintf(stderr, "radv-darwin: invalid or occupied BO handle %u\n", c.handle);
+       free(b);
+       return -EIO;
+    }
