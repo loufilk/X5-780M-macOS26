@@ -112,3 +112,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R74](docs/R74.md) Reject 15 malformed ICD packages and symbol bindings
 * [R75](docs/R75.md) Register and recheck source-built runtime components
 * [R76](docs/R76.md) Locate the ICD relative to the active Metal bundle
+* [R77](docs/R77.md) Require the X5 native RADV contract before Metal initialization
