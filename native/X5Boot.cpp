@@ -41,11 +41,11 @@ int main(int argc, const char **argv){
         Device dev;
         Receipt r{};
         X5Layout layout{};
-        uint64_t state = 0;
-        if (!dev.connect() || !dev.number(CFSTR("phx-x5-startup"), state) || state > 2 ||
-            !dev.stable(state) || !BootClient(dev,r).probe(layout) || !dev.stable(state)) return 4;
-        printf("{\"mode\":\"probe\",\"state\":%llu,\"calls\":%u,\"firmware_writes\":0}\n",
-               (unsigned long long)state, r.calls);
+        if (!dev.connect() || !BootClient(dev,r).probe(layout) || !dev.phase(dev.initial.phase)) return 4;
+        const auto state=dev.initial.startup;
+        printf("{\"mode\":\"probe\",\"service\":%llu,\"parent\":%llu,\"epoch\":%llu,\"phase\":%u,\"state\":%llu,\"calls\":%u,\"firmware_writes\":0}\n",
+               (unsigned long long)dev.entry,(unsigned long long)dev.initial.parent,
+               (unsigned long long)dev.epoch,dev.initial.phase,(unsigned long long)state,r.calls);
         return 0;
     }
     // Explicit lab-only action, one connection, no automatic load, retry or reset.
@@ -55,12 +55,13 @@ int main(int argc, const char **argv){
         ImageSet images;
         if (!snapshot(argv[3], images)) return 3;
         Device dev;
-        if (!dev.connect() || !dev.epoch || !dev.stable(0)) return 4;
+        if (!dev.connect(X5_COLD,true) || !dev.stable(0)) return 4;
         Receipt r{};
-        const bool ok = BootClient(dev,r).start(images,dev.epoch) && dev.stable(2);
-        printf("{\"mode\":\"firmware\",\"epoch\":%llu,\"ok\":%s,\"calls\":%u,"
+        const bool ok = BootClient(dev,r).start(images,dev.epoch) && dev.phase(X5_FIRMWARE);
+        printf("{\"mode\":\"firmware\",\"service\":%llu,\"parent\":%llu,\"epoch\":%llu,\"ok\":%s,\"calls\":%u,"
                "\"failed_call\":%u,\"last_selector\":%u,\"io_result\":%u,"
                "\"chunks\":%u,\"bytes\":%u,\"loads\":%u,\"driver_if\":%u,\"pmfw\":%u}\n",
+               (unsigned long long)dev.entry,(unsigned long long)dev.initial.parent,
                (unsigned long long)r.epoch, ok ? "true" : "false", r.calls, r.failed,
                r.last, r.transport, r.chunks, r.bytes, r.loads, r.driver, r.pmfw);
         if (!ok) fputs("Startup state uncertain. Stop without retry or queue admission.\n",stderr);

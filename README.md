@@ -302,3 +302,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R261](docs/R261.md) Distinguish firmware completion, scheduler ownership and held devices
 * [R262](docs/R262.md) Link a read-only Darwin PCI and GPU readiness diagnostic
 * [R263](docs/R263.md) Verify typed registry parsing and PCI parent selection
+* [R264](docs/R264.md) Bind firmware and direct readback to the same live registry device

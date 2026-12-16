@@ -6,6 +6,7 @@
 #include <unistd.h>
 namespace x5ring {
 struct Darwin : x5client::Device {
+    bool connect(){return Device::connect(X5_QUEUES);}
     uint32_t exchange(uint32_t op,const uint64_t *in,uint32_t n,const void *data,size_t bytes,
                       uint64_t *out,uint32_t &count,void *dest,size_t *size){
         return IOConnectCallMethod(port,op,in,n,data,bytes,out,&count,dest,size);
@@ -26,9 +27,10 @@ int main(int argc,const char **argv){
     x5ring::Direct driver(port);
     const bool ok=driver.run(rounds);
     const auto &s=driver.trace;
-    printf("{\"mode\":\"direct-ib\",\"ok\":%s,\"epoch\":%llu,\"first\":%llu,\"last\":%llu,"
+    printf("{\"mode\":\"direct-ib\",\"service\":%llu,\"parent\":%llu,\"ok\":%s,\"epoch\":%llu,\"first\":%llu,\"last\":%llu,"
            "\"graphics\":%u,\"compute\":%u,\"submits\":%u,\"waits\":%u,\"passed\":%u,"
            "\"words\":%u,\"phase\":%u,\"mismatch\":%u,\"selector\":%u,\"io_result\":%u}\n",
+           (unsigned long long)port.entry,(unsigned long long)port.initial.parent,
            ok?"true":"false",(unsigned long long)s.epoch,(unsigned long long)s.first,
            (unsigned long long)s.last,s.graphics,s.compute,s.submits,s.waits,s.passed,
            s.passed*x5ring::words,s.phase,s.mismatch,driver.last,driver.io);

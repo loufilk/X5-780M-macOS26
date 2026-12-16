@@ -40,12 +40,53 @@ static void IOObjectRelease(unsigned obj){
 #include "X5Preflight.cpp"
 #undef main
 
+using io_connect_t=unsigned;
+using io_iterator_t=unsigned;
+enum {IO_OBJECT_NULL=0,PHXN_UC_TYPE=0x4e34384e,KERN_SUCCESS=0,kIOReturnNotOpen=1,kIOReturnNotReady=2};
+static unsigned opens,closes,afterOpen;
+static unsigned mach_task_self(){return 7;}
+static int IOServiceOpen(unsigned s,unsigned task,unsigned type,unsigned *p){
+    assert(s==1 && task==7 && type==PHXN_UC_TYPE && !*p);
+    if(afterOpen==1)return -1;
+    ++opens;*p=19;
+    if(afterOpen==2)regStage=2;
+    if(afterOpen==3)regFault=11;
+    if(afterOpen==4)ordinal=reads+10,mutation=3;
+    return 0;
+}
+static void IOServiceClose(unsigned p){assert(p==19 && opens>closes);++closes;}
+static int IOConnectCallMethod(unsigned port,unsigned op,const uint64_t *,unsigned,const uint8_t *,unsigned,
+                               uint64_t *out,uint32_t *n,void *,void *){
+    assert(port==19 && op==X5_SEL_LAYOUT && *n==4);
+    out[0]=0x800000000ull;out[1]=0x200000000ull;out[2]=out[3]=256<<20;
+    if(afterOpen==5)out[1]+=16<<20;
+    return 0;
+}
+#include "Device.hpp"
 static void clean(){
     for(unsigned n:refs)assert(!n);
     assert(!propLive && !parentLive);
-    ordinal=mutation=regFault=reads=inventoryCase=0;
+    assert(opens==closes);
+    ordinal=mutation=regFault=reads=inventoryCase=afterOpen=0;
 }
 int main(){
+    for(unsigned i=0;i<8;i++){
+        regStage=1;afterOpen=i;
+        {
+            x5client::Device d;
+            bool ok=d.connect(i==6?X5_QUEUES:X5_COLD,true);
+            assert(ok==(i==0 || i==5 || i==7));
+            if(ok){
+                uint32_t n=4;uint64_t out[4];
+                assert(d.stable(0) && !d.connect());
+                assert(d.call(X5_SEL_LAYOUT,nullptr,0,nullptr,0,out,n)==(i==5?kIOReturnNotReady:0));
+                regStage=2;assert(d.phase(X5_FIRMWARE) && !d.stable(0));
+            }
+        }
+        clean();
+    }
+    assert(opens==6 && closes==6);
+    puts("Eight connection, identity and live layout cases");
     unsigned failures=0;
     X5Status a{};
     for(regStage=0;regStage<=3;regStage++){
