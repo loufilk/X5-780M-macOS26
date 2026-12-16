@@ -154,3 +154,27 @@ static void queues(PhxBringup &g,unsigned index){
     submission(g);
     foreignFence(g,true);foreignFence(g,false);
 }
+
+static void watchdogIdle(PhxBringup &g,bool gfx){
+    auto &q=g.gq[gfx];
+    uint64_t va=0x20000;
+    uint32_t count=4;
+    g.hangCheck();
+    fakeTime+=10000000000ull;
+    const auto start=fakeTime;
+    auto ticket=post(g,gfx,&va,&count,1);
+    assert(q.lastProgress==start && q.lastDone<ticket);
+    fakeTime+=2000000000ull;
+    g.hangCheck();
+    assert(!g.aborts && q.lastProgress==start);
+    auto second=post(g,gfx,&va,&count,1);
+    assert(q.lastProgress==start);
+    fakeTime+=999999999ull;
+    g.hangCheck();
+    assert(!g.aborts && q.lastProgress==start);
+    complete(g,gfx,second);
+    fakeTime+=1;
+    g.hangCheck();
+    assert(g.gpuRetired()==second && !g.aborts && q.lastProgress==fakeTime);
+    puts("Watchdog excluded long idle time without resetting a live deadline");
+}

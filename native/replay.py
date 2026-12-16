@@ -10,7 +10,7 @@ from apply26 import patch_data,check,digest
 from firmware import slices
 PORT=['clearRing','pspWaitTos','pspRing','pspRunCmd','pspSubmit','fwStage','loadIpFw','pspCtl','pspRaw','smuPoll','smuMessage']
 
-PORT+=['rawFence', 'queueFence', 'adoptQueue']
+PORT+=['hangCheck','rawFence', 'queueFence', 'adoptQueue']
 
 PORT+=['ringPut', 'gpuSubmit', 'gpuRetired', 'gpuRetiredLocked']
 

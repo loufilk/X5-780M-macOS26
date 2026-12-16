@@ -20,6 +20,8 @@
 #include "Frame.inc"
 // Nanosecond host clock. Simulated scheduling delays consume the same budget.
 static uint64_t fakeTime=1,preempt=0,spins=0,sleeps=0;
+static int gHangMs=3000;
+static void nanoseconds_to_absolutetime(uint64_t t,uint64_t *out){*out=t;}
 static uint64_t mach_absolute_time(){return fakeTime;}
 static void absolutetime_to_nanoseconds(uint64_t t,uint64_t *out){*out=t;}
 #include "vm_memory.hpp"
@@ -84,6 +86,11 @@ struct PhxBringup {
     uint64_t ringMc{},ringOff{},cmdOff{},cmdMc{},fenceOff{},fenceMc{};
     uint64_t tmrOff{},tmrMc{},tmrSize{},fwBufOff{},fwBufMc{},fwBufSize{};
     uint32_t fenceCounter{},tail{},arg{},resp{},flushes{},posted{},startup{};
+    unsigned aborts=0,abortedVmid=0;
+    void killWaves(uint32_t vmid,bool all){
+        assert(gpuLock->held);
+        ++aborts;abortedVmid=all?UINT32_MAX:vmid;
+    }
     uint32_t requestedTmr=X5_TMR_LEN;
     uint32_t reject=0,drop=0,enableReply=1,queries=0;
     bool createTimeout=false;
@@ -331,6 +338,7 @@ int main(){
         assert(!g.mesState(&g,0,state) && x5_mes_state(state,1,X5_COMPLETE,3));
         assert(g.mesState(&g,1,state)==kIOReturnNotReady);
         clientTest(g,i);
+        watchdogIdle(g,i);
         vmTest(g);
     }
     puts("Posted and inspected both kernel PM4 routes, wrap and out-of-order retirement");
