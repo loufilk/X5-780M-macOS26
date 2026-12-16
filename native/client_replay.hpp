@@ -54,7 +54,13 @@ struct IOAccelPhxNativeClient {
     IOReturn externalMethod(uint32_t,IOExternalMethodArguments *,IOExternalMethodDispatch *,OSObject *,void *);
     IOReturn dispatchMethod(uint32_t,IOExternalMethodArguments *);
 #define X5_UNMODELED(name) IOReturn name(IOExternalMethodArguments *) {assert(false && #name);return kIOReturnUnsupported;}
-    X5_UNMODELED(doSurfGpuMark)
+    unsigned marks=0;
+    IOReturn doSurfGpuMark(IOExternalMethodArguments *a){
+        assert(owner->lifecycle.held && shape(a,2,1,0,0));
+        ++marks;
+        a->scalarOutput[0]=0;
+        return kIOReturnSuccess;
+    }
     X5_UNMODELED(doQueryInfo)
     IOReturn doReadRegs(IOExternalMethodArguments *);
     X5_UNMODELED(doTopology)

@@ -15,7 +15,12 @@ static void wakeReplay(PhxBringup &g){
     IOExternalMethodArguments hello{};
     hello.scalarInput=request;hello.scalarInputCount=2;
     hello.scalarOutput=sentinel;hello.scalarOutputCount=4;
-    unsigned refused=0;
+    uint64_t pair[]={131,1};
+    IOExternalMethodArguments mark{};
+    mark.scalarInput=pair;mark.scalarInputCount=2;
+    mark.scalarOutput=sentinel;mark.scalarOutputCount=1;
+    unsigned refused=0,staleMarks=0;
+    assert(first.route(PHXN_SEL_SURF_GPU_MARK,mark)==kIOReturnNotReady && !first.marks);
     auto stale=[&]{
         const auto retired=g.gSeq;
         const auto flush=g.flushes;
@@ -28,6 +33,12 @@ static void wakeReplay(PhxBringup &g){
         assert(first.submit(nullptr,0,sentinel[0])==kIOReturnNotReady);
         for(auto n:sentinel)assert(n==0xcab4);
         assert(first.x5Opened==1 && g.flushes==flush && g.gSeq==retired);
+        for(auto pending:{0,1}){
+            pair[1]=pending;
+            assert(first.route(PHXN_SEL_SURF_GPU_MARK,mark)==kIOReturnNotReady);
+            assert(sentinel[0]==0xcab4 && first.marks==2);
+            ++staleMarks;
+        }
         refused+=5;
     };
     for(unsigned cycle=0;cycle<4;cycle++){
@@ -46,8 +57,20 @@ static void wakeReplay(PhxBringup &g){
         assert(!rc);
         host.verify();
         assert(g.queuePublished && g.gpuReady() && host.writes==77724);
-        if(!cycle)assert(!first.route(PHXN_SEL_HELLO,hello) && first.x5Opened==1);
-        else stale();
+        if(!cycle){
+            assert(first.route(PHXN_SEL_SURF_GPU_MARK,mark)==kIOReturnNotReady && !first.marks);
+            assert(!first.route(PHXN_SEL_HELLO,hello) && first.x5Opened==1);
+            for(auto pending:{1,0}){
+                pair[1]=pending;
+                IOLockLock(first.lock);
+                assert(!first.externalMethod(PHXN_SEL_SURF_GPU_MARK,&mark,nullptr,nullptr,nullptr));
+                IOLockUnlock(first.lock);
+            }
+            assert(first.marks==2 && !first.owner->lifecycle.held);
+            g.vmFaulted=true;
+            assert(first.route(PHXN_SEL_SURF_GPU_MARK,mark)==kIOReturnNotReady && first.marks==2);
+            g.vmFaulted=false;
+        }else stale();
         IOAccelPhxNativeClient current(g);
         assert(!current.progress(sentinel) && sentinel[X5_P_EPOCH]==epoch && !sentinel[X5_P_SUBMIT]);
         assert(g.vmidAlloc()==1);
@@ -69,6 +92,8 @@ static void wakeReplay(PhxBringup &g){
         stale();
         assert(g.vmidFree(1,base+2));
     }
+    assert(staleMarks==28);
+    fprintf(stderr,"28 stale surface marks blocked, two lock-independent marks delivered\n");
     assert(refused==70 && g.gSeq==UINT32_MAX+6ull);
     fprintf(stderr,"70 stale operations rejected across 32-bit fence rollover\n");
     puts("Four firmware and scheduler generations, eight queue submissions, hardware=false");
