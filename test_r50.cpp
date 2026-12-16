@@ -186,8 +186,11 @@ int main(){
     }
     {
         unsigned mask=0,step=0;
-        assert(x5::drain([&]{return step==0?3u:step==1?2u:0u;},[&]{return ++step<2;},mask));
+        assert(x5::drain([&]{return step==0?3u:step==1?2u:0u;},[&]{return ++step<=2;},mask));
         assert(step==2 && !mask);
+        step=0;
+        assert(!x5::drain([&]{return step<2?3u:0u;},[&]{return ++step<2;},mask));
+        assert(mask==3 && step==2);
         assert(!x5::drain([]{return 1u;},[]{return false;},mask) && mask==1);
     }
     {

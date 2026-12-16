@@ -53,6 +53,8 @@ struct PhxBringup:IOService {
     uint64_t rawFence(const Queue &q)const{
         assert(gpuLock->held && lifecycleLock->held && isSleeping);
         ++sim.fenceReads;
+        sim.now+=sim.fenceDelay;
+        if(sim.now<sim.readyAt)return 0;
         return q.fence;
     }
     void clearRing(){ringMc=0;setProperty("phx-x5-startup",0ull,32);}
@@ -174,6 +176,25 @@ static void sleep_case(unsigned mode){
     d.stop(&dev);d.free();dev.balanced();assert(!sim.live && !sim.pm);
     sim={};
 }
+static void deadlines(){
+    for(unsigned n=0;n<5;n++){
+        IOPCIDevice dev;PhxBringup d;
+        assert(d.start(&dev) && d.x5Queues.accept(0));
+        d.gq[0].ready=true;d.gSeq=d.gq[0].fence=d.x5Last[0]=3;
+        if(n==0)sim.readyAt=19000000;
+        if(n==1)sim.readyAt=20000000;
+        if(n==2){sim.readyAt=1;sim.pauseExtra=99000000;}
+        if(n==3)sim.fenceDelay=20000000;
+        if(n==4)sim.fenceDelay=19999999;
+        assert(!d.setPowerState(0,&dev));
+        const bool timeout=n!=0 && n!=4;
+        assert(d.props.at("phx-x5-drain-timeout")==timeout);
+        assert(d.vmFaulted==timeout && d.x5Queues.epoch()==(timeout?0:2));
+        assert(sim.fenceReads==(n<=1?20u:1u));
+        if(n==1 || n==2)assert(d.props.at("phx-x5-drain-pending")==1);
+        d.stop(&dev);d.free();dev.balanced();sim={};
+    }
+}
 static void deferred(){
     IOPCIDevice dev;
     PhxBringup d;assert(d.start(&dev));watchedGpu=d.gpuLock;
@@ -227,6 +248,8 @@ static void tick_case(){
     sim={};
 }
 int main(){
+    deadlines();
+    puts("Five suspend deadlines, no final poll after expiration");
     deferred();
     puts("Seven closed retirement states, ordered release and retry");
     tick_case();

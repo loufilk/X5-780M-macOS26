@@ -409,3 +409,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R360](docs/R360.md) Qualify the same 3D kernel through translation, packet replay and hardware readback
 * [R361](docs/R361.md) Serialize watchdog rearming with suspend and driver stop
 * [R362](docs/R362.md) Skip fence sampling when no client can retire
+* [R363](docs/R363.md) Do not repoll a queue after the suspend drain budget expires

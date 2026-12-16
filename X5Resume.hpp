@@ -8,7 +8,7 @@ inline bool drain(Read pending,Pause pause,unsigned &mask){
     for(;;){
         mask=pending();
         if(!mask)return true;
-        if(!pause()){mask=pending();return !mask;}
+        if(!pause())return false;
     }
 }
 struct Aperture {uint64_t base,length;};

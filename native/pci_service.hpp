@@ -26,7 +26,7 @@ template<class... T> static void IOLog(T...){}
 struct Scenario {
     bool off{},badParent{},inactive{},blackout{},badPm{},noTimer{};
     unsigned live{},nlock{},badLock{},reads{},badRead{},configWrites{},published{},events{},pm{};
-    uint64_t now=0;
+    uint64_t now=0,readyAt=0,pauseExtra=0,fenceDelay=0;
     uint32_t flush=0x1000;
     unsigned fenceReads=0,cancels=0,waits=0;
     int badMap=-1,badVirtual=-1,badResource=-1;
@@ -51,7 +51,7 @@ static void IOLockLock(Lock *l){IORWLockWrite(l);}
 static void IOLockUnlock(Lock *l){IORWLockUnlock(l);}
 static uint64_t mach_absolute_time(){return sim.now;}
 static void absolutetime_to_nanoseconds(uint64_t now,uint64_t *ns){*ns=now;}
-static void IOSleep(unsigned ms){sim.now+=ms*1000000ull;}
+static void IOSleep(unsigned ms){sim.now+=ms*1000000ull+sim.pauseExtra;}
 #define bzero(ptr,len) memset(ptr,0,len)
 using thread_call_t=bool *;
 using thread_call_param_t=void *;
