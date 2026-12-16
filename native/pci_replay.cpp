@@ -178,6 +178,25 @@ static void sleep_case(unsigned mode){
     d.stop(&dev);d.free();dev.balanced();assert(!sim.live && !sim.pm);
     sim={};
 }
+static void early_firmware(){
+    for(unsigned mode=0;mode<11;++mode){
+        IOPCIDevice dev;PhxBringup d;assert(d.start(&dev));
+        auto &fw=d.x5Fw;
+        assert(!d.ringMc && fw.begin(&dev));
+        const unsigned ack=mode<8?mode%4:mode-8;
+        const unsigned msg[]={3,2,0x16};
+        for(unsigned i=0;i<ack;++i)assert(fw.acknowledge(&dev,msg[i],i==2,1,1));
+        if(mode>=8)assert(!fw.acknowledge(&dev,msg[ack],ack==2,0,0));
+        else if(mode>=4)fw.close(&dev);
+        const unsigned state=mode>=4?X5_INTERRUPTED:X5_RESERVED;
+        assert(fw.state()==state && fw.smu()==ack);
+        assert(!d.setPowerState(0,&dev) && !d.setPowerState(1,&dev));
+        assert(d.props.at("phx-x5-start-interrupted") && d.props.at("phx-x5-drain-failed"));
+        assert(!d.x5Queues.epoch() && !*d.hangCall && d.isSleeping && d.vmFaulted);
+        assert(!sim.fenceReads && fw.state()==state && fw.smu()==ack);
+        d.stop(&dev);d.free();dev.balanced();sim={};
+    }
+}
 static void wake_samples(){
     for(unsigned n=0;n<18;n++){
         IOPCIDevice dev;PhxBringup d;assert(d.start(&dev));
@@ -286,6 +305,8 @@ static void tick_case(){
     sim={};
 }
 int main(){
+    early_firmware();
+    puts("Eleven boot interruptions before PSP ring allocation held");
     wake_samples();
     puts("Eighteen unstable wake snapshots held, then stable retries allowed");
     mapping_loss();
