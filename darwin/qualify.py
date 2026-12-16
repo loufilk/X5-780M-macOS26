@@ -28,7 +28,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('native/firmware',[archive],['60 failures blocked'])
         run('native/replay',[base,archive],['35 hardware writes 0','Eight VMIDs','42 command failures'])
         run('native/mes_replay',[base,archive],['77731 words, 367 uploads','fault cases passed 16'])
-        run('native/metal_queue',[base,include],['Ten Metal queue outcomes','Async upload lifetime checks',
+        run('native/metal_queue',[base,include],['Twelve Metal allocation cases','Ten Metal queue outcomes','Async upload lifetime checks',
                                                  'Seven fallback image and five sparse binding cases'])
         run('darwin/transport',[darwin/'mesa',base],['134 checks, 0 failures','8192 timeline','3300 sequence',
                                                       '20 split interruption','257 split sizes'])
@@ -46,6 +46,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         bridge=run('darwin/bridge',[fixture,include,base,archive],structured=True)
         check(len(vk['passed'])==13 and not vk['hardware'] and not bridge['hardware'] and
               bridge['plugin_submits']==70 and len(shader['aco'])>=7,'fixture coverage')
+        check(bridge['plugin_pools']==dict(allocated_buffers=70,pool_reuses=67,pools_destroyed=3),'pool coverage')
         routes=bridge['results']
         totals={k:sum(entry[k] for entry in routes.values()) for k in
                 ('graphics','compute','ibs','user_fences','waits','maps','pages')}
@@ -61,10 +62,11 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
             check(capture['plugin_submits']==70 and capture['result']==capture['dedicated'] and
                   capture['direct_control'] and all(capture['translation'][k]==pair['translation'][k]
                   for k in ('source','vert','frag','comp')),'hardware/reference mismatch')
-            reference=dict(driver='Windows Vulkan',plugin_submits=70,soak_words=2113536,per_mode=capture['result'])
+            check(capture['plugin_pools']==bridge['plugin_pools'],'reference pool coverage')
+            reference=dict(driver='Windows Vulkan',plugin_pools=capture['plugin_pools'],plugin_submits=70,soak_words=2113536,per_mode=capture['result'])
         return dict(schema=1,macos_executed=False,driver=driver['sha256'],plugin=pair['plugin']['sha256'],
                     exports=driver['exports'],metal_entries=sum(pair['dispatch']['by_scope'].values()),
-                    mock=dict(totals=totals,routes=routes,plugin_submits=70,aco_records=len(shader['aco']),
+                    mock=dict(totals=totals,routes=routes,plugin_pools=bridge['plugin_pools'],plugin_submits=70,aco_records=len(shader['aco']),
                               fixture_cases=len(vk['passed'])),physical_reference=reference,completed=completed)
 
 if __name__=='__main__':

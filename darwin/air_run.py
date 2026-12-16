@@ -23,6 +23,9 @@ def trial(tmp,plugin=None,proof=None):
         import re
         p=subprocess.run([tmp/'trial.exe'],env={**env,**options},cwd=tmp,timeout=60,capture_output=True,text=True)
         check(not p.returncode,p.stderr[-1200:])
+        pools=re.findall(r'X5 NVMTL pools (\d+) reused (\d+) drained (\d+)',p.stderr)
+        expected=('35','33','2') if options else ('35','34','1')
+        check(pools==([expected] if plugin else []),'unexpected command pool lifetime')
         calls=[int(n) for n in re.findall(r'X5 NVMTL queue (\d+)',p.stderr)]
         check(calls==(list(range(1,36)) if plugin else []),'unexpected plugin submit trace '+str(calls[-3:]))
         return json.loads(p.stdout)
@@ -35,7 +38,8 @@ def trial(tmp,plugin=None,proof=None):
         # Reuse one compiled shader set for both execution paths.
         direct=trial(tmp,None,proof)
         check(result==direct['result'] and dual==direct['dedicated'],'plugin versus direct mismatch')
-    return dict(backend='Windows Vulkan',plugin_submits=70 if plugin else 0,direct_control=bool(plugin),
+    return dict(backend='Windows Vulkan',plugin_submits=70 if plugin else 0,
+                plugin_pools=dict(allocated_buffers=70,pool_reuses=67,pools_destroyed=3) if plugin else None,direct_control=bool(plugin),
                 translation=proof,result=result,dedicated=dual)
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)

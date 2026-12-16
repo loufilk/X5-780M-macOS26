@@ -42,6 +42,8 @@ def bridge(work,include,base,archive):
             check(waits and all(t<=e<=gfx+compute for t,e in waits),'wait did not reach the replay')
             check(all(e[3]==1 for e in events),'user fence not attached')
             if exe.stem=='gpu26':
+                pools=re.findall(r'X5 NVMTL pools (\d+) reused (\d+) drained (\d+)',log)
+                check(pools==[('35','33','2') if compute else ('35','34','1')],'command pool lifetime')
                 client=[int(x) for x in re.findall(r'X5 NVMTL queue (\d+)',log)]
                 check(client==list(range(1,36)),'missing plugin submissions')
             startup=re.findall(r'X5 kernel startup (\d+) dwords (\d+) uploads (\d+) registers',log)
@@ -62,5 +64,6 @@ def bridge(work,include,base,archive):
         shader=build(ROOT/'gpu26.cpp',['-DX5_DIRECT','-DX5_MOCK','-DX5_PLUGIN_QUEUE'],[plugin])
         result['render']=case(shader,{},35,0,'"untouched":true')
         result['dedicated']=case(shader,{'X5_TEST_COMPUTE':'1'},32,3,'"untouched":true')
-        return dict(hardware=False,plugin_submits=70,transport='RADV to replayed client and queues',results=result)
+        return dict(hardware=False,plugin_submits=70,
+                plugin_pools=dict(allocated_buffers=70,pool_reuses=67,pools_destroyed=3),transport='RADV to replayed client and queues',results=result)
 if __name__=='__main__':print(json.dumps(bridge(*(Path(x).resolve() for x in sys.argv[1:]))))

@@ -38,14 +38,31 @@ static int verdict=1;
 static const char *getprogname(void){return "WindowServer";}
 static void nvlog(const char *fmt,...){(void)fmt;}
 static void nvmtl_subwho_note(const char *who,int event){(void)who;(void)event;}
-static void nvmtl_cmd_retire(nvk_cmdbuf *c){assert(c->cb);++retired;c->cb=NULL;}
+static void x5_command_release(nvk_cmdbuf *c,int keep);
+static void nvmtl_cmd_retire(nvk_cmdbuf *c){
+    assert(c->cb);
+#ifdef X5_UNIT
+    c->cb=NULL;
+#else
+    assert(c->pool && !c->timing_pool);
+    x5_command_release(c,1);
+    assert(!c->pool && !c->cb);
+#endif
+    ++retired;
+}
 static int nvmtl_counter_flush(nvk_cmdbuf *c){(void)c;return 0;}
 static int nvmtl_counter_reset_finish(nvk_cmdbuf *c,VkCommandBuffer *cb){(void)c;*cb=NULL;return 0;}
 static nvmtl_gpu_clock nvmtl_clock_snapshot(void){return (nvmtl_gpu_clock){0};}
 uint64_t nvmtl_perf_now(void){return 0;}
 static void nvmtl_perf_submit(unsigned n,const uint64_t *times){(void)n;(void)times;}
 static int nvmtl_prologue_on(void){return 1;}
-static int nvmtl_keep_on(void){return !!witness;}
+static int nvmtl_keep_on(void){
+#ifdef X5_UNIT
+    return !!witness;
+#else
+    return 1;
+#endif
+}
 static uint32_t nvmtl_wit_record(nvk_cmdbuf *c){(void)c;return witness;}
 static int nvmtl_keep_verdict(uint32_t seq){assert(seq==witness);return verdict;}
 static void nvmtl_wit_control(uint32_t seq){assert(seq==witness);}
@@ -136,6 +153,7 @@ static void exercise(enum Fault mode){
     }
 }
 #include "queue_extra.h"
+#include "command_pool.h"
 #include "AsyncFinish.inc"
 static unsigned stage_released;
 void nvmtl_vk_buffer_destroy(nvk_buffer *b){assert(b && g_state==1);++stage_released;}
@@ -159,22 +177,49 @@ int main(void){
     assert(g_cmd_submitted==6 && g_pre_fail==1);
     async_case(OK);async_case(LOST);async_case(STALL);
     auxiliary();
+    allocation_cases();
     puts("Async upload lifetime checks passed");
     puts("Ten Metal queue outcomes checked with simulated Vulkan responses");
 }
 #else
-// One serial test client per executable. Vulkan owns the actual handles.
-int x5_plugin_submit(VkDevice dev,VkQueue queue,VkCommandBuffer command,PFN_vkGetDeviceProcAddr gdpa){
-    if(!dev || !queue || !command || !gdpa || g_state!=1)return -1;
-    g_dev=dev;g_queue=queue;
+#include "command_pool.h"
+// Host fixture only. One sequential owner. The production plugin uses a single family.
+static nvk_cmdbuf enc;
+static unsigned allocated,reuses,drained;
+static void drain(void){
+    while(g_keep_npool){
+        pvkDestroyCommandPool(g_dev,g_keep_pool[--g_keep_npool],NULL);
+        ++drained;
+    }
+}
+int x5_plugin_begin(VkDevice dev,VkQueue queue,uint32_t family,VkCommandBuffer *command,PFN_vkGetDeviceProcAddr gdpa){
+    if(!dev || !queue || !command || !gdpa || g_state!=1 || enc.cb || (g_dev && g_dev!=dev))return -1;
+    if(g_qfam!=family)drain();
+    g_qfam=family;g_dev=dev;g_queue=queue;
 #define BIND(name) do { pvk##name=(PFN_vk##name)gdpa(dev,"vk" #name); if(!pvk##name)return -1; } while(0)
+    BIND(CreateCommandPool);BIND(DestroyCommandPool);BIND(AllocateCommandBuffers);
+    BIND(FreeCommandBuffers);BIND(BeginCommandBuffer);
     BIND(QueueBindSparse);BIND(QueueSubmit);BIND(EndCommandBuffer);BIND(CreateFence);BIND(DestroyFence);
     BIND(WaitForFences);BIND(CmdPipelineBarrier);BIND(CmdWriteTimestamp);
     BIND(GetQueryPoolResults);BIND(DestroyQueryPool);
 #undef BIND
-    nvk_cmdbuf c={0};c.cb=command;
+    reuses+=g_keep_npool!=0;
+    if(nvmtl_vk_cmd_begin(NULL,&enc) || !enc.cb || !enc.pool)return -1;
+    ++allocated;
+    *command=enc.cb;
+    return 0;
+}
+int x5_plugin_close(void){
+    drain();
+    if(enc.cb || enc.pool || retired!=35 || allocated!=retired || g_cmd_begun!=retired ||
+       (drained!=1 && drained!=2) || allocated-reuses!=drained)return -1;
+    fprintf(stderr,"X5 NVMTL pools %u reused %u drained %u\n",allocated,reuses,drained);
+    return 0;
+}
+int x5_plugin_submit(VkQueue queue,VkCommandBuffer command){
+    if(!command || enc.cb!=command || !enc.pool || g_queue!=queue || g_state!=1)return -1;
     nvmtl_inflight f;
-    int result=nvmtl_vk_submit_begin_at(&c,&f,"X5 graphics fixture");
+    int result=nvmtl_vk_submit_begin_at(&enc,&f,"X5 graphics fixture");
     if(!result)result=nvmtl_vk_submit_finish(&f);
     if(result || g_cmd_submitted!=retired || g_submit_waits!=retired)return -1;
     fprintf(stderr,"X5 NVMTL queue %u\n",retired);

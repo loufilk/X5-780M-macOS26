@@ -5,7 +5,9 @@
 #endif
 #include <vulkan/vulkan.h>
 #ifdef X5_PLUGIN_QUEUE
-extern "C" int x5_plugin_submit(VkDevice,VkQueue,VkCommandBuffer,PFN_vkGetDeviceProcAddr);
+extern "C" int x5_plugin_begin(VkDevice,VkQueue,uint32_t,VkCommandBuffer *,PFN_vkGetDeviceProcAddr);
+extern "C" int x5_plugin_submit(VkQueue,VkCommandBuffer);
+extern "C" int x5_plugin_close(void);
 #endif
 #include <array>
 #include <utility>
@@ -44,6 +46,9 @@ struct Trial {
     VkPhysicalDeviceProperties props{};
     bool control=false;
     VkQueue asyncQueue{};
+#ifdef X5_PLUGIN_QUEUE
+    uint32_t family{},asyncFamily{};
+#endif
     VkCommandBuffer asyncBuffer{};
     VkCommandPool asyncPool{};
     bool dedicated() const {
@@ -58,7 +63,11 @@ struct Trial {
     void switchEngine(){
         if(!dedicated())return;
         std::swap(queue,asyncQueue);
+#ifdef X5_PLUGIN_QUEUE
+        std::swap(family,asyncFamily);
+#else
         std::swap(cb,asyncBuffer);
+#endif
     }
     ~Trial(){
 #ifdef X5_DIRECT
@@ -70,9 +79,9 @@ struct Trial {
 #endif
         if(d){
             vkDeviceWaitIdle(d);
-            vkDestroyFence(d,fence,nullptr);
+            if(fence)vkDestroyFence(d,fence,nullptr);
             if(asyncPool)vkDestroyCommandPool(d,asyncPool,nullptr);
-            vkDestroyCommandPool(d,pool,nullptr);
+            if(pool)vkDestroyCommandPool(d,pool,nullptr);
             vkDestroyPipeline(d,pipe,nullptr);
             vkDestroyImageView(d,view,nullptr);
             vkDestroyImage(d,image,nullptr);
@@ -152,6 +161,13 @@ struct Trial {
         bind_device(d);
 #endif
         vkGetDeviceQueue(d,q,0,&queue);
+#ifdef X5_PLUGIN_QUEUE
+        family=q;asyncFamily=indices[1];
+        if(dedicated()){
+            vkGetDeviceQueue(d,asyncFamily,0,&asyncQueue);
+            require(asyncQueue && asyncQueue!=queue,"compute queue identity");
+        }
+#else
         VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pi.queueFamilyIndex=q;pi.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
         OK(vkCreateCommandPool(d,&pi,nullptr,&pool));
@@ -168,6 +184,7 @@ struct Trial {
         }
         VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
         OK(vkCreateFence(d,&fi,nullptr,&fence));
+#endif
         VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         bi.size=bytes;bi.usage=VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT;
         if(dedicated()){
@@ -331,15 +348,20 @@ struct Trial {
 #endif
     void begin(){
         memset(ptr,0xa5,bytes);
+#ifdef X5_PLUGIN_QUEUE
+        require(!x5_plugin_begin(d,queue,family,&cb,vkGetDeviceProcAddr),"plugin allocate");
+#else
         OK(vkResetFences(d,1,&fence));OK(vkResetCommandBuffer(cb,0));
         VkCommandBufferBeginInfo start{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         OK(vkBeginCommandBuffer(cb,&start));
+#endif
     }
     void finish(VkPipelineStageFlags src,VkAccessFlags access){
         VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};mb.srcAccessMask=access;mb.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
         vkCmdPipelineBarrier(cb,src,VK_PIPELINE_STAGE_HOST_BIT,0,1,&mb,0,nullptr,0,nullptr);
 #ifdef X5_PLUGIN_QUEUE
-        require(!x5_plugin_submit(d,queue,cb,vkGetDeviceProcAddr),"plugin queue");
+        require(!x5_plugin_submit(queue,cb),"plugin queue");
+        cb=nullptr;
 #else
         OK(vkEndCommandBuffer(cb));VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount=1;submit.pCommandBuffers=&cb;
@@ -405,6 +427,9 @@ int main(){
         t.switchEngine();
         if(t.dedicated())std::fprintf(stderr,"Dedicated compute dispatches verified by fence\n");
         t.offscreen();
+#ifdef X5_PLUGIN_QUEUE
+        require(!x5_plugin_close(),"plugin command pools");
+#endif
 #ifdef X5_MOCK
         require(t.recorded==35 && b==32 && c==64,"record count");
         std::printf("{\"hardware\":false,\"submissions\":35,\"dispatches\":3,\"clears\":16,\"draws\":16,\"untouched\":true}\n");

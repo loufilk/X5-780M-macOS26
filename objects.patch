@@ -516,7 +516,35 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  }
  - (id<MTLComputeCommandEncoder>)computeCommandEncoder {
      NVMTLComputeCommandEncoder *e = [NVMTLComputeCommandEncoder new]; e->_cb = self; _nEnc++; return e;
-@@ -5531,6 +5822,9 @@
+@@ -5287,22 +5578,16 @@
+     dispatch_semaphore_t cap = nil;
+     if (nvmtl_async_commit_on()) {
+         @synchronized ([NVMTLCommandQueue class]) { if (!_capacity) _capacity = dispatch_semaphore_create(_capacityCount ? _capacityCount : 64); cap = _capacity; }
++        if (!cap) return nil;
+         dispatch_semaphore_wait(cap, DISPATCH_TIME_FOREVER);
+     }
+     NVMTLCommandBuffer *cb = [NVMTLCommandBuffer new];
+     if (!cb) { if (cap) dispatch_semaphore_signal(cap); return nil; }
+     cb->_queue = self; cb->_capacityHeld = cap != nil;
+-    // The resource set exists from the start. Every encoder used to create it on first use
+-    // (`if (!cb->_resources) cb->_resources = [NVMTLResSet new]`), and encoders of one command buffer run on several
+-    // threads (parallel render encoders, CoreAnimation's async render queue): two threads both saw nil, the second
+-    // store released the set the first was adding to, and the app died in -[NVMTLResSet addObject:] (__rehash on a freed
+-    // member) or in its -dealloc - about 14 Macs from 1.15 to 2.0.1 (NotificationCenter, Music, mediaanalysisd, games).
+-    // The set itself takes a lock for every operation; only its creation was unguarded. The first-use checks now never fire.
+-    cb->_resources = [NVMTLResSet new];
+-    if (nvmtl_vk_cmd_begin(&_q, &cb->_c)) {
+-        // WindowServer asserts on this nil ("Failed to get a MTLCommandBuffer"); the cause is the "vk: command buffer
+-        // refused" line just above, and for a disabled backend the "disabling backend" line before it.
+-        nvlog("queue: command buffer begin FAILED in %s - the caller gets nil", getprogname());
++    // -init creates the resource set once, before any encoder can observe it.
++    // Release the token immediately on refusal even inside a long autorelease pool.
++    if (!cb->_resources || nvmtl_vk_cmd_begin(&_q, &cb->_c)) {
++        [cb nvmtlReleaseCapacity];
+         return nil;
+     }
+     return cb;
+@@ -5531,6 +5816,9 @@
  - (void)useHeaps:(const id<MTLHeap> __unsafe_unretained [])h count:(NSUInteger)n stages:(MTLRenderStages)st {}
  @end
  @implementation NVMTLParallelRenderCommandEncoder
@@ -526,7 +554,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (id<MTLRenderCommandEncoder>)renderCommandEncoder {
      NVMTLDeferredRenderCommandEncoder *s = [NVMTLDeferredRenderCommandEncoder alloc];
      s->_owner = self; s->_inv = [NSMutableArray new];
-@@ -5597,7 +5891,7 @@
+@@ -5597,7 +5885,7 @@
                      case NVP_DRAW3:
                          [real drawPrimitives:(MTLPrimitiveType)c->i0 vertexStart:(NSUInteger)c->u0
                                   vertexCount:(NSUInteger)c->u1]; n++; break;
@@ -535,7 +563,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
                      case NVP_USERES3: [real useResource:(__bridge id)c->o0 usage:(MTLResourceUsage)c->u0 stages:(MTLRenderStages)c->u1]; n++; break;
                      case NVP_VBYTES:  [real setVertexBytes:c->p0 length:(NSUInteger)c->u0 atIndex:(NSUInteger)c->u1]; n++; break;
                      case NVP_FBYTES:  [real setFragmentBytes:c->p0 length:(NSUInteger)c->u0 atIndex:(NSUInteger)c->u1]; n++; break;
-@@ -5701,6 +5995,9 @@
+@@ -5701,6 +5989,9 @@
  @end
  
  @implementation NVMTLAccelerationStructureCommandEncoder

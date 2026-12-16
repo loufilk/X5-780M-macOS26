@@ -213,3 +213,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R175](docs/R175.md) Qualify paired Darwin and Windows builds with an explicit physical control
 * [R176](docs/R176.md) Carry retired and per-engine progress across every native probe sample
 * [R177](docs/R177.md) Verify ordered Vulkan and Metal probe transcripts offline
+* [R178](docs/R178.md) Exercise the Metal command pool from allocation through confirmed retirement

@@ -14,7 +14,7 @@ def prepare_queue(base,tmp):
         if key:data=patch_data(key,name,data)
         check(digest(data)==pins[relative],'unexpected Metal input '+name)
         return data
-    for name in ['nvmtl_vk.h','nvmtl_sample_positions.h','nvmtl_sampler_desc.h']:
+    for name in ['nvmtl_vk.h','nvmtl_cmd_refusal.h','nvmtl_sample_positions.h','nvmtl_sampler_desc.h']:
         (tmp/name).write_bytes(load(name,'sampler' if name=='nvmtl_vk.h' else None))
     src=load('nvmtl_vk.c','metal').decode()
     def one(pattern):
@@ -25,6 +25,10 @@ def prepare_queue(base,tmp):
             one(r'^struct nvmtl_inflight \{ nvk_cmdbuf [^\n]*\};')]
     methods=[one(r'^(?:static )?(?:int|void|long|VkResult) '+key+r'\([^;{]*\)\s*\{.*?^\}')
              for key in ['x5_queue_issue','nvmtl_gpu_wait_budget_ms','nvmtl_pre_drop','nvmtl_vk_submit_begin_at','nvmtl_vk_submit_finish']]
+    setup=[one(r'^(?:static )?(?:int|void|VkResult|VkCommandPool) '+key+r'\([^;{]*\)\s*\{.*?^\}')
+           for key in ['nvmtl_opaque_AllocateCommandBuffers','nvmtl_keep_pool_pop','nvmtl_keep_pool_push',
+                       'nvmtl_cmd_refused','nvmtl_vk_cmd_begin','x5_command_release']]
+    (tmp/'CommandPool.inc').write_text('\n'.join(setup)+'\n',encoding='utf8')
     extra=[one(r'^static int '+name+r'\([^;{]*\)\s*\{.*?^\}')
            for name in ['nvmtl_vk_zero_dummies','nvmtl_vk_sparse_bind']]
     (tmp/'ExtraSubmits.inc').write_text('\n'.join(extra)+'\n',encoding='utf8')
