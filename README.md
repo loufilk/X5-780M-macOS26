@@ -184,3 +184,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R146](docs/R146.md) Require an engine-local completion value inside the active fence window
 * [R147](docs/R147.md) Drive the original user client submit, mapping coverage, fence and wait code
 * [R148](docs/R148.md) Connect RADV directly to the replayed client and both kernel rings
+* [R149](docs/R149.md) Return the original wait selector results through the host RADV transport

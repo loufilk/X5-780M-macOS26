@@ -1,0 +1,19 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_mock.c
++++ b/src/amd/common/darwin/ac_darwin_mock.c
+@@ -460,6 +460,14 @@
+       m->hung = true;
+       pthread_mutex_unlock(&m->lock);
+       return kr;
++   }
++   if (getenv("X5_MOCK_REPLAY")) {
++      typedef int (*wait_fn)(uint64_t, uint64_t, uint64_t *);
++      union { FARPROC proc; wait_fn fn; } hook;
++      hook.proc = GetProcAddress(GetModuleHandleW(NULL), "x5_wait_host");
++      int ok = hook.proc && hook.fn(target, emitted, sout);
++      pthread_mutex_unlock(&m->lock);
++      return ok ? ACD_KR_SUCCESS : ACD_KR_BAD_ARGUMENT;
+    }
+    if (timeout_ns > N48N_WAIT_CAP_NS)
+       timeout_ns = N48N_WAIT_CAP_NS;

@@ -65,3 +65,13 @@ uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigne
             (unsigned long long)seq,unsigned(!gfx),h.num_ibs,unsigned(memory!=nullptr));
     return seq;
 }
+
+extern "C" __declspec(dllexport)
+int x5_wait_host(uint64_t target,uint64_t issued,uint64_t *out){
+    auto &s=standIn();
+    if(!out || issued!=s.client.emitted || target>issued || s.client.wait(target,out)!=kIOReturnSuccess)
+        return 0;
+    if(out[0] || out[1]!=issued || out[2]!=issued)return 0;
+    fprintf(stderr,"X5 replay waited %llu of %llu\n",(unsigned long long)target,(unsigned long long)issued);
+    return 1;
+}

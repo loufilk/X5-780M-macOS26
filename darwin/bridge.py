@@ -35,7 +35,10 @@ def bridge(work,include,base,archive):
             events=[list(map(int,m)) for m in re.findall(r'X5 replay submit (\d+) engine (\d+) ibs (\d+) fence (\d+)',log)]
             check([e[0] for e in events]==list(range(1,gfx+compute+1)),'noncontiguous submission')
             check(sum(e[1] for e in events)==compute and all(1<=e[2]<=64 for e in events),'unexpected route')
-            return dict(graphics=gfx,compute=compute,ibs=sum(e[2] for e in events),user_fences=sum(e[3] for e in events))
+            waits=[list(map(int,m)) for m in re.findall(r'X5 replay waited (\d+) of (\d+)',log)]
+            check(waits and all(t<=e<=gfx+compute for t,e in waits),'wait did not reach the replay')
+            check(all(e[3]==1 for e in events),'user fence not attached')
+            return dict(graphics=gfx,compute=compute,waits=len(waits),ibs=sum(e[2] for e in events),user_fences=sum(e[3] for e in events))
         queue=build(ROOT/'native/queue.cpp')
         result={'single':case(queue,{},2,0,'target regions remained untouched'),
                 'dual':case(queue,{'X5_TEST_SOAK':'1'},129,129,'timeline 258 words 2113536')}
