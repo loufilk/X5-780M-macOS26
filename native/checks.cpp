@@ -13,6 +13,7 @@
 #include "X5Provider.h"
 #include "X5Readback.h"
 #include "X5Metal.h"
+#include "X5Pci.hpp"
 int main(){
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
@@ -323,6 +324,29 @@ int main(){
         }
         assert(total==432);
         puts("432 Metal compute argument boundaries checked");
+    }
+    {
+        using namespace x5;
+        const PciWindows w{{0x100000000ull,256*X5_MIB},{0x90000000,2*X5_MIB},{0x91000000,512*1024}};
+        assert(windows(w));
+        for(unsigned i=0;i<65536;++i)for(unsigned mode=0;mode<2;++mode)
+            assert(pciCommand(i,mode)==(i<65535 && (i&2) && (!mode || (i&4))));
+        for(auto member:{&PciWindows::fb,&PciWindows::bells,&PciWindows::regs}){
+            PciWindows p=w;auto &b=p.*member;
+            b.base=0;assert(!windows(p));
+            b=w.*member;b.base|=1;assert(!windows(p));
+            b=w.*member;b.base=UINT64_MAX-4095;assert(!windows(p));
+            b=w.*member;b.length=0;assert(!windows(p));
+            b=w.*member;b.length--;assert(!windows(p));
+            for(const auto other:{w.fb,w.bells,w.regs})if(other.base!=(w.*member).base){
+                b=w.*member;b.base=other.base+other.length-4096;assert(!windows(p));
+            }
+        }
+        auto p=w;p.regs.length=0x6a000;assert(!windows(p));
+        p=w;p.regs.base=p.bells.base+p.bells.length;assert(windows(p));
+        assert(!flushDword(0,4096) && !flushDword(3,4096) && !flushDword(4096,4096));
+        assert(flushDword(4092,4096)==1023 && !flushDword(0xfffffffcu,0xffffffffu));
+        puts("131072 PCI command and 23 BAR layout checks passed");
     }
     puts("X5 host checks passed");
 }

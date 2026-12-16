@@ -294,3 +294,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R253](docs/R253.md) Run the Metal compute encoder through both Phoenix queue families
 * [R254](docs/R254.md) Check full width Metal dispatch and indirect argument ranges
 * [R255](docs/R255.md) Exercise nonzero dispatch bases on the physical Windows control
+* [R256](docs/R256.md) Validate three PCI windows before touching layout registers
