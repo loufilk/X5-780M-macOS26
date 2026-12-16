@@ -6,7 +6,7 @@ extern "C" int x5_mes_entry(int,char **);
 struct MesHost {
     PhxBringup &gpu;
     Memory regs{0x10000*4};
-    unsigned fault=0,bursts=0;
+    unsigned fault=0,bursts=0,registers=0;
     unsigned packets=0,probes=0,adoptions=0,writes=0,closed=0;
     explicit MesHost(PhxBringup &g):gpu(g){}
     void scheduler(uint64_t next){
@@ -74,7 +74,7 @@ struct MesHost {
             assert(n==2 && *size==1 && in[0]<0x10000 && in[1]<=UINT32_MAX);
             if(fault==3 && in[0]==0x1260+0x16ab+17)regs.at((0x1260+0x16bd+17)*4)=UINT32_MAX;
             else if(in[0]==0x1260+0x16ab+17)regs.at((0x1260+0x16bd+17)*4)=1;
-            out[0]=regs.at(in[0]*4)=fault==4 && in[0]==0xc807?0:uint32_t(in[1]);++writes;return 0;
+            out[0]=regs.at(in[0]*4)=fault==4 && in[0]==0xc807?0:uint32_t(in[1]);++writes;++registers;return 0;
         case 109:
             assert(false && "unexpected single dword upload");
             assert(n==2 && in[0]>=X5_GART_PT && in[0]<0x2590000 && in[1]<=UINT32_MAX);

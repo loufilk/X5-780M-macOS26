@@ -5,6 +5,7 @@ from source import check,digest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'native'))
 from replay import prepare,slices
+from mes_replay import compile_mes
 
 def bridge(work,include,base,archive):
     dll=work/'b/src/amd/vulkan/vulkan_radeon.dll'
@@ -21,9 +22,10 @@ def bridge(work,include,base,archive):
         flags=['-O1','-std=c++17','-Wall','-Wextra','-Werror','-Wno-missing-field-initializers',
                '-I'+str(include),'-I'+name,'-I'+str(ROOT),'-I'+str(tmp/'src'),'-I'+str(tmp/'src/phxbringup')]
         if os.getenv('X5_SANITIZE')=='1':flags+=['-fsanitize=address,undefined','-fno-sanitize-recover=all']
+        obj=compile_mes(base,tmp,env,[f for f in flags if f.startswith(('-fsanitize','-fno-sanitize'))])
         def build(src,extra=()):
             exe=tmp/(src.stem+'.exe')
-            subprocess.run(['clang++',*flags,*extra,'-municode',src,ROOT/'native/bridge.cpp','-o',exe],
+            subprocess.run(['clang++',*flags,*extra,'-municode',src,ROOT/'native/bridge.cpp',obj,'-o',exe],
                            env=env,cwd=tmp,check=True,timeout=120)
             return exe
         def case(exe,options,gfx,compute,expected):
@@ -38,7 +40,11 @@ def bridge(work,include,base,archive):
             waits=[list(map(int,m)) for m in re.findall(r'X5 replay waited (\d+) of (\d+)',log)]
             check(waits and all(t<=e<=gfx+compute for t,e in waits),'wait did not reach the replay')
             check(all(e[3]==1 for e in events),'user fence not attached')
-            return dict(graphics=gfx,compute=compute,waits=len(waits),ibs=sum(e[2] for e in events),user_fences=sum(e[3] for e in events))
+            startup=re.findall(r'X5 kernel startup (\d+) dwords (\d+) uploads (\d+) registers',log)
+            check(len(startup)==1,'missing or duplicated kernel startup')
+            words,bursts,regs=map(int,startup[0])
+            check(words==77731 and bursts==367 and 0<regs<1000,'unexpected initialization volume')
+            return dict(graphics=gfx,compute=compute,waits=len(waits),writes=bursts+regs,ibs=sum(e[2] for e in events),user_fences=sum(e[3] for e in events))
         queue=build(ROOT/'native/queue.cpp')
         result={'single':case(queue,{},2,0,'target regions remained untouched'),
                 'dual':case(queue,{'X5_TEST_SOAK':'1'},129,129,'timeline 258 words 2113536')}

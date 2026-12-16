@@ -3,6 +3,7 @@
 #define main x5_independent_suite
 #include "replay.cpp"
 #undef main
+#include "mes_host.hpp"
 
 struct StandIn {
     Memory aperture;
@@ -12,8 +13,11 @@ struct StandIn {
         Inputs input;
         readInputs(input);
         assert(boot(gpu,input,false)==kIOReturnSuccess);
-        adopt(gpu,0);
-        adopt(gpu,1);
+        MesHost host(gpu);
+        assert(!startMes(host));
+        host.verify();
+        fprintf(stderr,"X5 kernel startup %u dwords %u uploads %u registers\n",
+                host.writes,host.bursts,host.registers);
         assert(gpu.gpuReady() && gpu.gSeq==0);
     }
 };
