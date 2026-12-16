@@ -48,7 +48,15 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        kern_return_t kr = check_io(IOConnectCallScalarMethod(conn, SEL_DBG_ADOPTQ, in, 6, NULL, NULL), "adopt queue");
        printf("adopt queue -> kr 0x%x\n", kr);
        return;
-@@ -687,6 +697,7 @@
+@@ -637,6 +647,7 @@
+    for (unsigned i = 0; i < GFX_RDW; i++) vw(GFX_RING + i * 4, 0);
+    for (int i = 0; i < 32; i++) vw(GFX_WB + i * 4, 0);
+    for (int i = 0; i < 512; i++) vw(GFX_MQD + i * 4, 0);
++   _Static_assert(sizeof(kCsbGfx11)==960*4,"X5 graphics queue handoff changed");
+    const unsigned ncsb = sizeof(kCsbGfx11) / 4;
+    for (unsigned i = 0; i < ncsb; i++) vw(GFX_CSB + i * 4, kCsbGfx11[i]);
+    wr(SEG1(0x988), (uint32_t)(MC(GFX_CSB) >> 32)); wr(SEG1(0x987), (uint32_t)MC(GFX_CSB) & 0xfffffffc); wr(SEG1(0x989), ncsb);   // RLC_CSIB_ADDR_HI/LO/LENGTH
+@@ -687,6 +698,7 @@
     if (rd(SEG1(0x2041)) != 0xDEADBEEF || vr(TESTBUF + 0x40) != 0x6F7A6F7A) { failed = 1; return; }
     if (env_on("ADOPT_GFX")) {   // hand the gfx queue to the kext as its second queue
        uint64_t in[6] = {GFX_RING, GFX_RDW, GFX_WB, GFX_DB * 4, w, 0x2580000 | 1};

@@ -41,5 +41,17 @@ int main(){
         boot.reset();
         assert(!boot.complete(S::Enable,true,1) && !boot.ready());
     }
+    {
+        for(unsigned q=0;q<2;q++){
+            const uint32_t data=q?0x6f7a6f7a:0xfeedf00d;
+            for(unsigned n=0;n<4096;n++)
+                assert(x5_mes_proof(q,n,n,0,0xdeadbeef,data)==(n==8 || (q && n==968)));
+            assert(!x5_mes_proof(q,8,8,1,0xdeadbeef,data));
+            assert(!x5_mes_proof(q,8,8,0,0,data));
+            assert(!x5_mes_proof(q,8,8,0,0xdeadbeef,data^1));
+            assert(!x5_mes_proof(q,8,9,0,0xdeadbeef,data));
+        }
+        assert(!x5_mes_proof(2,8,8,0,0xdeadbeef,0x6f7a6f7a));
+    }
     puts("X5 host checks passed");
 }
