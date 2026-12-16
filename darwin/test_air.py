@@ -3,6 +3,7 @@ from translate import translate,layout,logical
 from source import check
 from pathlib import Path
 from copy import deepcopy
+import os, subprocess
 import json,tempfile
 ROOT=Path(__file__).resolve().parents[1]
 def test():
@@ -11,6 +12,12 @@ def test():
     with tempfile.TemporaryDirectory(dir=base) as t:
         work=Path(t)
         translate(ROOT/'X5Devices.m',work)
+        exe=work/('stages.exe' if os.name=='nt' else 'stages')
+        args=['-std=c++17','-O1','-Wall','-Wextra','-Werror','-I'+str(ROOT)]
+        if os.getenv('X5_SANITIZE')=='1':
+            args+=['-fsanitize=address,undefined','-fno-sanitize-recover=all']
+        subprocess.run([os.getenv('CXX','clang++'),*args,ROOT/'native/spirv_stage.cpp','-o',exe],cwd=work,check=True,timeout=90)
+        subprocess.run([exe],cwd=work,check=True,timeout=60)
         inputs=[json.loads((work/name).read_text()) for name in ('render.json','comp.json')]
         mutations=[
             (0,['profile'],'other'),(0,['interface','slots'],[1]),(0,['layout','sets',0,'bindings'],[1]),

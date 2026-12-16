@@ -47,7 +47,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('native/test_collect',[runtime],['checked 21 runtime files and rejected 46 invalid inputs'])
         run('native/test_observation',[runtime],['20-step fixtures only, rejected 172','21-step fixtures only, rejected 145'])
         run('darwin/test_icd',[darwin],['rejected 15'])
-        run('darwin/test_air',markers=['rejected 16'])
+        run('darwin/test_air',markers=['rejected 16','six stage swaps'])
         pair=json.loads((runtime/'pair.json').read_text())
         tools=run('darwin/metal_tools',structured=True)
         check(tools['metallib']==pair['msl']['library']==pair['translation']['library'] and

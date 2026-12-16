@@ -379,3 +379,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R330](docs/R330.md) Pin both rebuilt RADV transports and verify linked implementations
 * [R331](docs/R331.md) Publish Metal translation entries with same-directory atomic replacement
 * [R332](docs/R332.md) Use one store path for AIR and Metal shader cache variants
+* [R333](docs/R333.md) Match cached SPIR-V entry points to the requested Metal stage

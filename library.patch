@@ -16,7 +16,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      NSString *d = nvmtl_spvcache_dir();
      if (!d) return nil;
      // Sweep the folder clear of other builds' entries once, here rather than where the folder is chosen: a process
-@@ -419,11 +423,11 @@
+@@ -419,11 +423,19 @@
  }
  /* Cache-file contents kept in memory, by file name. The name is the content digest plus the translator tag, so an entry is the
   * answer for that exact input and translator; it is dropped by NSCache under memory pressure. */
@@ -29,10 +29,18 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
 -    memcpy(&magic, d.bytes, 4);
 -    return magic == 0x07230203;
 +    return x5_spirv_cacheable(d.bytes,d.length);
++}
++static BOOL x5_shader_matches(NSData *data,NSString *stage) {
++    uint32_t model;
++    if ([stage isEqualToString:@"vertex"]) model=0;
++    else if ([stage isEqualToString:@"fragment"]) model=4;
++    else if ([stage isEqualToString:@"kernel"]) model=5;
++    else return NO;
++    return x5_spirv_main(data.bytes,data.length,model);
  }
  static NSCache *nvmtl_memo(void) {
      static NSCache *c; static dispatch_once_t once;
-@@ -639,12 +643,12 @@
+@@ -639,12 +651,12 @@
      gAirMiss++;
      NSString *memoryIR = nvmtl_air_in_memory(air);
      if (memoryIR.length) {
@@ -47,7 +55,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      NSString *outp = [inp stringByAppendingPathExtension:@"ll"];
      if (![air writeToFile:inp atomically:NO]) { nvlog("library: cannot write %s", inp.UTF8String); return nil; }
      if (!nvmtl_run_air_opt(inp.fileSystemRepresentation, outp.fileSystemRepresentation)) {
-@@ -656,7 +660,7 @@
+@@ -656,7 +668,7 @@
          NSError *mkerr = nil;
          [[NSFileManager defaultManager] createDirectoryAtPath:nvmtl_aircache_dir()
                                    withIntermediateDirectories:YES attributes:nil error:&mkerr];
@@ -56,7 +64,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      }
      return ll;
  }
-@@ -852,11 +856,11 @@
+@@ -852,11 +864,11 @@
  
  NSData *nvmtl_compile_library_entry(NSData *air, NSString *ll, NSString *stage, NSString *name, NSString **error) {
      if (!air || !ll || !stage || !nvmtl_xlate_ready()) { if(error)*error=@"missing entry or translator"; return nil; }
@@ -68,11 +76,11 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
 -        int hit = spvData.length >= 20 && *(const uint32_t *)spvData.bytes == 0x07230203u;
 +        NSString *spvp = getenv("NVMTL_SPVCACHE_OFF") ? nil : nvmtl_spvcache_path(air, stage);
 +        NSData *spvData = spvp ? [NSData dataWithContentsOfFile:spvp] : nil;
-+        int hit = nvmtl_is_spirv(spvData);
++        int hit = x5_shader_matches(spvData,stage);
          uint8_t *spv = NULL; size_t spvn = 0; char err[512] = { 0 };
          if (hit) { gSpvHit++; nvmtl_cache_touch(spvp.fileSystemRepresentation); }
          else {
-@@ -865,14 +869,10 @@
+@@ -865,14 +877,10 @@
                  nvlog("library: translate %s (%s) FAILED: %s", name.UTF8String, stage.UTF8String, err); if (error) *error = @(err); return nil;
              }
              spvData = [NSData dataWithBytes:spv length:spvn];
@@ -84,14 +92,14 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
 -                  nvlog("spvcache: STORE FAILED %s (%zu bytes): %s", spvp.lastPathComponent.UTF8String,
 -                        (size_t)spvData.length, werr.localizedDescription.UTF8String ?: "?");
 -              } }
-+            if (spvp && nvmtl_is_spirv(spvData) && x5_shader_store(spvData,spvp)) {
++            if (spvp && x5_shader_matches(spvData,stage) && x5_shader_store(spvData,spvp)) {
 +                gSpvStored++;
 +                atomic_fetch_add_explicit(&gSpvAdded, (unsigned long long)spvData.length, memory_order_relaxed);
 +            }
          }
          if (spv && xlate_free) xlate_free(spv, spvn);
          { double ms = (clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - t0) / 1e6;
-@@ -1047,10 +1047,9 @@
+@@ -1047,10 +1055,9 @@
          NSArray *ext = nvmtl_externs_of_airs(ai) ?: @[];
          NSData *out = [NSPropertyListSerialization dataWithPropertyList:@{@"v": @1, @"length": @(lib.length), @"blobs": rec, @"externs": ext}
                                                                   format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL];
@@ -104,7 +112,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      }
      return fns;
  }
-@@ -1114,11 +1113,10 @@
+@@ -1114,11 +1121,10 @@
      r.mts = now.st_mtimespec.tv_sec; r.mtn = now.st_mtimespec.tv_nsec; r.cts = now.st_ctimespec.tv_sec; r.ctn = now.st_ctimespec.tv_nsec;
      memcpy(r.edge, edge, sizeof edge); memcpy(r.key, key.bytes, sizeof r.key);
      [[NSFileManager defaultManager] createDirectoryAtPath:nvmtl_aircache_dir() withIntermediateDirectories:YES attributes:nil error:nil];
@@ -118,7 +126,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      return key;
  }
  NSDictionary<NSString *, NSData *> *nvmtl_translate_metallib_k(NSData *lib, NSData *knownKey, NSDictionary **stageOut, NSDictionary **airOut);
-@@ -1248,7 +1246,7 @@
+@@ -1248,7 +1254,7 @@
      uint32_t magic = 0;
      if (hit.length >= 20 && hit.length % 4 == 0) {
          memcpy(&magic, hit.bytes, 4);
@@ -127,7 +135,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
              gFcHit++; nvmtl_cache_touch(path.fileSystemRepresentation);
              [nvmtl_memo() setObject:hit forKey:path cost:hit.length];
              nvlog("fc cache: HIT %s %lu B %.1f ms [%lu hit, %lu miss, %lu stored]", name.UTF8String,
-@@ -1260,7 +1258,7 @@
+@@ -1260,7 +1266,7 @@
      gFcMiss++;
      NSData *result = nvmtl_translate_with_fc(ll, stage, idx, sizes, payloads, n, err);
      if (result) {
@@ -136,7 +144,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
          if (fcCacheOn && nvmtl_is_spirv(result)) [nvmtl_memo() setObject:result forKey:path cost:result.length];
          nvlog("fc cache: miss %s %lu B %.1f ms [%lu hit, %lu miss, %lu stored]", name.UTF8String,
                (unsigned long)result.length, (clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - t0) / 1e6,
-@@ -1334,7 +1332,7 @@
+@@ -1334,7 +1340,7 @@
      NSData *d = [NSData dataWithBytes:j length:jn];
      if (xlate_free) xlate_free(j, jn);
      id obj = d.length ? [NSJSONSerialization JSONObjectWithData:d options:0 error:NULL] : nil;
@@ -145,7 +153,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      if (useCache && [obj isKindOfClass:[NSDictionary class]] && [(NSDictionary *)obj count]) [nvmtl_memo() setObject:d forKey:path cost:d.length];
      if (!(mn & (mn - 1))) nvlog("refl cache: miss %s %zu B %.2f ms [%lu hit, %lu miss, %lu stored]", function ? function->_fname.UTF8String : "?",
                                  jn, (clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - t0) / 1e6, (unsigned long)gRfHit, mn, (unsigned long)gRfStored);
-@@ -1358,13 +1356,13 @@
+@@ -1358,13 +1364,13 @@
          [key appendBytes:&idx[q] length:sizeof idx[q]]; [key appendBytes:&sizes[q] length:sizeof sizes[q]];
          if (sizes[q] && payloads[q]) [key appendBytes:payloads[q] length:sizes[q]]; }
      free(ord);
@@ -162,7 +170,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
              unsigned long hn = ++gLkHit; nvmtl_cache_touch(path.fileSystemRepresentation);
              if (!(hn & (hn - 1))) nvlog("link cache: HIT %lu B %.2f ms [%lu hit, %lu miss, %lu stored]", (unsigned long)hit.length,
                                          (clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - t0) / 1e6, hn, (unsigned long)gLkMiss, (unsigned long)gLkStored);
-@@ -1373,7 +1371,7 @@
+@@ -1373,7 +1379,7 @@
      }
      unsigned long mn = ++gLkMiss;
      NSData *result = nvmtl_translate_with_fc(ll, stage, idx, sizes, payloads, n, err);
@@ -171,7 +179,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      if (!(mn & (mn - 1))) nvlog("link cache: miss %lu B %.2f ms [%lu hit, %lu miss, %lu stored]", (unsigned long)result.length,
                                  (clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - t0) / 1e6, (unsigned long)gLkHit, mn, (unsigned long)gLkStored);
      return result;
-@@ -1780,9 +1778,9 @@
+@@ -1780,9 +1786,9 @@
      NSData *mem=[nvmtl_memo() objectForKey:path];
      if(mem){nvmtl_cache_touch(path.fileSystemRepresentation);return mem;}
      NSData *hit=[NSData dataWithContentsOfFile:path];uint32_t magic=0;
@@ -183,7 +191,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      return result;
  }
  
-@@ -2199,7 +2197,8 @@
+@@ -2199,7 +2205,8 @@
      if (f && ![(id)f isKindOfClass:[NVMTLFunctionHandle class]]) { nvlog("visible function table: foreign handle %s - slot %lu set NULL", NSStringFromClass([(id)f class]).UTF8String, (unsigned long)i); f = nil; }
      ((uint64_t *)_buf.contents)[i] = f ? ((NVMTLFunctionHandle *)f)->_id : 0;
  }
@@ -193,7 +201,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      for (NSUInteger k = 0; k < r.length; k++) [self setFunction:fs[k] atIndex:r.location + k];
  }
  - (MTLResourceID)gpuResourceID { MTLResourceID r; r._impl = _buf.gpuAddress; return r; }
-@@ -2230,7 +2229,8 @@
+@@ -2230,7 +2237,8 @@
      if (f && ![(id)f isKindOfClass:[NVMTLFunctionHandle class]]) { nvlog("intersection function table: foreign handle %s - slot %lu set NULL", NSStringFromClass([(id)f class]).UTF8String, (unsigned long)i); f = nil; }
      [self nvmtlWords][NVMTL_IFT_BUFFERS + i] = f ? ((NVMTLFunctionHandle *)f)->_id : 0;
  }
@@ -203,7 +211,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      for (NSUInteger k = 0; k < r.length; k++) [self setFunction:fs[k] atIndex:r.location + k];
  }
  - (void)setOpaqueTriangleIntersectionFunctionWithSignature:(MTLIntersectionFunctionSignature)s atIndex:(NSUInteger)i {
-@@ -2238,6 +2238,7 @@
+@@ -2238,6 +2246,7 @@
      [self nvmtlWords][NVMTL_IFT_BUFFERS + i] = NVMTL_IFT_OPAQUE;
  }
  - (void)setOpaqueTriangleIntersectionFunctionWithSignature:(MTLIntersectionFunctionSignature)s withRange:(NSRange)r {
@@ -211,7 +219,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      for (NSUInteger k = 0; k < r.length; k++) [self setOpaqueTriangleIntersectionFunctionWithSignature:s atIndex:r.location + k];
  }
  - (void)setOpaqueCurveIntersectionFunctionWithSignature:(MTLIntersectionFunctionSignature)s atIndex:(NSUInteger)i {
-@@ -2248,16 +2249,21 @@
+@@ -2248,16 +2257,21 @@
  }
  - (void)setBuffer:(id<MTLBuffer>)b offset:(NSUInteger)off atIndex:(NSUInteger)i {
      if (i >= NVMTL_IFT_BUFFERS) { nvlog("intersection function table: setBuffer atIndex:%lu beyond Metal's 31 - IGNORED", (unsigned long)i); return; }
@@ -237,7 +245,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      for (NSUInteger k = 0; k < r.length; k++) [self setVisibleFunctionTable:ts[k] atBufferIndex:r.location + k];
  }
  - (MTLResourceID)gpuResourceID { MTLResourceID r; r._impl = _buf.gpuAddress; return r; }
-@@ -2278,30 +2284,39 @@
+@@ -2278,30 +2292,39 @@
  - (id)forwardingTargetForSelector:(SEL)s { return _buf; }
  @end
  static id<MTLIntersectionFunctionTable> nvmtl_ift_new(MTLIntersectionFunctionTableDescriptor *d, const char *what) {
@@ -282,7 +290,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      NSArray *c = _function ? objc_getAssociatedObject(_function, &kNVMTLTableFns) : nil;
      for (NSUInteger k = 0; k < c.count; k++) {
          NVMTLFunction *cf = c[k];
-@@ -2312,10 +2327,12 @@
+@@ -2312,10 +2335,12 @@
      nvlog("functionHandleWithFunction: \"%s\" is not a linked function of this pipeline (%lu linked) -> nil", f.name.UTF8String, (unsigned long)c.count);
      return nil;
  }
@@ -296,7 +304,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      memset(b.contents, 0, n * sizeof(uint64_t));
      NVMTLVisibleFunctionTable *t = [NVMTLVisibleFunctionTable new]; t->_buf = b; t->_n = n;
      nvlog("newVisibleFunctionTableWithDescriptor: %lu slot(s) -> %p", (unsigned long)n, t);
-@@ -2323,11 +2340,12 @@
+@@ -2323,11 +2348,12 @@
  }
  @end
  @implementation NVMTLComputeCommandEncoder (B39FunctionPointers)
@@ -311,7 +319,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      for (NSUInteger k = 0; k < r.length; k++) [self setVisibleFunctionTable:ts[k] atBufferIndex:r.location + k];
  }
  @end
-@@ -2382,15 +2400,24 @@
+@@ -2382,15 +2408,24 @@
  }
  static id<MTLVisibleFunctionTable> nvmtl_vft_new(MTLVisibleFunctionTableDescriptor *d, const char *what) {
      NSUInteger n = d.functionCount ? d.functionCount : 1;
@@ -337,7 +345,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      const void *key = (st & MTLRenderStageFragment) ? &kNVMTLRenderFrag : (st & MTLRenderStageVertex) ? &kNVMTLRenderVert : NULL;
      id lf = key ? objc_getAssociatedObject(self, key) : nil;
      NSArray *c = lf ? objc_getAssociatedObject(lf, &kNVMTLTableFns) : nil;
-@@ -2404,45 +2431,49 @@
+@@ -2404,45 +2439,49 @@
            f.name.UTF8String, (unsigned long)st, (unsigned long)c.count);
      return nil;
  }
@@ -397,7 +405,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      for (NSUInteger k = 0; k < r.length; k++) [self setFragmentIntersectionFunctionTable:ts[k] atBufferIndex:r.location + k];
  }
  @end
-@@ -2542,8 +2573,8 @@
+@@ -2542,8 +2581,8 @@
      NSDictionary *names = nvmtl_air_names(stageFn);
      NSMutableArray *out = [NSMutableArray new];
      for (NVMTLArgument *a in nvmtl_arguments_for_function(kp->_function)) {
@@ -408,7 +416,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
          NSString *n = names[@"args"][k]; if ([n isKindOfClass:[NSString class]]) a->_name = n;
          [out addObject:a];
      }
-@@ -2555,7 +2586,7 @@
+@@ -2555,7 +2594,7 @@
  } @end
  @implementation NVMTLMeshInfo @end
  static char kNVMTLMeshInfo;
@@ -417,7 +425,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      if (rec) return rec;
      if (k) return [k maxTotalThreadsPerThreadgroup];
      uint32_t inv = 0; nvmtl_vk_limits(NULL, NULL, NULL, &inv, NULL);
-@@ -2676,7 +2707,7 @@
+@@ -2676,7 +2715,7 @@
            lay[6], lay[0], lay[1], lay[2], lay[7], lay[8], cap);
      return ps;
  }
@@ -426,7 +434,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      reflection:(MTLAutoreleasedRenderPipelineReflection *)r error:(NSError **)err {
      if (err) *err = nil;
      if (r) *r = nil;
-@@ -2726,7 +2757,7 @@
+@@ -2726,7 +2765,7 @@
      }
      return ps;
  }
@@ -435,7 +443,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      completionHandler:(MTLNewRenderPipelineStateWithReflectionCompletionHandler)h {
      NSError *e = nil; MTLRenderPipelineReflection *rf = nil;
      id<MTLRenderPipelineState> ps = [self newRenderPipelineStateWithMeshDescriptor:md options:o reflection:&rf error:&e];
-@@ -2766,25 +2797,25 @@
+@@ -2766,25 +2805,25 @@
      }
  }
  #define NVMTL_MESH_BINDERS(Stage, OBJ, FWD) \
@@ -472,7 +480,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      static int told; if (told++ < 4) nvlog("mesh: setObjectThreadgroupMemoryLength:%lu atIndex:%lu is NOT carried - an object reading that threadgroup memory reads its static size", (unsigned long)l, (unsigned long)i);
  }
  - (NVMTLBuffer *)nvmtlMeshScratch:(uint64_t)bytes header:(const uint32_t *)h {
-@@ -2845,7 +2876,7 @@
+@@ -2845,7 +2884,7 @@
                                               nobj, ol[0], ol[1], ol[2], ml[0], ml[1], ml[2], mi->_cap, bytes);
      [self drawPrimitives:pt indirectBuffer:(id<MTLBuffer>)sb indirectBufferOffset:16];
  }
@@ -481,7 +489,7 @@ Base-SHA256: 6c712545546f5747fb66b5ba266bd8ad5b7795267c211be9d81d834a7ba27d1f
      if (!_begun || !_ps) { nvlog("mesh: draw with no pipeline set"); return; }
      NVMTLMeshInfo *mi = objc_getAssociatedObject(_ps, &kNVMTLMeshInfo);
      if (!mi) { nvlog("mesh: drawMeshThreadgroups with a pipeline that has no mesh stage (%s) - NOT drawn", _ps->_fname.UTF8String); return; }
-@@ -2878,12 +2909,12 @@
+@@ -2878,12 +2917,12 @@
                                               T, l[0], l[1], l[2], bytes, verts);
      [self drawPrimitives:pt vertexStart:0 vertexCount:(NSUInteger)verts instanceCount:1 baseInstance:0];
  }
