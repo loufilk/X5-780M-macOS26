@@ -329,3 +329,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R288](docs/R288.md) Select exactly one depth or stencil plane and restore nested Metal state
 * [R289](docs/R289.md) Exercise four guarded image paths through the paired Darwin queue probe
 * [R290](docs/R290.md) Compare real NVMTL plane encoders with the direct Windows 780M control
+* [R291](docs/R291.md) Partition compute and graphics doorbells before Phoenix queue creation

@@ -2,6 +2,7 @@
 // Test-only synchronous responder. Matching header offsets come from the pinned AMD ABI.
 #include "mes_v11_api_def.h"
 #include "X5Gart.h"
+#include "X5Cp.h"
 extern "C" int x5_mes_entry(int,char **);
 struct MesHost {
     PhxBringup &gpu;
@@ -37,7 +38,17 @@ struct MesHost {
                            MES_SCH_API_ADD_QUEUE,MES_SCH_API_ADD_QUEUE};
         assert(header.type==MES_API_TYPE_SCHEDULER && header.opcode==opcode[packets] && header.dwsize==64);
         unsigned status=offsetof(union MESAPI__QUERY_MES_STATUS,api_status);
-        if(!packets)status=offsetof(union MESAPI_SET_HW_RESOURCES,api_status);
+        if(!packets){
+            union MESAPI_SET_HW_RESOURCES res{};
+            memcpy(&res,&first,sizeof(res));
+            assert(res.vmid_mask_mmhub==0xff00 && res.vmid_mask_gfxhub==0xff00 &&
+                   res.gfx_hqd_mask[0]==2 && res.sdma_hqd_mask[0]==0xfc && !res.oversubscription_timer);
+            for(unsigned j=0;j<4;++j)assert(res.compute_hqd_mask[j]==12);
+            assert(regs.at(0x305c*4)==0 && regs.at(0x305d*4)==0x450 &&
+                   regs.at(0x305a*4)==0x458 && regs.at(0x305b*4)==0x7f8 &&
+                   regs.at(0x30ae*4)==7 && regs.at(0x304b*4)==1);
+            status=offsetof(union MESAPI_SET_HW_RESOURCES,api_status);
+        }
         if(packets>=2){
             union MESAPI__ADD_QUEUE add{};
             memcpy(&add,&first,sizeof(add));
@@ -98,7 +109,12 @@ struct MesHost {
             assert(n==2 && *size==1 && in[0]<0x10000 && in[1]<=UINT32_MAX);
             if(fault==3 && in[0]==0x1260+0x16ab+17)regs.at((0x1260+0x16bd+17)*4)=UINT32_MAX;
             else if(in[0]==0x1260+0x16ab+17)regs.at((0x1260+0x16bd+17)*4)=1;
-            out[0]=regs.at(in[0]*4)=fault==4 && in[0]==0xc807?0:uint32_t(in[1]);++writes;++registers;return 0;
+            out[0]=regs.at(in[0]*4)=fault==4 && in[0]==0xc807?0:uint32_t(in[1]);
+            if(x5_cp_slot(uint32_t(in[0]))>=0){
+                assert(!packets && !probes && !adoptions);
+                if(fault>=52 && fault<58 && in[0]==x5_cp[fault-52].dword)out[0]^=1;
+            }
+            ++writes;++registers;return 0;
         case 109:
             assert(false && "unexpected single dword upload");
             assert(n==2 && in[0]>=X5_GART_PT && in[0]<0x2590000 && in[1]<=UINT32_MAX);
@@ -179,6 +195,7 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
     if(sel==2){
         memcpy(out,&activeHost->regs.at(in[0]*4),*size);
         const unsigned f=activeHost->fault;
+        if(f>=58 && f<64 && in[0]==x5_cp[f-58].dword)*static_cast<uint32_t *>(out)^=1;
         if((f==35 || f==36) && in[0]==0xc040u+(f-35))
             *static_cast<uint32_t *>(out)=0xdeadbeef;
         if(f>=23 && f<=32){

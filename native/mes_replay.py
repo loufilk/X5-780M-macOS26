@@ -44,7 +44,7 @@ def exercise(base,archive):
         check(rows==[dict(mode="scheduler",service=1001,parent=1004,epoch=1,queues=3,packets=4,cursor=512,table_reads=264,
                           uploads=367,upload_words=77469)],("scheduler receipt",rows))
         print(trial.stdout.decode("utf8","replace").strip())
-        for case in range(1,52):
+        for case in range(1,64):
             run=subprocess.run([exe,str(case)],input=payload,env=env,cwd=tmp,timeout=60,
                                stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
             check(run.returncode==0 and b'MES failure contained' in run.stdout and b'"scheduler"' not in run.stdout and

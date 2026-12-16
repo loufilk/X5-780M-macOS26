@@ -32,7 +32,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('native/proxy_replay',[base],['12 same-parent','512 active calls','128 closing threads'])
         run('native/pci_replay',[base],['PSP and page table holds','22 PM transitions','2 PCI service starts, 59 rejected','balanced mappings and locks'])
         run('native/replay',[base,archive],['49 hardware writes 0','11 connection fields and 8 rejected binding queries','Eight VMIDs','42 command failures'])
-        run('native/mes_replay',[base,archive],['77731 words, 367 uploads','fault cases passed 51','X5 verified firmware 439 calls'])
+        run('native/mes_replay',[base,archive],['77735 words, 367 uploads','fault cases passed 63','X5 verified firmware 439 calls'])
         run('native/ring_replay',[base,archive],['260 direct submissions','1064960 dwords','all 84 dispatch','53 malformed allocations','3 descriptor faults rolled back','768 Phoenix BO releases','128 matched host prepares','13 descriptor lookups'])
         run('native/ring_replay',[base,archive,darwin/'mesa'],['260 IBs, 1064960 dwords, 923 calls','Mesa allocator and mapping lifecycle balanced','hardware=false'])
         run('native/metal_queue',[base,include],['Metal meter validated 18 live-state cases','65536 concurrent Metal refusals','Twelve Metal allocation cases','Eighteen Metal queue outcomes','16 contested completions','4096 mixed queue attempts','1025 AIR regions, 12288 rejected field mutations','128 native transfer pairs','Three compressed slices and seven refusals','Six depth or stencil plane copies','1024 compute grids, 15127 chunks, 2 wide grids, 2 descriptor errors','Async upload lifetime checks',
@@ -75,7 +75,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
                 ('graphics','compute','ibs','user_fences','waits','maps','pages')}
         check(totals['graphics']+totals['compute']==totals['user_fences']==330 and
               totals['ibs']==660 and totals['waits']>=4 and totals['pages']>=660 and
-              all(entry['writes']==629 for entry in routes.values()),'unexpected bridge coverage')
+              all(entry['writes']==633 for entry in routes.values()),'unexpected bridge coverage')
         check(all(pair['translation'][key]==shader['translation'][key] for key in ('source','vert','frag','comp')),
               'fixture shader identity')
         reference=None

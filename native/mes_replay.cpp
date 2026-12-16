@@ -27,7 +27,13 @@ int main(int argc,char **argv){
         g.fbAperLen=saved;
     }
     test.fault=argc<2?0:unsigned(atoi(argv[1]));
-    assert(test.fault<=51);
+    assert(test.fault<=63);
+    if(test.fault>=52){
+        assert(startMes(test)==4 && test.closed==1 && !g.gpuReady());
+        assert(!test.packets && !test.adoptions && !test.probes && g.x5Mes.state()==X5_INTERRUPTED);
+        puts("MES failure contained before scheduler launch");
+        return 0;
+    }
     if(test.fault==51){
         assert(startMes(test)==8 && test.closed==1 && g.gpuReady());
         assert(test.adoptions==2 && g.mesProperty==X5_COMPLETE);
@@ -92,6 +98,6 @@ int main(int argc,char **argv){
     test.verify();
     assert(g.vmidAlloc()==1);
     submission(g);
-    assert(test.writes==77731 && test.bursts>256 && test.bursts<600);
+    assert(test.writes==77735 && test.bursts>256 && test.bursts<600);
     printf("MES verified %u words, %u uploads, 32768 PTEs, 4 packets, 2 queues\n",test.writes,test.bursts);
 }
