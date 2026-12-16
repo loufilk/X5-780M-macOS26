@@ -1,5 +1,19 @@
 // SPDX-License-Identifier: MIT
 #include "pci_service.hpp"
+struct IOAccelPhxNativeClient {
+    unsigned refs=1,attempts=0;
+    uint64_t lastSeq=0;
+    IOAccelPhxNativeClient *retiringNext=nullptr;
+    IOLock local,*lock=&local;
+    bool canFree=false;
+    void retain(){++refs;}
+    void release(){assert(refs && !lock->held);--refs;}
+    bool releaseResources(){
+        assert(watchedGpu && !watchedGpu->held && lock->held);
+        ++attempts;
+        return canFree;
+    }
+};
 struct PhxBringup:IOService {
     IOPCIDevice *pci{};
     IOMemoryMap *mmio{},*fbAper{},*doorbellMap{};
@@ -27,7 +41,14 @@ struct PhxBringup:IOService {
     void x5CancelTick();
     static void hangTick(void *,void *);
     void hangCheck(){++checks;if(parkDuringCheck)isSleeping=true;}
-    void reapClients(){++reaps;}
+    IOAccelPhxNativeClient *retiringClients=nullptr;
+    void deferClient(IOAccelPhxNativeClient *);
+    void reapClients();
+    uint64_t gpuRetiredLocked(){
+        assert(gpuLock->held && vmHealthy() && !isStopped() && !isSleeping);
+        ++reaps;
+        return gSeq;
+    }
     bool isStopped() const{return stopped;}
     uint64_t rawFence(const Queue &q)const{
         assert(gpuLock->held && lifecycleLock->held && isSleeping);
@@ -153,6 +174,31 @@ static void sleep_case(unsigned mode){
     d.stop(&dev);d.free();dev.balanced();assert(!sim.live && !sim.pm);
     sim={};
 }
+static void deferred(){
+    IOPCIDevice dev;
+    PhxBringup d;assert(d.start(&dev));watchedGpu=d.gpuLock;
+    d.reapClients();assert(!d.reaps);
+    IOAccelPhxNativeClient a,b;
+    a.lastSeq=7;b.lastSeq=10;b.canFree=true;
+    d.deferClient(&a);d.deferClient(&b);
+    for(unsigned bits=1;bits<8;bits++){
+        d.isSleeping=bits&1;d.vmFaulted=bits&2;d.stopped=bits&4;
+        d.gSeq=20;
+        d.reapClients();
+        assert(!d.reaps && !a.attempts && !b.attempts && a.refs==2 && b.refs==2);
+    }
+    d.isSleeping=d.vmFaulted=d.stopped=false;
+    d.gSeq=6;d.reapClients();
+    assert(!a.attempts && !b.attempts);
+    d.gSeq=7;d.reapClients();
+    assert(a.attempts==1 && a.refs==2 && b.refs==2);
+    d.gSeq=10;d.reapClients();
+    assert(a.attempts==2 && a.refs==2 && b.attempts==1 && b.refs==1);
+    a.canFree=true;d.reapClients();
+    assert(a.attempts==3 && a.refs==1 && !d.retiringClients && d.reaps==4);
+    d.reapClients();assert(d.reaps==4);
+    d.stop(&dev);d.free();watchedGpu=nullptr;dev.balanced();sim={};
+}
 static void tick_case(){
     IOPCIDevice dev;
     PhxBringup d;
@@ -181,6 +227,8 @@ static void tick_case(){
     sim={};
 }
 int main(){
+    deferred();
+    puts("Seven closed retirement states, ordered release and retry");
     tick_case();
     puts("Watchdog arm serialized with sleep and stop, two final waits");
     for(unsigned mode=0;mode<22;++mode)sleep_case(mode);

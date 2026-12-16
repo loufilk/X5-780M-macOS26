@@ -564,6 +564,9 @@ int main(){
         g.hangCheck();
         assert(!g.aborts && g.vmHealthy());
         g.hwv[0].binding=binding;
+        g.isSleeping=true;g.hangCheck();
+        g.isSleeping=false;g.stopped=true;g.hangCheck();g.stopped=false;
+        assert(!g.aborts && g.vmHealthy());
         g.hangCheck();
         assert(g.aborts==1 && g.abortedVmid==8 && !g.vmHealthy());
         assert(g.enters==1 && g.exits==1);

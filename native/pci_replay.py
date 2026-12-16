@@ -10,7 +10,7 @@ def run(base):
         src=prepare(base,tmp)
         version=re.findall(r'^#define PHX_KEXT_BUILD \d+u',src,re.M)
         check(len(version)==1,'build number')
-        methods=['start','stop','free','readFbLayout','setPowerState','x5ArmTick','x5CancelTick','hangTick']
+        methods=['start','stop','free','readFbLayout','setPowerState','x5ArmTick','x5CancelTick','hangTick','deferClient','reapClients']
         body=version+[method(src,key) for key in methods]
         (tmp/'Service.inc').write_text('\n'.join(body)+'\n',encoding='utf8')
         start=src.index('    bool x5WakeBar(')
