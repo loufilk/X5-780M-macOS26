@@ -494,6 +494,7 @@ struct Trial {
         return reported;
     }
 };
+#ifndef X5_TRIAL_LIBRARY
 #ifdef X5_MOCK
 int wmain(int argc,wchar_t **argv){
 #elif defined(X5_DIRECT)
@@ -539,3 +540,4 @@ int main(){
         std::printf("{\"cache_imports\":1,\"draw_pixels\":%u,\"clear_pixels\":%u,\"words\":%u,\"auto\":%u,\"wave32\":%u,\"wave64\":%u}\n",t.width*t.height*16,t.width*t.height*16,t.words,a,b,c);
     }catch(const std::exception &e){std::fprintf(stderr,"%s\n",e.what());return 1;}
 }
+#endif
