@@ -259,6 +259,34 @@ static void mapping_loss(){
         d.stop(&dev);d.free();dev.balanced();sim={};
     }
 }
+static void inter_engine(){
+    for(unsigned n=0;n<11;n++){
+        IOPCIDevice dev;PhxBringup d;
+        assert(d.start(&dev) && d.x5Queues.accept(0) && d.x5Queues.accept(1));
+        d.gSeq=2;
+        for(unsigned q=0;q<2;q++){
+            d.gq[q].ready=true;
+            d.gq[q].fence=d.x5Last[q]=q+1;
+        }
+        if(n<6){sim.loss=n+1;sim.fenceDelay=1;}
+        if(n==6)sim.fenceDelay=20000000;
+        if(n==7)sim.fenceDelay=10000000;
+        if(n==8)sim.fenceDelay=9999999;
+        if(n==9)d.fbAperPhys+=4096;
+        if(n==10)sim.fenceDelay=21000000;
+        assert(!d.setPowerState(0,&dev));
+        const bool ok=n==8;
+        assert(sim.fenceReads==(n==9?0u:(n==7 || ok)?2u:1u));
+        assert(d.props.at("phx-x5-drain-unmapped")==unsigned(n<6 || n==9));
+        assert(d.props.at("phx-x5-drain-timeout")==unsigned(n==6 || n==7 || n==10));
+        assert(d.props.at("phx-x5-drain-pending")==unsigned(ok || n==9?0:n==7?2:3));
+        assert(d.vmFaulted!=ok && d.gq[0].ready!=ok && d.gq[1].ready!=ok);
+        sim.loss=0;
+        assert(!d.setPowerState(1,&dev) && d.isSleeping!=ok);
+        d.stop(&dev);d.free();dev.balanced();sim={};
+    }
+    puts("Eleven dual-engine suspend faults and boundaries checked");
+}
 static void deadlines(){
     for(unsigned n=0;n<5;n++){
         IOPCIDevice dev;PhxBringup d;
@@ -349,6 +377,7 @@ int main(){
     puts("Eighteen unstable wake snapshots held, then stable retries allowed");
     mapping_loss();
     puts("Twelve losses of the PCI window stopped drain and preserved queues");
+    inter_engine();
     deadlines();
     puts("Five suspend deadlines, no final poll after expiration");
     deferred();
