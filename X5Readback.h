@@ -35,3 +35,40 @@ static inline int x5_compute(const uint32_t *p,size_t bytes,size_t n,unsigned si
     }
     return 1;
 }
+
+// Per-frame scissor and padded staging memory shared by both native probes.
+// Frame IDs 0..15 clear, 16..31 draw. All rectangles use top-left coordinates.
+typedef struct {uint32_t x,y,w,h;} X5Clip;
+enum { X5_WIDTH=256, X5_HEIGHT=144, X5_STRIDE=1280, X5_OFFSET=256,
+       X5_IMAGE_BYTES=X5_STRIDE*X5_HEIGHT, X5_BYTES=X5_IMAGE_BYTES+2*X5_OFFSET };
+static inline X5Clip x5_clip(uint32_t frame){
+    static const X5Clip clips[16]={
+        {0,0,256,144},{0,0,1,1},{255,143,1,1},{0,143,256,1},
+        {255,0,1,144},{0,0,128,72},{128,72,128,72},{1,1,254,142},
+        {31,17,193,107},{0,0,256,144},{3,4,7,11},{63,31,129,65},
+        {192,0,64,144},{0,0,256,72},{0,72,256,72},{0,0,256,144}
+    };
+    return clips[frame&15];
+}
+static inline int x5_guard(const uint8_t *bytes,size_t n){
+    for(size_t i=0;i<n;++i)if(bytes[i]!=0xa5)return 0;
+    return 1;
+}
+static inline int x5_frame(const uint8_t *p,size_t n,uint32_t frame){
+    if(!p || n<X5_BYTES || frame>=32 || !x5_guard(p,X5_OFFSET) ||
+       !x5_guard(p+X5_OFFSET+X5_IMAGE_BYTES,X5_OFFSET))return 0;
+    X5Clip c=x5_clip(frame);
+    for(unsigned y=0;y<X5_HEIGHT;++y){
+        const uint8_t *row=p+X5_OFFSET+y*X5_STRIDE;
+        if(!x5_guard(row+X5_WIDTH*4,X5_STRIDE-X5_WIDTH*4))return 0;
+        for(unsigned x=0;x<X5_WIDTH;++x){
+            const uint8_t *q=row+4*x;
+            if(q[3]!=255)return 0;
+            if(frame>=16 && x>=c.x && x<c.x+c.w && y>=c.y && y<c.y+c.h){
+                if(q[0]!=(uint8_t)((x^y)+13u*frame) || q[1]!=(uint8_t)(y+31u*frame) ||
+                   q[2]!=(uint8_t)(x+17u*frame))return 0;
+            }else if(q[0]!=(frame&1?0:255) || q[1] || q[2]!=(frame&1?255:0))return 0;
+        }
+    }
+    return 1;
+}

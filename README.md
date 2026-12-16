@@ -277,3 +277,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R236](docs/R236.md) Validate every fallback texture setup handle and device-loss result
 * [R237](docs/R237.md) Keep invalid sparse bindings and lost fences out of the queue
 * [R238](docs/R238.md) Check command and sparse queue serialization under contention
+* [R239](docs/R239.md) Share pixel and padding validation for clipped desktop rendering

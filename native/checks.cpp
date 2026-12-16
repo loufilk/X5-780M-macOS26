@@ -11,6 +11,7 @@
 #include "X5Budget.h"
 #include <initializer_list>
 #include "X5Provider.h"
+#include "X5Readback.h"
 int main(){
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
@@ -211,6 +212,33 @@ int main(){
             }
             counter=0;
         }
+    }
+    {
+        static uint8_t data[X5_BYTES];
+        unsigned rejected=0,filled=0;
+        for(unsigned i=0;i<32;++i){
+            memset(data,0xa5,sizeof data);
+            X5Clip c=x5_clip(i);
+            assert(c.w && c.h && c.x+c.w<=X5_WIDTH && c.y+c.h<=X5_HEIGHT);
+            for(unsigned y=0;y<X5_HEIGHT;++y)for(unsigned x=0;x<X5_WIDTH;++x){
+                auto *p=data+X5_OFFSET+X5_STRIDE*y+4*x;
+                p[0]=i%2?0:255;p[1]=0;p[2]=255-p[0];p[3]=255;
+            }
+            if(i>=16)for(unsigned dy=0;dy<c.h;dy++)for(unsigned dx=0;dx<c.w;dx++){
+                unsigned x=c.x+dx,y=c.y+dy;
+                auto *p=data+X5_OFFSET+X5_STRIDE*y+4*x;
+                p[0]=uint8_t((x^y)+i*13);p[1]=uint8_t(y+i*31);p[2]=uint8_t(x+i*17);++filled;
+            }
+            assert(x5_frame(data,sizeof data,i) && !x5_frame(data,sizeof data-1,i));
+            assert(!x5_frame(data,sizeof data,i^1) && !x5_frame(data,sizeof data,i+32));
+            for(unsigned j:{0u,255u,256u,1279u,1280u,1535u,256u+143u*1280u,
+                            unsigned(X5_BYTES)-257,unsigned(X5_BYTES)-256,unsigned(X5_BYTES)-1,
+                            unsigned(X5_OFFSET)+c.y*X5_STRIDE+c.x*4+2}){
+                data[j]^=128;assert(!x5_frame(data,sizeof data,i));++rejected;data[j]^=128;
+            }
+        }
+        assert(!x5_frame(nullptr,X5_BYTES,1) && rejected==352 && filled>0);
+        printf("Clip checks: %u raster pixels, %u corruptions rejected\n",filled,rejected);
     }
     puts("X5 host checks passed");
 }
