@@ -4,17 +4,17 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 本项目针对无界 X5HP4NAG（1002:1900 BA、1D05:5008）。当前公开的是原生驱动研究代码，Windows 宿主测试和交叉链接都无法证明 macOS 能启动。请勿把其他机型的成功案例当作这台机器的验证结果。不要运行上游硬件初始化脚本。
 
-## [R50 · 780M 图形验证与源码预览](docs/R50.md)
+## [R100 · Darwin RADV 完整构建与 Metal 集成](docs/R100.md)
 
-| 验证层次 | 本轮结果 | 仍需验证 |
+| 项目 | 已通过 | 尚未验证 |
 |---|---|---|
-| Windows 780M 实测 | Vulkan 计算、Wave32/64、离屏清屏、着色器绘制及缓存重新导入，连续三次逐值通过 | Darwin 驱动与 Metal 运行 |
-| macOS 26 交叉构建 | Metal 主单元 0 警告，4 个开发模块的 2,009 个导入静态解析，检测程序链接通过 | 系统引导、GPU 上电、桌面合成、持续 120 Hz |
-| 模拟与回归 | 合并和三路独立 ASan、视频平面、内存回收、唤醒中断、USB 路由回退 | 硬解硬编、外屏、休眠、无线和会议 |
+| Darwin RADV | 从固定 Mesa 源码构建 777/777 步，独立重建一致，21 个导出 | 真机加载、GPU 初始化、队列与中断 |
+| Metal 插件 | 108 个必需函数静态匹配，7 个共享结构、74 个字段对齐，15 个组装文件一致 | macOS 着色器转换、Metal 提交和 WindowServer |
+| Windows 780M | Apple 编译的 Metal 着色器经独立转换后三轮离屏回读通过 | Darwin 硬件加速、内屏 120 Hz、能耗与睡眠 |
 
-[验证报告与复现](docs/R50.md) · [机器可读结果](validation.json) · [社区资料](docs/COMMUNITY-R50.md) · [补丁路径](patches.json) · [版本标签](https://github.com/loufilk/X5-780M-macOS26/tags) · [反馈](https://github.com/loufilk/X5-780M-macOS26/issues)
+[复现命令及限制](docs/R100.md) · [机器可读结果](validation.json) · [社区资料](docs/COMMUNITY-R100.md) · [早期 R50 验证](docs/R50.md) · [版本标签](https://github.com/loufilk/X5-780M-macOS26/tags) · [反馈](https://github.com/loufilk/X5-780M-macOS26/issues)
 
-The optional Windows Vulkan reference in [R47–R50](docs/R50.md) uses the existing host GPU driver. The macOS path has only been cross-built. No MSL runtime, panel refresh or desktop performance claims. The RADV delta is a separate source overlay. See [ASan limitations](docs/R12.md) and [Metal API limits](docs/R16.md).
+The [Darwin build](darwin/build.py) and [Metal assembly](darwin/assemble.py) use local inputs and new output directories. The optional Windows reference uses a separate translator. An earlier discarded shader prototype triggered a Vulkan device loss. See [R100](docs/R100.md) for the bounded test, known limits and required tools. The graphics build needs Python 3.11 or newer.
 
 ## Run the portable tests
 
@@ -28,7 +28,7 @@ python -B test_host.py
 
 * [nullarc](https://github.com/luuumi-dev/nullarc/tree/e1bbe9d0bd872786c25cec5cfe0c41432ed5e4c7) provides the AMD GPU and Metal baseline. Video patches use [53f79f2](https://github.com/luuumi-dev/nullarc/tree/53f79f20f0bc0d42f0dc695a0c7378ca2994d26e).
 * [WUJIE15XA](https://github.com/QiRanChenk/MECHREVO-WUJIE15XA-8745HS-Hackintosh) provides related ACPI and device sources. The board differs. Each patch carries the exact normalized base file SHA-256. See [patch targets](patches.json). The supplemental X5 text inputs are in baseline/.
-* Local build depends on licensed SDKs, a separate runtime and board fixtures. Portable tests are the reproducible subset. Please report the exact tag, toolchain, first failing check and anonymized device IDs. Keep serial numbers, EDID dumps, network addresses and credentials out of issues.
+* Local build depends on licensed SDKs, a separate runtime and board fixtures. The portable tests and graphics build have separate prerequisites. Please report the exact tag, toolchain, first failing check and anonymized device IDs. Keep serial numbers, EDID dumps, network addresses and credentials out of issues.
 
 ## Licensing
 
@@ -135,3 +135,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R97](docs/R97.md) Resolve mandatory Metal lookup names to actual Mesa implementations
 * [R98](docs/R98.md) Add optional pinned AIR resources and an Apple compiled shader library
 * [R99](docs/R99.md) Reject missing dispatch implementations and changed shader interfaces
+* [R100](docs/R100.md) Isolate Phoenix display selectors and verify the complete Darwin graphics build

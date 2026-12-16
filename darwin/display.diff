@@ -1,0 +1,36 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG downstream delta. Retain Mesa notices.
+--- a/src/amd/vulkan/winsys/amdgpu/radv_darwin_scanout.c
++++ b/src/amd/vulkan/winsys/amdgpu/radv_darwin_scanout.c
+@@ -38,23 +38,19 @@
+ static struct acd_kext *
+ scan_kext(VkDevice _dev)
+ {
+-   VK_FROM_HANDLE(radv_device, device, _dev);
+-   if (!device)
+-      return NULL;
+-   uint32_t minor = 0;
+-   struct acd_kext *k = ac_drm_darwin_kext(radv_amdgpu_winsys(device->ws)->dev, &minor);
+-   return (k && minor >= 1) ? k : NULL;
++   /* X5 binds only PhxBringup. Never send Navi48 display selectors here.
++    * In particular 22 means a Phoenix surface completion mark. */
++   (void)_dev;
++   return NULL;
+ }
+ 
+ static struct acd_kext *
+ scanx_kext(VkDevice _dev)
+ {
+-   VK_FROM_HANDLE(radv_device, device, _dev);
+-   if (!device)
+-      return NULL;
+-   uint32_t minor = 0;
+-   struct acd_kext *k = ac_drm_darwin_kext(radv_amdgpu_winsys(device->ws)->dev, &minor);
+-   return (k && minor >= ACD_ABI_MINOR_SCANX) ? k : NULL;
++   /* X5 binds only PhxBringup. Never send Navi48 display selectors here.
++    * In particular 22 means a Phoenix surface completion mark. */
++   (void)_dev;
++   return NULL;
+ }
+ 
+ /* ABI 1.11 (Navi48 M6 Stage 1b): the instance-2 (monitor B) scanout selectors 22..26 on the SAME N48N connection. A thin passthrough: any other selector is -EPERM

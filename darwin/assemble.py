@@ -42,6 +42,8 @@ def assemble(work,base,sdk,include,dest,archive=None,metal=False):
         guard(rt,record,files)
         result=pair(rt,work)
         result.update(extra)
+        from abi import abi
+        result['abi']=abi(base,work,sdk)
         import dispatch
         result.update(dispatch=dispatch.audit(tmp/'src/nmplugin/nvmtl_vk.c',rt/'nvmtl/libvulkan_radeon.dylib',plugin))
         result.update(metal_inputs=count,selectors=selectors)

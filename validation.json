@@ -1,8 +1,8 @@
 {
-  "stage": "R50",
+  "stage": "R100",
   "board": "X5HP4NAG",
-  "platform": "Windows Vulkan hardware reference, x86_64 macOS 26 cross-link",
-  "scope": "No macOS execution, native firmware upload, driver loading, system trust, panel or desktop validation.",
+  "platform": "Windows 780M Vulkan hardware reference and x86_64 macOS 26 cross-link",
+  "scope": "No macOS execution, firmware upload, driver loading, system trust, panel or desktop validation.",
   "sdk": "26.1",
   "kernel": "26.6.2 recovery only",
   "checks": {
@@ -68,13 +68,12 @@
   "policy": "X5 native host checks passed: 496144 (synthetic, no hardware)",
   "patches": 22,
   "patch_mutations_rejected": 22,
-  "matched_overlay_files": 63,
+  "matched_overlay_files": 64,
   "metal_diagnostics": {},
-  "metal_inputs": 103,
+  "metal_inputs": 104,
   "windows_vulkan": {
     "pci": "1002:1900",
     "driver": "32.0.31041.3013",
-    "runs": 3,
     "per_run": {
       "auto": 64,
       "cache_imports": 1,
@@ -84,25 +83,127 @@
       "wave64": 64,
       "words": 8192
     },
-    "limitation": "Windows driver, offscreen only, no timings or cache hit claims"
+    "air_translation": {
+      "runs": 3,
+      "per_run": {
+        "backend": "Windows Vulkan",
+        "translation": {
+          "compiler": "Apple metal version 32023.850 (metalfe-custom-windows)",
+          "source": "3e73e8ae41fe1fcef4b18eadf93e0cd0c280cdd445c4ab977f7ae2b2908c3db2",
+          "library": "ae0fa012a5b0917ebcfee17a5c5d467e94c8f0dea7c62d45c58e033abc6eab58",
+          "vert": "2e4fabc8090a734be8f1ea4ccbc99f13095c8f763d16ceb80da94fed08e9d3dc",
+          "frag": "12cc5cf67d43ba70b770224d1367ea462e712151a2744eef2dc11ab9f8a12a54",
+          "comp": "5d1d3f9f573aa9def012fcef35a1abe55938c31815a3a37ce572bd830ed8073c"
+        },
+        "result": {
+          "cache_imports": 1,
+          "draw_pixels": 589824,
+          "clear_pixels": 589824,
+          "words": 8192,
+          "metal_simd": 32,
+          "requested32_passed": true,
+          "requested64_passed": true
+        }
+      },
+      "translator": "steelbrain/metal2vulkan@44bce65f9cdfee14d434065ddfd622a77eeaf33d",
+      "incident": "Discarded initial address-based prototype after VK_ERROR_DEVICE_LOST. Retained reference uses only logical addressing.",
+      "limitation": "Windows only. Logical Metal SIMD width is not a physical wave measurement. Profile enumeration warned about layer registry entries."
+    }
   },
   "macos_probe": {
     "linked": true,
-    "required_imports_checked": 6,
+    "required_imports_checked": 12,
     "executed": false,
-    "msl_compiled": false
+    "msl_compiled": true
   },
   "radv_source": {
-    "sha256": "b2784bd8ea00b7c235da5983b9099423dcb04b26438e976d15434fced42564ec",
-    "mock_handle_reuses": 63,
-    "complete_mesa_build": false
+    "complete_mesa_build": true,
+    "sha256": "6808486cb5075a9a1f9df2d5c455632758660c68dfb9755d3592ce08f4053ccd",
+    "steps": 777,
+    "configuration_warning": "Meson used compiler default TLS dialect",
+    "staged_files_matching": 15,
+    "graphics": {
+      "driver": {
+        "sha256": "6808486cb5075a9a1f9df2d5c455632758660c68dfb9755d3592ce08f4053ccd",
+        "bytes": 19337824,
+        "exports": 21,
+        "imports": {
+          "IOKit": 9,
+          "libSystem": 203,
+          "libc++": 26,
+          "weak_dispatch": 6601,
+          "libz": 7
+        },
+        "libraries": [
+          "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit",
+          "/usr/lib/libSystem.B.dylib",
+          "/usr/lib/libc++.1.dylib",
+          "/usr/lib/libz.1.dylib",
+          "@rpath/libvulkan_radeon.dylib"
+        ],
+        "strong_dynamic": 0,
+        "pages": 4685,
+        "manifest": "d1cfe7bfd75b102026593a00ebd3fc2a3f0109a575fdfe0daeaefd7a5a4571fb"
+      },
+      "plugin": {
+        "pages": 406,
+        "sha256": "7e718dcb68ffc51b2e75419d3d59547e684baf746fe1af0d8315f9908c742f67"
+      },
+      "probe": {
+        "pages": 11,
+        "sha256": "aaadd6f411a05bb8f8deb950ef2f2d2f10d0c14e9848a1f78211f015ac361e62"
+      },
+      "resources": {
+        "archive": "dcfeaa04917719683487b24259933b6ea84513a840cc862a68cd91205af47bbb",
+        "translator": "adee7bf50a4f1fd4d1e604cc87f736363eba2f5f23d2e82b1bb31143b92e50a2",
+        "lookups": 16
+      },
+      "msl": {
+        "compiler": "Apple metal version 32023.850 (metalfe-custom-windows)",
+        "source": "3e73e8ae41fe1fcef4b18eadf93e0cd0c280cdd445c4ab977f7ae2b2908c3db2",
+        "library": "ae0fa012a5b0917ebcfee17a5c5d467e94c8f0dea7c62d45c58e033abc6eab58"
+      },
+      "abi": {
+        "shared_structs": 7,
+        "fields": 74,
+        "legacy_refusals": 8
+      },
+      "dispatch": {
+        "by_scope": {
+          "global": 1,
+          "instance": 10,
+          "device": 97
+        },
+        "by_provider": {
+          "radv": 57,
+          "vk_common": 51
+        }
+      },
+      "metal_inputs": 104,
+      "selectors": {
+        "methods": 1332,
+        "duplicates": 0,
+        "bridges": 45
+      }
+    }
+  },
+  "negative_controls": {
+    "shader": 16,
+    "icd": 15,
+    "pair": 235
+  },
+  "transport": {
+    "budget": 14,
+    "kext": 134,
+    "refused_sessions": 24,
+    "timeline": 8192,
+    "split": 257,
+    "mixed": 256
   },
   "simulator": {
     "synthetic_frames_per_double_replay": 912,
     "expected_cancellations": 3,
-    "toolchain": "clang version 23.1.7, default ASan quarantine, leak detection disabled",
-    "extra_allocation_control_passes": 10,
-    "extra_combined_video_passes": 3,
-    "limitation": "Process-local address reservation. Upstream cause unconfirmed."
+    "toolchain": "clang version 23.1.7, ASan with leak detection disabled",
+    "limitation": "Host tests and simulated kernel calls. Mesa transport test on Windows uses a 32 MiB stack."
   }
 }
