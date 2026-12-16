@@ -34,6 +34,8 @@ struct IOAccelPhxNativeClient {
         if(mappingHandle && mappingHandle==handle)return &object;
         return handle==fenceHandle?&fence:nullptr;
     }
+    bool privileged=false;
+#include "BootDecls.inc"
     bool waitIdle();
     IOReturn doGemVa(IOExternalMethodArguments *);
     static uint64_t pageBase(uint32_t handle){return (uint64_t(handle)+0x1000)<<32;}
@@ -83,6 +85,7 @@ struct IOAccelPhxNativeClient {
     }
 };
 #include "Client.inc"
+#include "BootSelectors.inc"
 
 static void clientTest(PhxBringup &g,bool gfx){
     IOAccelPhxNativeClient c(g);

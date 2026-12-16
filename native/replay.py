@@ -52,6 +52,13 @@ def prepare(base,tmp):
              for key in ['vaCanonical','shape']]
     check(all(len(x)==1 for x in helpers),'missing client helper')
     (tmp/'ClientFunctions.inc').write_text('\n'.join(x[0] for x in helpers)+'\n')
+    selectors = ["doHello", "doX5Layout", "doDbgSmu", "doDbgPspRaw", "doDbgPspCtl",
+                 "doDbgPspRing", "doDbgFwStage", "doDbgLoadIpFw"]
+    bodies = [method(text, name, "IOAccelPhxNativeClient") for name in selectors]
+    version = re.findall(r"^#define PHX_KEXT_BUILD \d+u",text,re.M)
+    check(len(version)==1,"kext build identifier")
+    (tmp/"BootSelectors.inc").write_text("\n".join(version+bodies)+"\n",encoding="utf8",newline="\n")
+    (tmp/"BootDecls.inc").write_text("".join("IOReturn "+s+"(IOExternalMethodArguments *);\n" for s in selectors))
     return text
 
 def run(base,archive):

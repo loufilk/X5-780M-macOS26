@@ -1,0 +1,77 @@
+// The real client calls the patched selector implementations. Only registers,
+// the user-client dispatch and IOKit objects are represented by host storage.
+#define main x5_replay_main
+#include "replay.cpp"
+#undef main
+#include "BootClient.hpp"
+using namespace x5client;
+struct Channel {
+    IOAccelPhxNativeClient client;
+    unsigned calls = 0;
+    explicit Channel(PhxBringup &g) : client(g) {
+        client.hello = false;
+        client.privileged = true;
+        g.debug = true;
+    }
+    uint32_t call(uint32_t op, const uint64_t *args, uint32_t n, const uint8_t *p,
+                  uint32_t bytes, uint64_t *out, uint32_t &count) {
+        ++calls;
+        IOExternalMethodArguments a{};
+        a.scalarInputCount = n;
+        a.scalarOutputCount = count;
+        a.structureInput = p;
+        a.structureInputSize = bytes;
+        a.scalarInput = args;
+        a.scalarOutput = out;
+        assert(!op || client.hello);
+        switch (op) {
+        case PHXN_SEL_HELLO: return client.doHello(&a);
+        case X5_SEL_LAYOUT: return client.doX5Layout(&a);
+        case PHXN_SEL_DBG_PSP_RING: return client.doDbgPspRing(&a);
+        case PHXN_SEL_DBG_PSP_RAW: return client.doDbgPspRaw(&a);
+        case PHXN_SEL_DBG_PSP_CTL: return client.doDbgPspCtl(&a);
+        case PHXN_SEL_DBG_FW_STAGE: return client.doDbgFwStage(&a);
+        case PHXN_SEL_DBG_PSP_LOADIPFW: return client.doDbgLoadIpFw(&a);
+        case PHXN_SEL_DBG_SMU: return client.doDbgSmu(&a);
+        default: assert(false); return kIOReturnUnsupported;
+        }
+    }
+};
+int main(){
+#ifdef _WIN32
+    _setmode(_fileno(stdin), _O_BINARY);
+#endif
+    ImageSet set;
+    // pins.images() authenticated the full files supplied on stdin. Digest.hpp
+    // is tested independently to keep the Win32 headers out of kernel shims.
+    assert(set.load([](const Pin &p, uint8_t *b){
+        return fread(b, 1, p.bytes, stdin) == p.bytes;
+    }, [](const Pin &, const uint8_t *){ return true; }));
+    assert(getchar() == EOF);
+    Memory aperture;
+    for (unsigned i = 0; i <= 25; ++i) {
+        PhxBringup g(aperture);
+        Receipt r{};
+        Channel channel(g);
+        if (i == 1) channel.client.privileged = false;
+        if (i == 2) g.debug = false;
+        if (i == 3) g.createTimeout = true;
+        if (i >= 4 && i <= 23) g.reject = i - 3;
+        if (i == 24) g.enableReply = 0xfe;
+        if (i == 25) g.enableReply = 0;
+        const bool ok = BootClient(channel, r).start(set);
+        assert(channel.calls == r.calls && !g.mailbox.held);
+        assert(ok == !i && r.acknowledged == ok && g.x5Start.ready() == ok);
+        if (i) {
+            assert(r.failed == r.calls && g.startup != 2);
+            if (i <= 2) assert(!g.posted && !g.ringMc);
+            if (i >= 4 && i <= 23) assert(g.posted == i-3);
+        } else {
+            assert(g.startup == 2 && g.posted == 20 && g.tmrSetUp);
+            assert(!g.gpuReady() && r.chunks == 408 && r.loads == 17);
+            printf("8 patched selectors, %u calls, 20 PSP completions, %u bytes, SMU acknowledged\n",
+                   r.calls, r.bytes);
+        }
+    }
+    puts("25 blocked starts, no physical device");
+}

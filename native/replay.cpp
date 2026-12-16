@@ -25,7 +25,7 @@ static bool x5Wait(uint64_t started,uint64_t=0){assert(started==1);return false;
 template<typename... A> static void IOLog(A...){}
 enum IOReturn {kIOReturnSuccess,kIOReturnNotReady,kIOReturnBadArgument,kIOReturnNotPermitted,
     kIOReturnExclusiveAccess,kIOReturnTimeout,kIOReturnIOError,kIOReturnUnsupported,kIOReturnBusy,
-    kIOReturnNotFound,kIOReturnNoResources,kIOReturnNoMemory,kIOReturnNotOpen,kIOReturnVMError};
+    kIOReturnNotFound,kIOReturnNoResources,kIOReturnNoMemory,kIOReturnNotOpen,kIOReturnVMError,kIOReturnNotPrivileged};
 struct IOExternalMethodArguments {
     uint32_t scalarInputCount{},scalarOutputCount{},structureInputSize{},structureOutputSize{};
     const void *structureInput{},*structureInputDescriptor{},*structureOutputDescriptor{};
@@ -67,7 +67,9 @@ struct PhxBringup {
     uint32_t ack=0;
     bool dropFlush=false;
     Memory ctxRegs{0x3000*4};
-    bool debugEnabled()const{return false;}
+    bool debug=false;
+    bool debugEnabled()const{return debug;}
+    uint64_t x5Epoch()const{return x5Queues.epoch();}
     bool x5Live(uint64_t t)const{return x5Queues.current(t);}
     bool vmHealthy()const{return !vmFaulted;}
     bool gpuReady() const{return x5Start.ready() && x5Queues.ready();}
@@ -139,7 +141,10 @@ struct PhxBringup {
             doorbell(val);break;
         case PHX_SMU_ARG_REG:arg=val;break;
         case PHX_SMU_RESP_REG:resp=val;break;
-        case PHX_SMU_MSG_REG:resp=val==0x16?enableReply:1;break;
+        case PHX_SMU_MSG_REG:
+            resp=val==0x16?enableReply:1;
+            if(val==2 || val==3)arg=0x5300+val;
+            break;
         default:assert(false);
         }
     }
