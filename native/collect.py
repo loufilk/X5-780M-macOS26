@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 from results import TARGET, check, decode, exact, load
-from session import STARTUP, CURRENT, ORDER, digest, hashes, review
+from session import STARTUP, ORDERS, digest, hashes, review
 
 MAC = 'NVMTLDriver.bundle/Contents/MacOS/'
 FILES = {'driver': 'nvmtl/libvulkan_radeon.dylib', 'plugin': MAC+'NVMTLDriver',
@@ -35,7 +35,11 @@ def collect(runtime, logs):
     pair = decode(load(runtime/'pair.json'))
     supplied = decode(load(logs/'run.json'))
     check(type(supplied.get('events')) is list, 'event list required')
-    order = CURRENT if len(supplied['events']) == len(CURRENT) else ORDER
+    modes = tuple(row['mode'] for row in supplied['events'])
+    versions = [v for v, sequence in ORDERS.items() if modes == sequence]
+    check(len(versions) == 1, 'missing, out of order or unknown operations')
+    version = versions[0]
+    order = ORDERS[version]
     exact(supplied, dict(target=TARGET, system='macOS 26 x86_64',
                          events=[dict(mode=k, exit=0) for k in order]))
     codes = {}
@@ -44,7 +48,7 @@ def collect(runtime, logs):
         codes[k] = event['exit']
     check({p.name for p in logs.glob('*.stdout')} == {k+'.stdout' for k in order}, 'unexpected stdout files')
     output = {k: load(logs/(k+'.stdout')) for k in order}
-    record = dict(schema=4 if order == CURRENT else 3, target=supplied['target'], system=supplied['system'], order=list(codes),
+    record = dict(schema=version, target=supplied['target'], system=supplied['system'], order=list(codes),
                   exit=codes, hashes=runtime_hashes(runtime, pair), stdout={k: digest(v) for k, v in output.items()})
     return record, review(pair, record, output)
 

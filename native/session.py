@@ -10,7 +10,9 @@ STARTUP = ('X5Preflight', 'X5Boot', 'X5Mes', 'X5Ring')
 EARLY = ('files', 'cold', 'probe', 'firmware', 'firmware-ready', 'scheduler', 'queues',
          'fixed-x5', 'repeat-x5', 'stable')
 ORDER = EARLY + tuple(mode for _, mode, _, _ in ROUTES) + ('final',)
-CURRENT = ORDER[:-1] + ('native-volume', 'idle', 'final')
+V4 = ORDER[:-1] + ('native-volume', 'idle', 'final')
+CURRENT = V4[:-2] + ('metal-volume', 'idle', 'final')
+ORDERS = {3: ORDER, 4: V4, 5: CURRENT}
 MAX = 2**64 - 1
 
 
@@ -95,9 +97,13 @@ def observation(text, bound, previous):
 
 def review(pair, record, stdout):
     version = record.get('schema')
-    check(type(version) is int and version in (3, 4), 'unsupported session')
-    order = CURRENT if version == 4 else ORDER
-    routes = ROUTES + [('volume', 'native-volume', 4, 0)] if version == 4 else ROUTES
+    check(type(version) is int and version in ORDERS, 'unsupported session')
+    order = ORDERS[version]
+    routes = list(ROUTES)
+    if version >= 4:
+        routes.append(('volume', 'native-volume', 4, 0))
+    if version >= 5:
+        routes.append(('blit', 'metal-volume', 4, 0))
     check(set(stdout) == set(order), 'missing or unexpected log')
     expected_exits = dict.fromkeys(order, 0)
     exact(record, dict(schema=version, target=TARGET, system='macOS 26 x86_64', order=list(order),
@@ -109,7 +115,7 @@ def review(pair, record, stdout):
     result = verify(pair, capture, stdout.__getitem__, previous=last, routes=routes)
     check(dict(result['binding'], epoch=result['epoch']) == bound, 'startup and rendering used different providers')
     # A consistent user-supplied transcript is not proof of physical execution.
-    info = observation(stdout['idle'], bound, result['last_retired']) if version == 4 else None
+    info = observation(stdout['idle'], bound, result['last_retired']) if version >= 4 else None
     return dict(consistent=True, stages=len(order), observation=info, direct_submissions=268, direct_words=268*4096,
                 provider_routes=result['routes'], minimum_submissions=268+result['minimum_submissions'],
                 last_retired=result['last_retired'], hardware_attested=False, probes_launched=False)
@@ -118,7 +124,9 @@ def review(pair, record, stdout):
 def inspect(pair, directory):
     check(directory.is_dir() and not directory.is_symlink(), 'invalid logs directory')
     record = decode(load(directory/'session.json'))
-    order = CURRENT if record.get('schema') == 4 else ORDER
+    version = record.get('schema')
+    check(type(version) is int and version in ORDERS, 'unsupported session')
+    order = ORDERS[version]
     check({p.name for p in directory.glob('*.stdout')} == {k+'.stdout' for k in order}, 'unexpected stdout files')
     return review(decode(load(pair)), record, {key: load(directory/(key+'.stdout')) for key in order})
 

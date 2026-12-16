@@ -73,7 +73,7 @@ def verify(pair, capture, stdout, previous=0, routes=ROUTES):
     bound = None
     for role, mode, gfx, comp in routes:
         rows = [decode(line) for line in stdout(mode).splitlines()]
-        check(len(rows) == (4 if role == 'probe' else 1), 'incomplete or extra output for '+mode)
+        check(len(rows) == {'probe': 4, 'blit': 2}.get(role, 1), 'incomplete or extra output for '+mode)
         summary = rows[-1]
         counters = {k: summary[k] for k in COUNTERS}
         check(all(type(v) is int and 0 <= v < 2**64 for v in counters.values()), 'invalid uint64')
@@ -95,6 +95,12 @@ def verify(pair, capture, stdout, previous=0, routes=ROUTES):
             exact(summary, dict(counters, backend=BACKEND, words=(gfx+comp)*8192))
         elif role == 'volume':
             exact(summary, dict(counters, backend=BACKEND, planes=4, payload=4437, preserved=61099))
+        elif role == 'blit':
+            exact(rows[0], dict(target=TARGET, metal_planes=4, payload=4437, preserved=61099))
+            count = summary['plugin_submissions']
+            check(type(count) is int and 4 <= count <= dg, 'invalid blit submission count')
+            exact(summary, dict(counters, target=TARGET, paired_radv=True, verified_buffers=4,
+                                plugin_submissions=count, refusals=0, precompiled=False))
         elif role == 'render':
             exact(summary, dict(counters, backend=BACKEND, dedicated=bool(comp), submissions=35,
                                 draw_pixels=PIXELS, clear_pixels=PIXELS, compute_records=3*8192, cache_imports=1, raster_pixels=240687, guard_bytes=1196032, roundtrip_pixels=1179648))
