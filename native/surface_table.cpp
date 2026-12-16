@@ -19,14 +19,14 @@ static void IOLockWakeup(IOLock *,void *,bool){++wakeups;}
 static int64_t gCntSurfMarks;
 static int64_t OSAddAtomic64(int64_t n,int64_t *v){return __atomic_fetch_add(v,n,__ATOMIC_RELAXED);}
 static int gSurfGpuOn=1;
-struct NVRMSurfShareEsc {unsigned surfaceID,plane,hClient,pad;uint64_t size;};
-static constexpr unsigned NVRM_SS_BUSY=0x80000007u,NVRM_SS_OFF=0x80000002u;
+#include "nvrm_surfshare_abi.h"
+static_assert(sizeof(NVRMSurfShareEsc)==40);
 static void proc_selfname(char *name,size_t n){snprintf(name,n,"%s",server?"WindowServer":"application");}
 #include "MarkTable.inc"
 #include "MarkEscape.inc"
 static constexpr uint64_t service=UINT64_C(0x12345678abcdef01);
 static unsigned mark(unsigned id,bool pending,uint64_t epoch=1,uint64_t provider=service){
-    const NVRMSurfShareEsc msg{id,0x80000000u|unsigned(pending),unsigned(provider),unsigned(provider>>32),epoch};
+    const NVRMSurfShareEsc msg{2,id,0x80000000u|unsigned(pending),unsigned(provider),0,0,0,unsigned(provider>>32),epoch};
     return nvSurfGpuEscape(&msg);
 }
 static bool held(unsigned id){
@@ -225,4 +225,5 @@ int main(){
     frames();contested();
     IOLockFree(gSurfPendLock);assert(!locks);
     puts("1024 full-table refusals preserved all 32 pending surfaces");
+    return 0;
 }

@@ -12,7 +12,7 @@ static unsigned g_dev=1,fail,services,active,marks,opens;
 static int bit=-1;
 static _Atomic int g_state=1;
 static uint32_t (*pnvk_surface_dirty)(unsigned,uint32_t,uint32_t);
-static const uint64_t pinned[]={X5_BIND_V1,1001,1004,8,0x19001002,0x50081d05,0xba,12,13,3,3};
+static const uint64_t pinned[]={X5_BIND_V1,UINT64_C(0x12345678abcdef01),1004,UINT64_C(0x100000002),0x19001002,0x50081d05,0xba,12,13,3,3};
 static int x5_metal_binding_v1(uint64_t *a,unsigned n){
     assert(n==X5_BIND_LEN && sizeof pinned==8*n);
     memcpy(a,pinned,sizeof pinned);
@@ -58,6 +58,11 @@ static int IOConnectCallScalarMethod(unsigned c,unsigned sel,const uint64_t *in,
     }
     assert(sel==22 && !services && *m==1 && n==2 && in[1]<2 && (in[0] || !in[1]));
     ++marks;
+#ifdef X5_MARK_CHAIN
+    extern int x5_route(uint64_t *,uint64_t *);
+    uint64_t copy[]={in[0],in[1]};
+    return x5_route(copy,out);
+#endif
     *out=fail==18?(UINT64_C(1)<<32):fail==19?0x80000002u:0;
     if(fail==17)*m=0;
     return fail==20;
@@ -112,4 +117,5 @@ int main(void){
     assert(marks==7 && opens==before+1 && !services);
     IOServiceClose(g_phx_mark_conn);assert(!active);
     puts("Surface mark transport, 24 fault cases, 704 alternate bindings refused");
+    return 0;
 }

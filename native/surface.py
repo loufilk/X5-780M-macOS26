@@ -1,7 +1,7 @@
 """Compile the real Metal and accelerator surface paths with in-process stand-ins."""
 from pathlib import Path
-import os,subprocess,sys,tempfile
-from replay import HERE,ROOT,patch_data,check
+import json,os,subprocess,sys,tempfile
+from replay import HERE,ROOT,patch_data,check,digest
 
 def exercise(base):
     def patched(tag,path):
@@ -23,7 +23,14 @@ def exercise(base):
                    '-pthread','-I'+str(ROOT),'-I'+folder]
             if env.get('X5_SANITIZE')=='1':flags+=['-fsanitize=address,undefined','-fno-sanitize-recover=all']
             exe=tmp/(Path(source).stem+('.exe' if os.name=='nt' else ''))
-            subprocess.run([cc,*flags,HERE/source,'-o',exe],cwd=tmp,env=env,timeout=60,check=True)
+            extra=[]
+            if source=='surface_chain.cpp':
+                obj=tmp/'link.o'
+                subprocess.run([env.get('CC','clang'),'-std=gnu11',*flags[1:],'-DX5_MARK_CHAIN',
+                                '-Dmain=x5_standalone_link','-c',HERE/'surface_link.c','-o',obj],
+                                cwd=tmp,env=env,timeout=60,check=True)
+                extra=[obj]
+            subprocess.run([cc,*flags,HERE/source,*extra,'-o',exe],cwd=tmp,env=env,timeout=60,check=True)
             subprocess.run([exe],cwd=tmp,env=env,timeout=60,check=True)
         metal=patched('metal','nmplugin/nvmtl_vk.c')
         section(metal,'MarkLink.inc','static io_connect_t g_phx_mark_conn;', '/* 1 when NVAccel publishes NVAccelSurfaceWait')
@@ -40,5 +47,11 @@ def exercise(base):
               'if (!nvSurfWaitReady(s->getSurfaceID())) return kIOReturnSuccess;' in accel,'unchecked wait')
         section(accel,'AsyncData.inc','struct NVIopAsync {','static uint64_t nvAccelFlipWaitUs(IOService *fb)\n{')
         section(accel,'AsyncWork.inc','static bool nvAccelIopAsyncBusy(const void *pipe)\n{','static bool nvAccelIopFlip(IOService *fb, unsigned head, IOSurface *s, void *pipe)\n{')
+        abi='src/phxaccel/nvrm_surfshare_abi.h'
+        manifest=json.loads((HERE/'kernel.json').read_bytes())
+        data=(base/abi).read_bytes().replace(b'\r\n',b'\n')
+        check(digest(data)==manifest['source'][abi],'wrong surface ABI')
+        (tmp/'nvrm_surfshare_abi.h').write_bytes(data)
         run('surface_table.cpp')
+        run('surface_chain.cpp')
 if __name__=='__main__':exercise(Path(sys.argv[1]).resolve())

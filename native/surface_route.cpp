@@ -80,7 +80,11 @@ IOReturn IOService::callPlatformFunction(const OSSymbol *fn,bool wait,void *addr
     assert(s.version==2 && s.plane>>31 && s.status==0x80000002u);
     assert(s.pad==0x12345678 && s.hClient==0xabcdef01 && s.size==owner.x5Epoch());
     ++calls;
+#ifdef X5_MARK_CHAIN
+    s.status=x5_display(&s);
+#else
     s.status=0;
+#endif
     return fail==9;
 }
 static void balanced(){assert(!dict.refs && !symbol.refs && !a.refs && !b.refs);}
@@ -112,4 +116,5 @@ int main(){
     assert(a.calls==4096 && !b.calls);
     c.x5ReleaseMark();balanced();
     puts("4096 concurrent surface marks, 15 provider and argument faults, balanced references");
+    return 0;
 }
