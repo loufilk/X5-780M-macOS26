@@ -21,6 +21,7 @@ static void scheduleThrough(PhxBringup &g,unsigned count){
         upload(S::wb+16,ptr,8);
         assert(!g.x5Mes.schedule.acknowledged(
             reinterpret_cast<const volatile uint32_t *>(v.getVirtualAddress()),i+1));
+        assert(!g.doorbellWrite(0x58,ptr[0]));
         v.at(S::wb+32)=i+1;
         v.at(S::wb+64)=1;
     }
@@ -48,6 +49,7 @@ static void adopt(PhxBringup &g,unsigned which,bool noCsb=false){
     magic=0;
     v.at(desc[2]+16)=uint32_t(desc[4]);
     v.at(desc[2]+20)=0;
+    assert(!g.doorbellWrite(desc[3],desc[4]));
     g.scratch[which]=0xdeadbeef;
     assert(g.adoptQueue(desc,&g)==kIOReturnNotReady);
     magic=which?0x6f7a6f7a:0xfeedf00d;

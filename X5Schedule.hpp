@@ -8,7 +8,24 @@ namespace x5 {
 // Caller serializes with the GPU lock. Reset only at a new lifecycle epoch.
 struct Schedule {
     static constexpr uint64_t ring=0x2510000, wb=ring+4096;
-    unsigned stage{0};
+    unsigned stage{0},signals{0};
+    // The paired path has exactly six notifications. MES can poll the
+    // shadow ahead of the doorbell, so do not require a pending fence here.
+    bool notify(uint64_t off,uint64_t value,const volatile uint32_t *vram,unsigned adopted){
+        struct Step { unsigned phase,mask,db,shadow,dwords; };
+        constexpr Step steps[]={
+            { 8,0,0x58,wb+16,128},{11,0,0x58,wb+16,256},{14,0,0x58,wb+16,384},
+            {14,0,24,0x2541010,8},{17,1,0x58,wb+16,512},{17,1,X5_CP_GFX_FIRST,0x2574010,968}
+        };
+        if(!vram || signals>=sizeof(steps)/sizeof(steps[0]))return false;
+        const auto &s=steps[signals];
+        if(stage!=s.phase || adopted!=s.mask || off!=s.db ||
+           (value!=s.dwords && !(signals==5 && value==8)))return false;
+        __asm__ __volatile__("mfence" ::: "memory");
+        if(vram[s.shadow/4]!=value || vram[s.shadow/4+1])return false;
+        ++signals;
+        return true;
+    }
     static bool touches(uint64_t off,uint32_t bytes){
         return bytes && off<ring+8192 && (off>=ring || bytes>ring-off);
     }
@@ -65,7 +82,7 @@ struct Schedule {
             const uint64_t at=ring+n*512;
             if(phase==0){
                 if(off!=wb+64 || bytes!=16 || data[0] || data[1] || data[2] || data[3] ||
-                   !acknowledged(vram,n))return false;
+                   signals!=n+(n==3) || !acknowledged(vram,n))return false;
             }else{
                 uint32_t expected[128]{};
                 request(expected,mc,n);

@@ -125,6 +125,8 @@ int main(int argc,char **argv){
     }
     assert(startMes(test)==0);
     test.verify();
+    assert(test.invalidSignals==1158 && g.x5Mes.schedule.signals==6);
+    fprintf(stderr,"1158 invalid or repeated startup doorbells rejected\n");
     assert(test.timeChecks==18 && test.invalidClears==768);
     fprintf(stderr,"768 premature or incoherent status clears rejected\n");
     assert(g.x5Mes.schedule.stage==17 && test.invalidFrames==16920);

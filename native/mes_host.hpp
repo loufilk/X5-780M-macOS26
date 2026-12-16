@@ -11,7 +11,7 @@ struct MesHost {
     unsigned packets=0,probes=0,adoptions=0,writes=0,closed=0;
     unsigned timeChecks=0;
     unsigned proofSamples=0,scratchSamples=0;
-    unsigned invalidClears=0;
+    unsigned invalidClears=0,invalidSignals=0;
     unsigned invalidFrames=0,fenceSamples=0,statusSamples=0;
     IOAccelPhxNativeClient reader;
     unsigned vramReads=0,tableReads=0;
@@ -151,8 +151,33 @@ struct MesHost {
             g.fbAper->at(in[0])=uint32_t(in[1]);++writes;return 0;
         case 110:
             assert(n==3 && !in[2]);
+            if(!fault){
+                const auto db=read64(g.db,in[0]);
+                const unsigned sent=g.x5Mes.schedule.signals;
+                auto bad=[&](uint64_t off,uint64_t value){
+                    uint64_t args[]={off,uint32_t(value),value>>32};
+                    a.scalarInput=args;
+                    assert(reader.route(sel,a)==kIOReturnBadArgument && !g.gpuLock->held);
+                    assert(read64(g.db,in[0])==db && g.x5Mes.schedule.signals==sent);
+                    ++invalidSignals;
+                };
+                for(unsigned i=0;i<64;i++){
+                    bad(in[0]^(1ull<<i),in[1]);
+                    bad(in[0],in[1]^(1ull<<i));
+                    unsigned at=in[0]==0x58?0x2511010:in[0]==24?0x2541010:0x2574010;
+                    auto &word=g.fbAper->at(at+4*(i/32));
+                    word^=1u<<(i%32);
+                    bad(in[0],in[1]);
+                    word^=1u<<(i%32);
+                }
+                a.scalarInput=in;
+            }
             if(auto rc=reader.route(sel,a))return rc;
             assert(read64(g.db,in[0])==in[1]);
+            if(!fault){
+                assert(reader.route(sel,a)==kIOReturnBadArgument);
+                ++invalidSignals;
+            }
             if(in[0]==0x58)scheduler(in[1]);
             else {assert(in[0]==24 || in[0]==0x458);probe(in[0]==0x458,in[1]);}
             return 0;
