@@ -67,7 +67,7 @@ def link(base, sdk, dest, name):
             need.update({"_IOConnectMapMemory64","_IOConnectUnmapMemory64"})
         else:
             raise ValueError("unexpected diagnostic")
-        if name in ("X5Boot","X5Ring"):
+        if name in ("X5Boot","X5Ring","X5Mes"):
             need.update({"_IORegistryEntryGetParentEntry","_IORegistryEntryCreateCFProperty","_IOIteratorIsValid"})
         if need - imports:
             raise ValueError("missing imports "+repr(sorted(need-imports)))

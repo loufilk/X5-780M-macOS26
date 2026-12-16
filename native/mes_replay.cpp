@@ -27,7 +27,19 @@ int main(int argc,char **argv){
         g.fbAperLen=saved;
     }
     test.fault=argc<2?0:unsigned(atoi(argv[1]));
-    assert(test.fault<=44);
+    assert(test.fault<=50);
+    if(test.fault>=49){
+        assert(startMes(test)==7 && test.closed==1 && g.gpuReady());
+        assert(test.adoptions==2 && g.mesProperty==X5_COMPLETE);
+        puts("MES failure contained after registry drift");
+        return 0;
+    }
+    if(test.fault>=47){
+        assert(startMes(test)==1 && test.closed==1 && !test.registers && !test.packets);
+        assert(!g.gpuReady() && g.x5Mes.state()==X5_IDLE);
+        puts("MES failure contained before reservation");
+        return 0;
+    }
     if(test.fault>=37){
         const auto before=test.vramReads;
         assert(startMes(test)==1 && !test.closed && !g.gpuReady());

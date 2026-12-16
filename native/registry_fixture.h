@@ -2,6 +2,7 @@
 // C-compatible CoreFoundation/IORegistry fixtures shared with the scheduler test.
 #pragma once
 #include <assert.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 #define X5_REGISTRY_FIXTURE
@@ -71,6 +72,9 @@ static CFTypeRef IORegistryEntryCreateCFProperty(unsigned entry,CFStringRef key,
         currentValue.type=fields[i].type;
         currentValue.number=fields[i].value;
         currentValue.len=4;currentValue.fp=currentValue.unreadable=0;
+#ifdef X5_MES_REGISTRY
+        currentValue.number=x5_mes_registry_value(key,currentValue.number);
+#endif
         if(entry==6 && !strcmp(key,"device-id"))currentValue.number=0x15bf;
         if(++reads==ordinal){
             switch(mutation){

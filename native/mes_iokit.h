@@ -11,12 +11,19 @@ typedef int kern_return_t;
 #define kIOMainPortDefault 0
 #define mach_task_self() 1
 extern unsigned x5_lookup_case,x5_objects;
+#define X5_MES_REGISTRY
+int64_t x5_mes_registry_value(const char *,int64_t);
+unsigned x5_mes_registry_phase(void);
+#include "registry_fixture.h"
 static unsigned x5_cursor;
 #define IOServiceMatching(s) (x5_lookup_case==37?NULL:(s))
 static inline int IOServiceGetMatchingServices(unsigned port,const char *name,unsigned *it){
     assert(!port && name);
     if(x5_lookup_case==38)return -1;
     if(x5_lookup_case==39)return 0;
+    regStage=x5_mes_registry_phase();
+    regFault=x5_lookup_case==45?2:0;
+    assert(!parentLive && !propLive);
     x5_objects|=8;x5_cursor=0;*it=3;return 0;
 }
 static inline unsigned IOIteratorNext(unsigned it){
@@ -34,6 +41,7 @@ static inline int IOServiceOpen(unsigned s,unsigned task,unsigned type,unsigned 
     *conn=x5_lookup_case==44?0:1;return 0;
 }
 static inline void IOObjectRelease(unsigned service){
+    if(service==4){assert(parentLive==1);--parentLive;return;}
     assert(service && service<=3 && (x5_objects&(1u<<service)));
     x5_objects&=~(1u<<service);
 }

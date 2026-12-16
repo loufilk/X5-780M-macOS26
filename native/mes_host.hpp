@@ -127,6 +127,23 @@ struct MesHost {
 };
 extern "C" { unsigned x5_lookup_case=0,x5_objects=0; }
 static MesHost *activeHost=nullptr;
+extern "C" unsigned x5_mes_registry_phase(){
+    assert(activeHost);
+    return activeHost->gpu.gpuReady()?3:2;
+}
+extern "C" int64_t x5_mes_registry_value(const char *key,int64_t original){
+    assert(activeHost);
+    const auto &g=activeHost->gpu;
+    const unsigned f=activeHost->fault;
+    if(!strcmp(key,"phx-fb-mc-base"))return g.fbMcBase;
+    if(!strcmp(key,"phx-fb-phys"))return g.fbPhys+(f==48?16*X5_MIB:0);
+    if(!strcmp(key,"phx-fb-size"))return g.fbSize;
+    if(!strcmp(key,"phx-fb-aper-len"))return g.fbAperLen;
+    if(!strcmp(key,"phx-debug"))return f!=46;
+    if(!strcmp(key,"phx-x5-wake-epoch"))return 1+(f==47 || (f==49 && g.gpuReady()));
+    if(!strcmp(key,"phx-x5-mes-state") && f==50 && g.gpuReady())return X5_INTERRUPTED;
+    return original;
+}
 extern "C" int IOConnectCallScalarMethod(unsigned conn,unsigned sel,const uint64_t *in,unsigned n,
                                            uint64_t *out,unsigned *size){
     assert(activeHost && conn==1);
