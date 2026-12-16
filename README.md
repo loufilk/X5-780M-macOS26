@@ -348,3 +348,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R300.1](docs/R300.1.md) Share the RADV export audit and verify standalone X5 runtime pairs
 * [R300.2](community/README.md) Integrate pinned MT7922 and YT6801 profiles and read-only link and refresh probes
 * [R301](docs/R301.md) Bind firmware failure details to the observed device and wake
+* [R302](docs/R302.md) Diagnose interrupted firmware runs without manufacturing success
