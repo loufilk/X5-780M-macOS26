@@ -133,3 +133,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R95](docs/R95.md) Verify the cross-linked Metal plugin and RADV as a pair
 * [R96](docs/R96.md) Build the complete graphics pair in one isolated directory
 * [R97](docs/R97.md) Resolve mandatory Metal lookup names to actual Mesa implementations
+* [R98](docs/R98.md) Add optional pinned AIR resources and an Apple compiled shader library

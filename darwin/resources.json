@@ -1,0 +1,13 @@
+{
+  "archive": "dcfeaa04917719683487b24259933b6ea84513a840cc862a68cd91205af47bbb",
+  "members": {
+    "nvmtl/libvulkan.1.4.362.dylib": "dc81d04917bd1aad88b2ec150ff3150f44dd24b786b227874492aae62e7c9c6e",
+    "NVMTLDriver.bundle/Contents/MacOS/air-runtime/libLLVM.dylib": "c8f4db33ebf63a2e691690435b4a8bf470c0f307b10a09a0c8c58930f0dc499d",
+    "NVMTLDriver.bundle/Contents/MacOS/air-runtime/libzstd.1.dylib": "261ca1b875b5f4bbc6b01d405cabc61d9ad9988f0aaab59e420f5b14ec94a0e3",
+    "NVMTLDriver.bundle/Contents/MacOS/libnvmtl_translate.dylib": "adee7bf50a4f1fd4d1e604cc87f736363eba2f5f23d2e82b1bb31143b92e50a2",
+    "NVMTLDriver.bundle/Contents/Resources/air-runtime/ZSTD-LICENSE.txt": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+    "NVMTLDriver.bundle/Contents/Resources/air-runtime/LLVM-LICENSE.txt": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+    "NVMTLDriver.bundle/Contents/Resources/air-runtime/ZSTD-COPYING.txt": "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+    "NVMTLDriver.bundle/Contents/Info.plist": "a40b634f3f1283f6c4875648fc9855e210ccc3c9938f8cbdfbe7d28cdfef300a"
+  }
+}

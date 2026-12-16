@@ -8,7 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 import reproduce_metal,metal_symbols
 
-def assemble(work,base,sdk,include,dest):
+def assemble(work,base,sdk,include,dest,archive=None,metal=False):
     check(not dest.exists(),'refuse to overwrite output')
     dest.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
@@ -35,8 +35,13 @@ def assemble(work,base,sdk,include,dest):
         link('plugin.o',plugin,['Foundation','IOSurface','Metal'],'-bundle')
         run(*cc,'-O2','-Wall','-c',ROOT/'X5Devices.m','-o','devices.o')
         link('devices.o',rt/PROBE,['Foundation','CoreAudio','AVFoundation','CoreMedia','Metal'])
+        from resources import resources,precompile
+        extra={}
+        if archive:extra['resources']=resources(archive,rt,tmp/'src/nmplugin/NVMTLLibraryLoad.m')
+        if metal:extra['msl']=precompile(ROOT/'X5Devices.m',tmp/'msl',rt)
         guard(rt,record,files)
         result=pair(rt,work)
+        result.update(extra)
         import dispatch
         result.update(dispatch=dispatch.audit(tmp/'src/nmplugin/nvmtl_vk.c',rt/'nvmtl/libvulkan_radeon.dylib',plugin))
         result.update(metal_inputs=count,selectors=selectors)
@@ -47,5 +52,9 @@ def assemble(work,base,sdk,include,dest):
 if __name__=='__main__':
     ap=argparse.ArgumentParser(description=__doc__)
     for arg in ('work','base','sdk','include','dest'):ap.add_argument(arg,type=Path)
+    ap.add_argument('--archive',type=Path,help='optional local nullarc 0.4.0-alpha archive')
+    ap.add_argument('--metal',action='store_true',help='compile pinned probe library using Apple tools')
     args=ap.parse_args()
-    print(json.dumps(assemble(*(path.resolve() for path in vars(args).values())),indent=2))
+    inputs=[args.work,args.base,args.sdk,args.include]
+    print(json.dumps(assemble(*(p.resolve(strict=True) for p in inputs),args.dest.resolve(),
+                              args.archive.resolve(strict=True) if args.archive else None,args.metal),indent=2))
