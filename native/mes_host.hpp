@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: MIT
+// Test-only synchronous responder. Matching header offsets come from the pinned AMD ABI.
+#include "mes_v11_api_def.h"
+#include "X5Gart.h"
+extern "C" int x5_mes_entry(int,char **);
+struct MesHost {
+    PhxBringup &gpu;
+    Memory regs{0x10000*4};
+    unsigned packets=0,probes=0,adoptions=0,writes=0,closed=0;
+    explicit MesHost(PhxBringup &g):gpu(g){}
+    void scheduler(uint64_t next){
+        auto &v=*gpu.fbAper;
+        const uint32_t wb=0x2511000;
+        assert(packets<4 && next==(packets+1)*128 && read64(v,wb+16)==next);
+        const auto start=0x2510000+512*packets;
+        const auto &first=v.at(start);
+        union MES_API_HEADER header{};
+        memcpy(&header,&first,4);
+        unsigned opcode[]={MES_SCH_API_SET_HW_RSRC,MES_SCH_API_QUERY_SCHEDULER_STATUS,
+                           MES_SCH_API_ADD_QUEUE,MES_SCH_API_ADD_QUEUE};
+        assert(header.type==MES_API_TYPE_SCHEDULER && header.opcode==opcode[packets] && header.dwsize==64);
+        unsigned status=offsetof(union MESAPI__QUERY_MES_STATUS,api_status);
+        if(!packets)status=offsetof(union MESAPI_SET_HW_RESOURCES,api_status);
+        if(packets>=2){
+            union MESAPI__ADD_QUEUE add{};
+            memcpy(&add,&first,sizeof(add));
+            assert(add.map_legacy_kq && add.doorbell_offset==(packets==2?6:0x116));
+            assert(add.queue_type==(packets==2?MES_QUEUE_TYPE_COMPUTE:MES_QUEUE_TYPE_GFX));
+            status=offsetof(union MESAPI__ADD_QUEUE,api_status);
+        }
+        assert(read64(v,start+status)==gpu.fbMcBase+wb+64 && read64(v,start+status+8)==1);
+        union MESAPI__QUERY_MES_STATUS query{};
+        memcpy(&query,&v.at(start+256),sizeof(query));
+        assert(query.header.opcode==MES_SCH_API_QUERY_SCHEDULER_STATUS && query.header.dwsize==64);
+        assert(query.api_status.api_completion_fence_addr==gpu.fbMcBase+wb+32);
+        assert(query.api_status.api_completion_fence_value==packets+1);
+        v.at(wb+64)=1;v.at(wb+32)=++packets;
+    }
+    void probe(unsigned index,uint64_t next){
+        auto &v=*gpu.fbAper;
+        const auto wb=index?0x2574000:0x2541000;
+        const auto start=index?0x2570000+960*4:0x2540000;
+        const auto dest=0x2520000+index*64;
+        const auto scratch=0xc040+index;
+        assert(index==probes && packets==3+index && next==(index?968:8) && read64(v,wb+16)==next);
+        assert(v.at(start)==0xc0017900 && v.at(start+4)==0x40+index && v.at(start+8)==0xdeadbeef);
+        assert(v.at(start+12)==0xc0033700 && v.at(start+16)==0x00100500);
+        assert(read64(v,start+20)==gpu.fbMcBase+dest && v.at(start+28)==(index?0x6f7a6f7au:0xfeedf00du));
+        assert(!v.at(dest) && regs.at(scratch*4)==0xcafedead);
+        gpu.scratch[index]=regs.at(scratch*4)=v.at(start+8);
+        v.at(dest)=v.at(start+28);++probes;
+    }
+    int scalar(unsigned sel,const uint64_t *in,unsigned n,uint64_t *out,unsigned *size){
+        auto &g=gpu;
+        switch(sel){
+        case 0:
+            assert(n==2 && in[0]==1 && in[1]==0x100 && *size==4);
+            out[0]=PHXN_ABI_VERSION|(PHXN_ABI_MINOR<<16);out[1]=34;out[2]=PHXN_MAX_IBS;out[3]=PHXN_VMID;return 0;
+        case X5_SEL_LAYOUT:
+            assert(n==1 && *size==4 && in[0]==X5_LAYOUT_V1);
+            out[0]=g.fbMcBase;out[1]=g.fbPhys;out[2]=g.fbSize;out[3]=g.fbAperLen;return 0;
+        case X5_SEL_MES:
+            assert(n==2 && *size==X5_MES_WORDS && in[0]==X5_MES_V1);
+            return g.mesState(this,in[1],out);
+        }
+        assert(g.x5Mes.held(this));
+        switch(sel){
+        case 108:
+            assert(n==2 && *size==1 && in[0]<0x10000 && in[1]<=UINT32_MAX);
+            if(in[0]==0x1260+0x16ab+17)regs.at((0x1260+0x16bd+17)*4)=1;
+            out[0]=regs.at(in[0]*4)=uint32_t(in[1]);++writes;return 0;
+        case 109:
+            assert(n==2 && in[0]>=X5_GART_PT && in[0]<0x2590000 && in[1]<=UINT32_MAX);
+            g.fbAper->at(in[0])=uint32_t(in[1]);++writes;return 0;
+        case 110:
+            assert(n==3 && !in[2]);
+            if(in[0]==0x58)scheduler(in[1]);
+            else {assert(in[0]==24 || in[0]==0x458);probe(in[0]==0x458,in[1]);}
+            return 0;
+        case 112:
+            assert(n==6 && x5_queue(in) && adoptions<probes);
+            ++adoptions;return g.adoptQueue(in);
+        default:assert(false);return 1;
+        }
+    }
+    void verify(){
+        assert(closed==1 && gpu.gpuReady() && gpu.x5Mes.state()==X5_COMPLETE);
+        assert(packets==4 && probes==2 && adoptions==2);
+        auto &v=*gpu.fbAper;
+        for(unsigned i=0;i<X5_GART_ENTRIES;i++)
+            assert(read64(v,X5_GART_PT+8*i)==((gpu.fbPhys+4096ull*i)|0x71));
+        assert(read64(regs,(0x1260+0x15a8)*4)==(gpu.fbPhys+X5_GART_SCRATCH)>>12);
+        assert(read64(regs,(0x1260+0x15cb)*4)==(gpu.fbPhys+X5_GART_FAULT)>>12);
+        for(unsigned i=0;i<960;i++)assert(v.at(0x2570000+4*i)==v.at(0x2576000+4*i));
+    }
+};
+static MesHost *activeHost=nullptr;
+extern "C" int IOConnectCallScalarMethod(unsigned conn,unsigned sel,const uint64_t *in,unsigned n,
+                                           uint64_t *out,unsigned *size){
+    assert(activeHost && conn==1);
+    return activeHost->scalar(sel,in,n,out,size);
+}
+extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in,unsigned n,
+                                   const void *,size_t,uint64_t *,unsigned *,void *out,size_t *size){
+    assert(activeHost && conn==1 && activeHost->gpu.x5Mes.held(activeHost));
+    assert((sel==2 && n==3) || (sel==102 && n==2));
+    assert(*size==in[1]*4 && *size<=16);
+    if(sel==2)memcpy(out,&activeHost->regs.at(in[0]*4),*size);
+    else memcpy(out,&activeHost->gpu.fbAper->at(in[0]),*size);
+    return 0;
+}
+extern "C" void IOServiceClose(unsigned conn){
+    assert(activeHost && conn==1);
+    activeHost->gpu.x5Mes.release(activeHost);++activeHost->closed;
+}
+static int startMes(MesHost &host){
+    assert(!activeHost);
+    activeHost=&host;
+    char app[]="mesboot",mode[]="x5-start";
+    char *args[]={app,mode,nullptr};
+    int result=x5_mes_entry(2,args);
+    activeHost=nullptr;
+    return result;
+}

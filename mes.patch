@@ -215,6 +215,15 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        kern_return_t kr = check_io(IOConnectCallScalarMethod(conn, SEL_DBG_ADOPTQ, in, 6, NULL, NULL), "adopt queue");
        printf("adopt queue -> kr 0x%x\n", kr);
        return;
+@@ -385,7 +442,7 @@
+    if (env_on("VM8")) { vm8_test(); return; }
+    if (getenv("MESBOOT_VMT") && *getenv("MESBOOT_VMT")) {
+       // GPU write into SYSTEM memory through a context0 (GART) mapping, PTE SYSTEM|SNOOPED
+-      uint64_t phys = 0, len = 0, val = 0;
++      uint64_t phys = 0, len = 0;
+       kern_return_t kr = sm(1, 1 << 20, 0, &phys, &len);
+       printf("sysmem alloc kr=0x%x phys=0x%llx len=0x%llx\n", kr, (unsigned long long)phys, (unsigned long long)len);
+       if (kr) return;
 @@ -637,6 +694,7 @@
     for (unsigned i = 0; i < GFX_RDW; i++) vw(GFX_RING + i * 4, 0);
     for (int i = 0; i < 32; i++) vw(GFX_WB + i * 4, 0);

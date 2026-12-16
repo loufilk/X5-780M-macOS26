@@ -1,0 +1,36 @@
+"""Compile the actual patched C scheduler client with only memory-backed IOKit stand-ins."""
+from pathlib import Path
+import os,sys,subprocess,shutil,tempfile,json
+from replay import prepare,patch_data,digest,HERE,ROOT,check,slices
+
+def compile_mes(base,tmp,env,flags):
+    target=tmp/'IOKit';target.mkdir()
+    shutil.copyfile(HERE/'mes_iokit.h',target/'IOKitLib.h')
+    for file,pin in json.loads((HERE/'mes_inputs.json').read_text()).items():
+        data=(base/'tools/phxctl'/file).read_bytes().replace(b'\r\n',b'\n')
+        check(digest(data)==pin,'unexpected '+file)
+        (tmp/file).write_bytes(data)
+    src=base/'tools/phxctl/mesboot.c'
+    (tmp/src.name).write_bytes(patch_data('mes',src.name,src.read_bytes()))
+    obj=tmp/'mes.o'
+    subprocess.run([env.get('CC','clang'),'-std=gnu11','-O1','-Wall','-Wextra','-Werror',
+                    '-Dmain=x5_mes_entry','-I'+str(tmp),'-I'+str(ROOT),*flags,'-c',src.name,'-o',obj],
+                   cwd=tmp,env=env,check=True,timeout=60)
+    return obj
+
+def exercise(base,archive):
+    build=ROOT/'build';build.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=build) as name:
+        tmp=Path(name)
+        prepare(base,tmp)
+        env=dict(os.environ,TMPDIR=name,TEMP=name,TMP=name,ASAN_OPTIONS='detect_leaks=0',UBSAN_OPTIONS='halt_on_error=1',
+                 PTE_SYS='1',NO_CSB='1',FAULT_DEFAULT='1',VM8='1',MESBOOT_MC='0')
+        flags=['-fsanitize=address,undefined','-fno-sanitize-recover=all'] if os.getenv('X5_SANITIZE')=='1' else []
+        obj=compile_mes(base,tmp,env,flags)
+        exe=tmp/('mes.exe' if os.name=='nt' else 'mes')
+        subprocess.run([env.get('CXX','clang++'),'-std=c++17','-O1','-Wall','-Wextra','-Werror','-I'+name,
+                        '-I'+str(ROOT),'-I'+str(tmp/'src'),'-I'+str(tmp/'src/phxbringup'),*flags,
+                        HERE/'mes_replay.cpp',obj,'-o',exe],cwd=tmp,env=env,check=True,timeout=90)
+        payload=b''.join(data for _,_,data in slices(archive))
+        subprocess.run([exe],input=payload,env=env,cwd=tmp,timeout=60,check=True)
+if __name__=='__main__':exercise(*(Path(a).resolve() for a in sys.argv[1:]))
