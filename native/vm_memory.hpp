@@ -26,7 +26,9 @@ public:
         assert(task==1 && flags==6 && bytes==65536 && mask==0xfffffffff000ull);
         return fail?nullptr:new IOBufferMemoryDescriptor(bytes);
     }
-    uint64_t getPhysicalAddress()const{return physical;}
+    uint64_t getPhysicalSegment(uint64_t offset,uint64_t *size,int mapper){
+        assert(!offset && mapper==kIOMemoryMapperNone);*size=data.size()*8;return physical;
+    }
     void *getBytesNoCopy(){return data.data();}
     void release(){delete this;}
 };

@@ -197,3 +197,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R159](docs/R159.md) Coalesce consecutive setup writes without crossing any observation point
 * [R160](docs/R160.md) Use the full PSP to MES bootstrap for every bridged RADV executable
 * [R161](docs/R161.md) Replace fixed VMID replay with the actual four-level GPU page-table code
+* [R162](docs/R162.md) Reject unrepresentable physical pages and preserve existing leaves on rollback
