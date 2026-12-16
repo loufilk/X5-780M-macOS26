@@ -37,8 +37,12 @@ static unsigned retired;
 static uint32_t witness;
 static int verdict=1;
 static const char *getprogname(void){return "WindowServer";}
+#ifdef X5_UNIT
 static _Atomic unsigned logCalls;
 static void nvlog(const char *fmt,...){(void)fmt;++logCalls;}
+#else
+static void nvlog(const char *fmt,...){(void)fmt;}
+#endif
 static void nvmtl_subwho_note(const char *who,int event){(void)who;(void)event;}
 static void x5_command_release(nvk_cmdbuf *c,int keep);
 static void nvmtl_cmd_retire(nvk_cmdbuf *c){
@@ -141,6 +145,36 @@ static VKAPI_ATTR VkResult VKAPI_CALL finish(VkDevice d,uint32_t n,const VkFence
     if(fault==STALL || (fault==LATE && waits==1))return VK_TIMEOUT;
     return VK_SUCCESS;
 }
+struct Consumer {nvmtl_inflight *pending;int result;};
+static void *consume(void *p){
+    struct Consumer *c=p;
+    c->result=nvmtl_vk_submit_finish(c->pending);
+    return NULL;
+}
+static void compete(void){
+    assert(nvmtl_vk_submit_finish(NULL)==-2 && nvmtl_vk_submit_begin_at(NULL,NULL,NULL)==-2);
+    for(unsigned i=0;i<16;i++){
+        fault=OK;g_state=1;witness=7;verdict=1;
+        retired=destroyed=published=dropped=waits=0;now=0;
+        nvk_cmdbuf cb={0};cb.cb=primary;
+        nvmtl_inflight pending;
+        assert(!nvmtl_vk_submit_begin_at(&cb,&pending,"compete"));
+        struct Consumer workers[4]={0};
+        pthread_t t[4];
+        for(unsigned n=0;n<4;n++){
+            workers[n].pending=&pending;
+            assert(!pthread_create(&t[n],NULL,consume,&workers[n]));
+        }
+        unsigned winners=0;
+        for(unsigned n=0;n<4;n++){
+            assert(!pthread_join(t[n],NULL));
+            if(!workers[n].result)winners++;
+            else assert(workers[n].result==-2);
+        }
+        assert(winners==1 && waits==1 && retired==2 && destroyed==1 && dropped==1 && published==1);
+    }
+    puts("16 contested completions, one wait and one release each");
+}
 static void exercise(enum Fault mode){
     fault=mode;g_state=1;witness=7;verdict=mode==NO_WITNESS?-1:1;
     retired=destroyed=published=dropped=waits=0;
@@ -149,6 +183,8 @@ static void exercise(enum Fault mode){
     nvmtl_inflight pending;
     int result=nvmtl_vk_submit_begin_at(&cb,&pending,"replay");
     if(!result)result=nvmtl_vk_submit_finish(&pending);
+    unsigned previous=waits;
+    assert(nvmtl_vk_submit_finish(&pending)==-2 && waits==previous);
     assert(!pthread_mutex_trylock(&nvmtl_submit_mutex));
     pthread_mutex_unlock(&nvmtl_submit_mutex);
     if(mode==OK || mode==LATE){
@@ -186,6 +222,7 @@ int main(void){
     nvmtl_pre_submit_hook=stage;nvmtl_pre_release_hook=drop;
     for(int i=0;i<=NO_WITNESS;i++)exercise((enum Fault)i);
     assert(g_cmd_submitted==5 && g_pre_fail==4 && g_cmd_abandoned==12);
+    compete();
     async_case(OK);async_case(LOST);async_case(STALL);
     auxiliary();
     refusal_cases();
