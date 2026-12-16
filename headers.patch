@@ -36,7 +36,7 @@ Base-SHA256: 69d0e5855da3029f5baf5b90f63ee87bca9d3515c8689fc5697c429e2b7c1dc4
  - (void)nvmtlFinishCallbacks;
  @end
  @interface NVMTLDepthStencilState : NSObject <MTLDepthStencilState> { @public int _write; int _compare;
-@@ -170,7 +174,7 @@
+@@ -170,13 +174,13 @@
    @public id _ps; NSMutableArray *_vbufs; NSMutableArray *_fbufs;
    MTLPrimitiveType _type; NSUInteger _start, _count, _instances, _baseInstance;
    id _ibuf; NSUInteger _ioff; MTLIndexType _itype; NSInteger _baseVertex;
@@ -45,3 +45,10 @@ Base-SHA256: 69d0e5855da3029f5baf5b90f63ee87bca9d3515c8689fc5697c429e2b7c1dc4
    MTLCullMode _cull; BOOL _hasCull;
    MTLWinding _winding; BOOL _hasWinding;
    MTLTriangleFillMode _fill; BOOL _hasFill;
+   MTLDepthClipMode _clip; BOOL _hasClip;
+   id _ds; float _bias, _slope, _clamp; BOOL _hasBias;
+-  id _cps; NSMutableArray *_kbufs; MTLSize _grid, _tg; BOOL _isCompute;
++  id _cps; NSMutableArray *_kbufs; MTLSize _grid, _tg; BOOL _isCompute, _x5ExactThreads;
+ } @end
+ @interface NVMTLIndirectCommandBuffer : NSObject <MTLIndirectCommandBuffer> {
+   @public NSMutableArray<NVMTLIndirectCommand *> *_cmds; id<MTLDevice> _dev; NSString *_label;

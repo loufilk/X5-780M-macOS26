@@ -453,22 +453,52 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (void)setRenderPipelineState:(id<MTLRenderPipelineState>)ps { _ps = ps; }
  - (void)setVertexBuffer:(id<MTLBuffer>)b offset:(NSUInteger)o atIndex:(NSUInteger)i {
      if (!_vbufs) _vbufs = [NSMutableArray new];
-@@ -4126,12 +4391,14 @@
+@@ -4102,13 +4367,22 @@
+     if (b) [_kbufs addObject:@[b, @(o), @(i)]];
+ }
+ - (void)concurrentDispatchThreadgroups:(MTLSize)grid threadsPerThreadgroup:(MTLSize)tg {
+-    _grid = grid; _tg = tg; _isCompute = YES; _armed = YES;
+-}
+-- (void)concurrentDispatchThreads:(MTLSize)threads threadsPerThreadgroup:(MTLSize)tg {
+-    MTLSize g = { (threads.width + tg.width - 1) / tg.width,
+-                  (threads.height + tg.height - 1) / tg.height,
+-                  (threads.depth + tg.depth - 1) / tg.depth };
+-    [self concurrentDispatchThreadgroups:g threadsPerThreadgroup:tg];
++    if (!grid.width || !grid.height || !grid.depth) { _armed=NO; return; }
++    if (!x5_dispatch_axis(grid.width,tg.width,1) ||
++        !x5_dispatch_axis(grid.height,tg.height,1) ||
++        !x5_dispatch_axis(grid.depth,tg.depth,1)) {
++        _armed=NO; _x5Invalid=_cmd; return;
++    }
++    _grid=grid; _tg=tg; _isCompute=YES; _x5ExactThreads=NO; _armed=YES;
++}
++- (void)concurrentDispatchThreads:(MTLSize)grid threadsPerThreadgroup:(MTLSize)tg {
++    if (!grid.width || !grid.height || !grid.depth) { _armed=NO; return; }
++    if (!x5_dispatch_axis(grid.width,tg.width,0) ||
++        !x5_dispatch_axis(grid.height,tg.height,0) ||
++        !x5_dispatch_axis(grid.depth,tg.depth,0)) {
++        _armed=NO; _x5Invalid=_cmd; return;
++    }
++    _grid=grid; _tg=tg; _isCompute=YES; _x5ExactThreads=YES; _armed=YES;
+ }
+ - (void)setBarrier {}
+ - (void)clearBarrier {}
+@@ -4126,12 +4400,14 @@
      if (!o || o == self) return;
      _ps = o->_ps; _vbufs = [o->_vbufs mutableCopy]; _fbufs = [o->_fbufs mutableCopy];
      _type = o->_type; _start = o->_start; _count = o->_count; _instances = o->_instances; _baseInstance = o->_baseInstance;
-+    _x5Invalid=o->_x5Invalid;
++    _x5Invalid=o->_x5Invalid; _x5ExactThreads=o->_x5ExactThreads;
      _ibuf = o->_ibuf; _ioff = o->_ioff; _itype = o->_itype; _baseVertex = o->_baseVertex; _indexed = o->_indexed; _armed = o->_armed;
      _cull = o->_cull; _hasCull = o->_hasCull; _winding = o->_winding; _hasWinding = o->_hasWinding; _fill = o->_fill; _hasFill = o->_hasFill;
      _clip = o->_clip; _hasClip = o->_hasClip; _ds = o->_ds; _bias = o->_bias; _slope = o->_slope; _clamp = o->_clamp; _hasBias = o->_hasBias;
      _cps = o->_cps; _kbufs = [o->_kbufs mutableCopy]; _grid = o->_grid; _tg = o->_tg; _isCompute = o->_isCompute;
  }
  - (void)reset {
-+    _x5Invalid=NULL;
++    _x5Invalid=NULL; _x5ExactThreads=NO;
      _ps = nil; [_vbufs removeAllObjects]; [_fbufs removeAllObjects]; _ibuf = nil; _armed = NO;
      _hasCull = _hasWinding = _hasFill = _hasClip = _hasBias = NO; _ds = nil;
      _cps = nil; [_kbufs removeAllObjects]; _isCompute = NO;
-@@ -4390,7 +4657,30 @@
+@@ -4390,7 +4666,30 @@
      return 1;
  }
  
@@ -499,7 +529,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (unsigned long long)globalTraceObjectID { return nvmtl_global_trace_id(self); }
  static void nvmtl_stride_dropped(NSUInteger st) { static BOOL said; if (!said && st) { said = YES;
      nvlog("compute: attributeStride %lu dropped (dynamic strides not implemented) - buffer bound", (unsigned long)st); } }
-@@ -4626,16 +4916,19 @@
+@@ -4626,16 +4925,19 @@
      if (_e78Concurrent) nvmtl_enc78_count(E78C_CONC, 1);
  }
  - (void)dispatchThreadgroups:(MTLSize)grid threadsPerThreadgroup:(MTLSize)tg {
@@ -521,7 +551,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
      nvmtl_zprobe_dispatch(_ps && _ps->_function ? _ps->_function->_fname.UTF8String : NULL, t, l);
      if (nvmtl_trace_on()) { char bufs_[600]; nvmtl_vk_trace_buffers(&_cb->_c, bufs_, sizeof bufs_);
          nvtrace("DISPATCH %s | threads %ux%ux%u tg %ux%ux%u", (_ps && _ps->_function ? _ps->_function->_fname.UTF8String : NULL) ?: "-", t[0], t[1], t[2], l[0], l[1], l[2]);
-@@ -4645,15 +4938,18 @@
+@@ -4645,15 +4947,18 @@
      if (_cb->_stTwins.count) nvmtl_storage_twins_out(_cb);
  }
  - (void)dispatchThreads:(MTLSize)threads threadsPerThreadgroup:(MTLSize)tg {
@@ -542,7 +572,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
      nvmtl_zprobe_dispatch(_ps && _ps->_function ? _ps->_function->_fname.UTF8String : NULL, t, l);
      if (nvmtl_trace_on()) { char bufs_[600]; nvmtl_vk_trace_buffers(&_cb->_c, bufs_, sizeof bufs_);
          nvtrace("DISPATCH %s | threads %ux%ux%u tg %ux%ux%u", (_ps && _ps->_function ? _ps->_function->_fname.UTF8String : NULL) ?: "-", t[0], t[1], t[2], l[0], l[1], l[2]);
-@@ -4681,6 +4977,7 @@
+@@ -4681,10 +4986,12 @@
      NSUInteger n = 0;
      for (NSUInteger i = r.location; i < r.location + r.length && i < b->_cmds.count; i++) {
          NVMTLIndirectCommand *c = b->_cmds[i];
@@ -550,7 +580,13 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
          if (!c->_armed || !c->_isCompute) continue;
          if (c->_cps) [self setComputePipelineState:c->_cps];
          for (NSArray *e in c->_kbufs) [self setBuffer:e[0] offset:[e[1] unsignedLongValue] atIndex:[e[2] unsignedLongValue]];
-@@ -4721,7 +5018,10 @@
+-        [self dispatchThreadgroups:c->_grid threadsPerThreadgroup:c->_tg];
++        if (c->_x5ExactThreads) [self dispatchThreads:c->_grid threadsPerThreadgroup:c->_tg];
++        else [self dispatchThreadgroups:c->_grid threadsPerThreadgroup:c->_tg];
+         n++;
+     }
+     nvlog("compute executeCommandsInBuffer: replayed %lu of %lu slot(s)", (unsigned long)n, (unsigned long)r.length);
+@@ -4721,7 +5028,10 @@
  - (void)dispatchThreadgroupsWithIndirectBuffer:(id<MTLBuffer>)buf indirectBufferOffset:(NSUInteger)off
                           threadsPerThreadgroup:(MTLSize)tg {
      NVMTLBuffer *nb = (NVMTLBuffer *)buf;
@@ -562,7 +598,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
      nvmtl_retain_resource(_cb, nb);
      // a pipeline with only compiled machine code has no Vulkan pipeline to run an indirect dispatch on
      if (_ps && _ps->_sassOnly) {
-@@ -4730,9 +5030,9 @@
+@@ -4730,9 +5040,9 @@
          return;
      }
      NVMTLComputePipelineState *selected = [self nvmtlSamplerPipeline];
@@ -574,7 +610,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
      [self nvmtlE78Barrier:YES];
      nvmtl_vk_cmd_dispatch_indirect_tg(&_cb->_c, &selected->_p, &nb->_b, off, l);
      if (_cb->_stTwins.count) nvmtl_storage_twins_out(_cb);
-@@ -4773,6 +5073,12 @@
+@@ -4773,6 +5083,12 @@
      return type == MTLTextureTypeCube ? 6 : type == MTLTextureTypeCubeArray ? t.arrayLength * 6 : t.arrayLength;
  }
  @implementation NVMTLBlitCommandEncoder
@@ -587,7 +623,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (unsigned long long)globalTraceObjectID { return nvmtl_global_trace_id(self); }
  - (void)copyFromBuffer:(id<MTLBuffer>)src sourceOffset:(NSUInteger)so toBuffer:(id<MTLBuffer>)dst
       destinationOffset:(NSUInteger)dof size:(NSUInteger)size {
-@@ -4888,16 +5194,22 @@
+@@ -4888,16 +5204,22 @@
     sourceBytesPerImage:(NSUInteger)img sourceSize:(MTLSize)size toTexture:(id<MTLTexture>)dst
        destinationSlice:(NSUInteger)ds destinationLevel:(NSUInteger)dl destinationOrigin:(MTLOrigin)dof {
      NVMTLBuffer *b = (NVMTLBuffer *)src; NVMTLTexture *t = (NVMTLTexture *)dst;
@@ -615,7 +651,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
              nvmtl_nonzero((const char *)b->_b.map + so, row, valid, (uint32_t)size.height, &nz, &nn);
          nvtrace("BLIT buf len %lu off %lu row %lu (%lux%lu) -> tex %ux%u surf %u (%lu,%lu) | nonzero %u/%u sampled bytes", (unsigned long)b->_b.size, (unsigned long)so,
              (unsigned long)row, (unsigned long)size.width, (unsigned long)size.height, [t nvi]->w, [t nvi]->h, nvmtl_surf_id(t), (unsigned long)dof.x, (unsigned long)dof.y, nz, nn); }
-@@ -4905,11 +5217,11 @@
+@@ -4905,11 +5227,11 @@
      const BOOL overwrite = nvmtl_surface_full_overwrite(t, (MTLRegion){dof, size}, dl, ds);
      if (!overwrite) nvmtl_surface_in_for_cb(_cb, t);
      nvmtl_surf_dirty(_cb, t);
@@ -629,7 +665,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
        else if (overwrite) nvmtl_surface_overwrite_recorded(_cb, t);
        { NVMTLTexture *r = t->_parent ?: t;
          if (dl + t->_baseLevel > 0) r->_mipsWritten = YES;
-@@ -4920,49 +5232,62 @@
+@@ -4920,49 +5242,62 @@
     sourceBytesPerImage:(NSUInteger)img sourceSize:(MTLSize)size toTexture:(id<MTLTexture>)dst
        destinationSlice:(NSUInteger)ds destinationLevel:(NSUInteger)dl destinationOrigin:(MTLOrigin)dof
                 options:(MTLBlitOption)opt {
@@ -712,7 +748,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  }
  - (void)updateFence:(id<MTLFence>)f {}
  - (void)waitForFence:(id<MTLFence>)f { nvmtl_vk_cmd_barrier(&_cb->_c); }
-@@ -5171,7 +5496,7 @@
+@@ -5171,7 +5506,7 @@
      // offscreen passes (its set_surface flushes) draw into the plugin's own textures, which only later work on this
      // in-order queue reads; waiting for each of them serialised CPU and GPU, 1.8 ms a frame while a Phone window was
      // dragged (2026-10-21). NVMTL_WS_WAIT_INTERNAL=1 waits for those again.
@@ -721,7 +757,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
      else [self waitUntilScheduled];
      return self.status != MTLCommandBufferStatusError;
  }
-@@ -5182,6 +5507,7 @@
+@@ -5182,6 +5517,7 @@
      static int each = -1; if (each < 0) { const char *e = getenv("NVMTL_DEBUG_WAIT_EACH"); each = e && e[0] == '1'; }
      if (each) { static _Atomic unsigned long n; const unsigned long k = ++n; nvtrace("CB commit #%lu %s", k, _label.UTF8String ?: "");
          [self waitUntilCompleted]; nvtrace("CB done #%lu status %ld", k, (long)self.status); }
@@ -729,7 +765,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  }
  - (id<MTLComputeCommandEncoder>)computeCommandEncoder {
      NVMTLComputeCommandEncoder *e = [NVMTLComputeCommandEncoder new]; e->_cb = self; _nEnc++; return e;
-@@ -5287,22 +5613,16 @@
+@@ -5287,22 +5623,16 @@
      dispatch_semaphore_t cap = nil;
      if (nvmtl_async_commit_on()) {
          @synchronized ([NVMTLCommandQueue class]) { if (!_capacity) _capacity = dispatch_semaphore_create(_capacityCount ? _capacityCount : 64); cap = _capacity; }
@@ -757,7 +793,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
          return nil;
      }
      return cb;
-@@ -5531,6 +5851,9 @@
+@@ -5531,6 +5861,9 @@
  - (void)useHeaps:(const id<MTLHeap> __unsafe_unretained [])h count:(NSUInteger)n stages:(MTLRenderStages)st {}
  @end
  @implementation NVMTLParallelRenderCommandEncoder
@@ -767,7 +803,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
  - (id<MTLRenderCommandEncoder>)renderCommandEncoder {
      NVMTLDeferredRenderCommandEncoder *s = [NVMTLDeferredRenderCommandEncoder alloc];
      s->_owner = self; s->_inv = [NSMutableArray new];
-@@ -5597,7 +5920,7 @@
+@@ -5597,7 +5930,7 @@
                      case NVP_DRAW3:
                          [real drawPrimitives:(MTLPrimitiveType)c->i0 vertexStart:(NSUInteger)c->u0
                                   vertexCount:(NSUInteger)c->u1]; n++; break;
@@ -776,7 +812,7 @@ Base-SHA256: 7822e48ed77504d0d5cacbeceb1e28b18a37a7d4f138cbbda4aa8570e6b4c3cd
                      case NVP_USERES3: [real useResource:(__bridge id)c->o0 usage:(MTLResourceUsage)c->u0 stages:(MTLRenderStages)c->u1]; n++; break;
                      case NVP_VBYTES:  [real setVertexBytes:c->p0 length:(NSUInteger)c->u0 atIndex:(NSUInteger)c->u1]; n++; break;
                      case NVP_FBYTES:  [real setFragmentBytes:c->p0 length:(NSUInteger)c->u0 atIndex:(NSUInteger)c->u1]; n++; break;
-@@ -5701,6 +6024,9 @@
+@@ -5701,6 +6034,9 @@
  @end
  
  @implementation NVMTLAccelerationStructureCommandEncoder
