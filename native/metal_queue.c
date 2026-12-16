@@ -68,12 +68,17 @@ static VkDescriptorSet nvmtl_snapshot_set_c(nvk_cmdbuf *c,uint32_t i,const nvk_p
 #endif
     return snapshots[i];
 }
+#ifdef X5_EDGE_QUEUE
+static VkPipeline edgeSelect(nvk_pipeline *p,const uint32_t local[3]);
+#endif
 static VkPipeline nvmtl_compute_variant(nvk_pipeline *p,const uint32_t l[3]){
 #ifdef X5_UNIT
     assert(p && shapeIndex<8);
     uint32_t *stored=shape[shapeIndex++];
     memcpy(stored,l,sizeof variant);
     return shapeIndex==failAt?VK_NULL_HANDLE:(VkPipeline)stored;
+#elif defined(X5_EDGE_QUEUE)
+    return edgeSelect(p,l);
 #else
     memcpy(variant,l,sizeof variant);return (VkPipeline)p->pipe;
 #endif
@@ -399,6 +404,9 @@ static void drain(void){
         ++drained;
     }
 }
+#ifdef X5_EDGE_QUEUE
+#include "EdgePlugin.h"
+#endif
 int x5_plugin_begin(VkDevice dev,VkQueue queue,uint32_t family,VkCommandBuffer *command,PFN_vkGetDeviceProcAddr gdpa){
     if(!dev || !queue || !command || !gdpa || g_state!=1 || enc.cb || (g_dev && g_dev!=dev))return -1;
     if(g_qfam!=family)drain();

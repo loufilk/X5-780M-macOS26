@@ -5,6 +5,11 @@
 #include "../gpu26.cpp"
 #include "X5Edge.h"
 static_assert(X5_EDGE_BYTES<=X5_BYTES);
+#ifdef X5_PLUGIN_QUEUE
+extern "C" int x5_plugin_edges(VkCommandBuffer,VkPipelineLayout,const VkPipeline[8],VkDescriptorSet,
+                               VkDescriptorSet,const VkPhysicalDeviceLimits *,unsigned,unsigned *);
+extern "C" int x5_plugin_edges_close(void);
+#endif
 struct EdgeTrial:Trial {
     VkPipeline variants[8]{};
     uint32_t made=0,commands=0;
@@ -28,7 +33,11 @@ struct EdgeTrial:Trial {
         const uint32_t values[]={size[0],size[1],size[2],VK_TRUE,VK_FALSE};
         VkSpecializationInfo spec{8,entries,sizeof values,values};
         VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+#ifdef X5_PLUGIN_QUEUE
+        ci.layout=dispatchLayout;
+#else
         ci.layout=layout;
+#endif
         ci.stage={VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,nullptr,0,
                   VK_SHADER_STAGE_COMPUTE_BIT,shader,"main",&spec};
         OK(vkCreateComputePipelines(d,cache,1,&ci,nullptr,&variants[mask]));
@@ -48,6 +57,9 @@ struct EdgeTrial:Trial {
             if(counts[m][0] && counts[m][1] && counts[m][2])specialize(m,sizes);
         }
         begin();
+#ifdef X5_PLUGIN_QUEUE
+        require(!x5_plugin_edges(cb,dispatchLayout,variants,set,second,&props.limits,index,&commands),"plugin edge");
+#else
         vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_COMPUTE,layout,0,1,&set,0,nullptr);
         for(unsigned m=0;m<8;m++)if(variants[m]){
             uint32_t pc[16]={};
@@ -60,6 +72,7 @@ struct EdgeTrial:Trial {
             vkCmdPushConstants(cb,layout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof pc,pc);
             vkCmdDispatch(cb,counts[m][0],counts[m][1],counts[m][2]);++commands;
         }
+#endif
         finish(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
         require(x5_edge_match(ptr,total,index),"3D guard or position mismatch");
         clearVariants();
@@ -69,7 +82,11 @@ int main(){
     try{
         EdgeTrial t;t.start();
         for(unsigned i=0;i<X5_EDGE_N;i++)t.grid(i);
+#ifdef X5_PLUGIN_QUEUE
+        require(t.commands==78 && t.made==24 && !x5_plugin_edges_close(),"plugin edge coverage");
+#else
         require(t.commands==24 && t.made==24,"edge coverage");
+#endif
         std::printf("{\"grids\":%u,\"variants\":%u,\"dispatches\":%u,\"positions\":9641,"
                     "\"bytes\":%u,\"dedicated\":%s}\n",X5_EDGE_N,t.made,t.commands,
                     X5_EDGE_N*t.total,t.dedicated()?"true":"false");

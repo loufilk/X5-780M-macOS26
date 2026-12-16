@@ -398,3 +398,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R349](docs/R349.md) Add a guarded Metal 3D edge shader and independent readback oracle
 * [R350](docs/R350.md) Bind guarded 3D dispatch readback to the real Metal provider probe
 * [R351](docs/R351.md) Run the reviewed 3D Metal translation on both Windows 780M queues
+* [R352](docs/R352.md) Drive both Windows queues through the original NVMTL region encoder
