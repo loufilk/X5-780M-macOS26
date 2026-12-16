@@ -141,3 +141,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R103](docs/R103.md) Derive per-payload checks for the Phoenix firmware staging path
 * [R104](docs/R104.md) Require contiguous payloads and successful PSP and SMU responses
 * [R105](docs/R105.md) Replay pinned firmware under transport errors and data mutations
+* [R106](docs/R106.md) Gate live queue adoption on acknowledged Phoenix firmware and GFX power-up
