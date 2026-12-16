@@ -1,0 +1,34 @@
+"""Build only on a fresh tree. This command has no install target."""
+from pathlib import Path
+import argparse,json,os,subprocess
+from source import check,extract,normalized
+from layers import apply
+from configure import setup
+from icd import audit
+HERE=Path(__file__).resolve().parent
+def extra(tree):
+    for name in ('cpu','aco','ownership'):
+        delta=HERE/(name+'.diff')
+        subprocess.run(['git','-c','core.autocrlf=false','apply','--whitespace=nowarn','-'],
+            cwd=tree,input=delta.read_bytes().replace(b'\r\n',b'\n'),
+            env=dict(os.environ,GIT_CEILING_DIRECTORIES=str(tree.parent)),check=True)
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    for arg in ['archive','cobalt','phoenix','sdk','work']:parser.add_argument(arg,type=Path)
+    parser.add_argument('-j',type=int,default=8)
+    a=parser.parse_args()
+    check(1<=a.j<=64,'jobs')
+    work=a.work.resolve()
+    work.mkdir(exist_ok=False)
+    temp=work/'tmp';temp.mkdir()
+    os.environ.update(TEMP=str(temp),TMP=str(temp),TMPDIR=str(temp),PYTHONDONTWRITEBYTECODE='1')
+    tree=work/'mesa';build=work/'b'
+    extract(a.archive,tree)
+    apply(tree,a.cobalt,a.phoenix)
+    extra(tree)
+    setup(tree,build,a.sdk.resolve())
+    subprocess.run(['ninja','-C',build,'-j',str(a.j)],check=True)
+    info=audit(build/'src/amd/vulkan/libvulkan_radeon.dylib')
+    (work/'icd.json').write_text(json.dumps(info,indent=2)+'\n')
+    print(json.dumps(info))
+if __name__=='__main__':main()
