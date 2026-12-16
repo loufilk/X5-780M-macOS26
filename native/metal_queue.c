@@ -88,7 +88,7 @@ static uint64_t clock_gettime_nsec_np(int which){
 #endif
 #include "MetalSubmit.inc"
 #ifdef X5_UNIT
-enum Fault {OK,ENCODE,SKIPPED,OPEN_PASS,MAIN_END,CREATE,PRE_ERROR,PRE_SKIPPED,PRE_PASS,PRE_END,SUBMIT,LATE,STALL,LOST,NO_WITNESS};
+enum Fault {OK,ENCODE,SKIPPED,OPEN_PASS,MAIN_END,END_LOST,CREATE,FENCE_EMPTY,FENCE_LOST,PRE_ERROR,PRE_SKIPPED,PRE_PASS,PRE_END,SUBMIT,LATE,STALL,LOST,NO_WITNESS};
 static enum Fault fault;
 static unsigned destroyed,published,dropped,waits;
 static const VkCommandBuffer primary=(VkCommandBuffer)(uintptr_t)1;
@@ -106,11 +106,15 @@ static void stage(void){
 }
 static void drop(void *h){assert(h==(void *)(uintptr_t)4);++dropped;}
 static VKAPI_ATTR VkResult VKAPI_CALL end(VkCommandBuffer cb){
+    if(fault==END_LOST && cb==primary)return VK_ERROR_DEVICE_LOST;
     if((fault==MAIN_END && cb==primary) || (fault==PRE_END && cb==upload))return VK_ERROR_OUT_OF_HOST_MEMORY;
     return VK_SUCCESS;
 }
 static VKAPI_ATTR VkResult VKAPI_CALL create(VkDevice d,const VkFenceCreateInfo *ci,const VkAllocationCallbacks *a,VkFence *f){
     assert(d==g_dev && !a && ci->sType==VK_STRUCTURE_TYPE_FENCE_CREATE_INFO);
+    assert(!*f);
+    if(fault==FENCE_LOST)return VK_ERROR_DEVICE_LOST;
+    if(fault==FENCE_EMPTY)return VK_SUCCESS;
     if(fault==CREATE)return VK_ERROR_OUT_OF_HOST_MEMORY;
     *f=marker;return VK_SUCCESS;
 }
@@ -151,7 +155,7 @@ static void exercise(enum Fault mode){
         assert(result==0 && retired==2 && published==1 && dropped==1 && destroyed==1 && g_state==1);
         assert(waits==(mode==LATE?2u:1u));
     }else if(mode<=PRE_END){
-        assert(result==-1 && !published && retired==1u+(mode>=PRE_ERROR) && g_state==1);
+        assert(result==-1 && !published && retired==1u+(mode>=PRE_ERROR) && g_state==((mode==END_LOST || mode==FENCE_LOST)?-1:1));
         assert(dropped==(unsigned)(mode>=PRE_ERROR) && destroyed==dropped && !waits);
     }else{
         assert(result==-2 && published==1 && !retired && !destroyed && !dropped && g_state<0);
@@ -181,13 +185,13 @@ int main(void){
     pvkCmdPipelineBarrier=barrier;pvkQueueSubmit=send_work;pvkWaitForFences=finish;
     nvmtl_pre_submit_hook=stage;nvmtl_pre_release_hook=drop;
     for(int i=0;i<=NO_WITNESS;i++)exercise((enum Fault)i);
-    assert(g_cmd_submitted==5 && g_pre_fail==4 && g_cmd_abandoned==7);
+    assert(g_cmd_submitted==5 && g_pre_fail==4 && g_cmd_abandoned==12);
     async_case(OK);async_case(LOST);async_case(STALL);
     auxiliary();
     refusal_cases();
     allocation_cases();
     puts("Async upload lifetime checks passed");
-    puts("Fifteen Metal queue outcomes checked with simulated Vulkan responses");
+    puts("Eighteen Metal queue outcomes checked with simulated Vulkan responses");
 }
 #else
 #include "command_pool.h"

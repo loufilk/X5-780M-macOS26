@@ -272,3 +272,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R231](docs/R231.md) Remove formatted logging from Metal command allocation failure
 * [R232](docs/R232.md) Require clean command allocation counters for a native Metal pass
 * [R233](docs/R233.md) Reject incomplete Metal draw and upload batches before submission
+* [R234](docs/R234.md) Stop Metal queue publication on lost or missing fences
