@@ -1,0 +1,22 @@
+SPDX-License-Identifier: MIT
+Downstream X5 compatibility delta. Keep source notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -600,7 +600,7 @@
+        * would run the first IBs twice. Never retry an ambiguous success. */
+       if (r)
+          return off ? -ECANCELED : r;
+-      if (nout != 1 || !sout[0] || sout[0] <= seq)
++      if (nout != 1 || !sout[0] || sout[0] == N48N_SEQ_LAST || sout[0] <= seq)
+          return -ECANCELED;
+       seq = sout[0];
+       off += n;
+@@ -621,7 +621,7 @@
+    if (r)
+       return r;
+    const uint64_t target = seq == N48N_SEQ_LAST ? sout[2] : seq;
+-   if (nout != 3 || sout[0] > 1 || sout[1] > sout[2] || target > sout[2] ||
++   if (nout != 3 || sout[0] > 1 || sout[2] == N48N_SEQ_LAST || sout[1] > sout[2] || target > sout[2] ||
+        (sout[0] != 0) != (sout[1] < target))
+       return -EIO;
+    *busy = sout[0] != 0;

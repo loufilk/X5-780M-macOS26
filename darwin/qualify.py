@@ -35,7 +35,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('native/metal_queue',[base,include],['Twelve Metal allocation cases','Ten Metal queue outcomes','Async upload lifetime checks',
                                                  'Seven fallback image and five sparse binding cases'])
         run('darwin/transport',[darwin/'mesa',base],['134 checks, 0 failures','8192 timeline','3300 sequence',
-                                                      '20 split interruption','257 split sizes','20 malformed allocation fields'])
+                                                      '25 split interruption','257 split sizes','20 malformed allocation fields'])
         run('darwin/test_pair',[runtime,darwin,base],['rejected 243'])
         run('native/test_results',[runtime/'pair.json'],['rejected 719 malformed transcripts'])
         run('darwin/test_icd',[darwin],['rejected 15'])

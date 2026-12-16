@@ -30,6 +30,14 @@ static void sequences(void){
             else assert(r==-EIO && st.retired==100 && st.emitted==100 && !busy);
             tried++;
         }
+    for(unsigned i=0;i<2;i++){
+        bool busy=true;
+        struct acd_wait_status out={.retired=100,.emitted=100};
+        status[0]=i;status[1]=i?9:N48N_SEQ_LAST;status[2]=N48N_SEQ_LAST;
+        assert(acd_kext_wait_seq(k,N48N_SEQ_LAST,0,&busy,&out)==-EIO);
+        assert(out.emitted==100 && out.retired==100 && busy);
+    }
+    puts("Wait-last kept the query-only sentinel out of completion data");
     acd_kext_destroy(k);
     printf("%u sequence replies checked\n",tried);
 }

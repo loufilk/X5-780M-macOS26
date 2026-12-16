@@ -260,3 +260,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R219](docs/R219.md) Reject partial BO views before caching a CPU pointer
 * [R220](docs/R220.md) Validate the full-width Darwin Hello reply
 * [R221](docs/R221.md) Connect Mesa command marshalling to the Phoenix ring replay
+* [R222](docs/R222.md) Keep the wait-last sentinel out of hardware fence data

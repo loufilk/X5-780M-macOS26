@@ -21,6 +21,7 @@ static int record(void *ctx,uint32_t sel,const uint64_t *si,uint32_t n,const voi
         if(mode==2)*no=0;
         if(mode==3)so[0]=0;
         if(mode==4)so[0]=calls-1;
+        if(mode==5)so[0]=N48N_SEQ_LAST;
     }
     return 0;
 }
@@ -61,14 +62,14 @@ int main(void){
         assert(!acd_kext_submit(k,&p,&seq) && used==target && calls==(target+63)/64 && seq==calls);
     }
     target=p.n_ibs=257;
-    for(mode=1;mode<=4;mode++)for(trigger=1;trigger<=5;trigger++){
+    for(mode=1;mode<=5;mode++)for(trigger=1;trigger<=5;trigger++){
         calls=used=0;
         uint64_t seq=0xdeadbeef;
         int err=acd_kext_submit(k,&p,&seq);
         assert(err==((mode==1 && trigger==1)?-ENOMEM:-ECANCELED));
         assert(calls==trigger && seq==0xdeadbeef);
     }
-    puts("20 split interruption and malformed ACK cases rejected");
+    puts("25 split interruption and malformed ACK cases rejected");
     acd_kext_destroy(k);
     puts("257 split sizes and 256 mixed-engine refusals checked");
 }
