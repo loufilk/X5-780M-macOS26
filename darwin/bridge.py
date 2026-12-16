@@ -42,5 +42,10 @@ def bridge(work,include,base,archive):
         queue=build(ROOT/'native/queue.cpp')
         result={'single':case(queue,{},2,0,'target regions remained untouched'),
                 'dual':case(queue,{'X5_TEST_SOAK':'1'},129,129,'timeline 258 words 2113536')}
+        from shaderpack import pack
+        pack(tmp)
+        shader=build(ROOT/'gpu26.cpp',['-DX5_DIRECT','-DX5_MOCK'])
+        result['render']=case(shader,{},35,0,'"untouched":true')
+        result['dedicated']=case(shader,{'X5_TEST_COMPUTE':'1'},32,3,'"untouched":true')
         return dict(hardware=False,transport='RADV to replayed client and queues',results=result)
 if __name__=='__main__':print(json.dumps(bridge(*(Path(x).resolve() for x in sys.argv[1:]))))

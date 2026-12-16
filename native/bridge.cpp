@@ -50,6 +50,18 @@ uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigne
         return 0;
     }
     assert(seq==prior+1 && q.wptr==start+h.num_ibs*4+8+(gfx?0:8));
+    // Compare ring IB descriptors directly with the unmodified client input.
+    uint64_t pos=start+(gfx?0:8);
+    auto next=[&](){return s.aperture.at(q.ringOff+4*(pos++%q.ringDw));};
+    for(unsigned i=0;i<h.num_ibs;i++){
+        phxn_cs_ib src{};
+        memcpy(&src,static_cast<const uint8_t *>(data)+sizeof h+i*sizeof src,sizeof src);
+        assert(next()==0xc0023f00 && next()==uint32_t(src.va_start) && next()==uint32_t(src.va_start>>32));
+        assert(next()==((src.ib_bytes/4)|(gfx?0x08000000u:0x08800000u)));
+    }
+    assert(next()==0xc0064900 && next()==0x06603514 && next()==0x40000000);
+    assert(next()==uint32_t(g.fbMcBase+q.fenceOff) && next()==uint32_t((g.fbMcBase+q.fenceOff)>>32));
+    assert(next()==uint32_t(seq) && next()==uint32_t(seq>>32) && next()==0 && pos==q.wptr);
     assert(read64(g.db,q.dbByte)==q.wptr && read64(s.aperture,q.wbOff+16)==q.wptr);
     assert(c.wait(seq,out)==kIOReturnSuccess && out[0]==1 && out[1]==prior && out[2]==seq);
     complete(g,gfx,seq);
