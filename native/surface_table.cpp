@@ -29,6 +29,70 @@ static bool held(unsigned id){
     for(auto &slot:gSurfPend)if(slot.id==id)return true;
     return false;
 }
+using IOReturn=int;
+enum {kNvFlipShown,kNvFlipKept,kNvFlipRefused};
+enum {kIOReturnSuccess,kIOReturnBusy,kIOReturnNoMemory};
+static constexpr int THREAD_UNINT=3,kMillisecondScale=1000000,kSurfGpuWaitMs=100;
+static int gSurfWaitMaxUs;
+static int64_t gCntSurfWaits,gCntSurfTimeouts;
+static uint64_t now,releaseAt;
+static unsigned waits,lag,flips,symbols;
+static uint64_t mach_absolute_time(){return now;}
+static void clock_interval_to_deadline(unsigned n,unsigned scale,uint64_t *v){*v=now+uint64_t(n)*scale;}
+static void absolutetime_to_nanoseconds(uint64_t ns,uint64_t *out){*out=ns;}
+static void IOLockSleepDeadline(IOLock *l,void *event,uint64_t until,int mode){
+    assert(mode==THREAD_UNINT && event==gSurfPend && now<until);
+    ++waits;
+    IOLockUnlock(l);
+    if(releaseAt && releaseAt<=until){
+        now=releaseAt;
+        assert(!mark(51,false));releaseAt=0;
+    }else now=until;
+    now+=lag;
+    IOLockLock(l);
+}
+#include "MarkWait.inc"
+struct NVRMFlipRequest {};
+struct IOSurface {unsigned getSurfaceID()const{return 51;}};
+struct OSSymbol {
+    static const OSSymbol *withCStringNoCopy(const char *key){
+        static OSSymbol sym;assert(!strcmp(key,"nvFlipToSurfacePure"));++symbols;return &sym;
+    }
+    void release()const{assert(symbols==1);--symbols;}
+};
+struct IOService {
+    int result=0;
+    int callPlatformFunction(const OSSymbol *s,bool wait,NVRMFlipRequest *r,void *,void *,void *){
+        assert(!held(51) && s && symbols==1 && !wait && r);++flips;return result;
+    }
+};
+#include "MarkFlip.inc"
+static void timed(){
+    IOService fb;
+    IOSurface s;
+    NVRMFlipRequest f;
+    auto flip=[&]{return nvAccelFlipOutcome(nvAccelSubmitReady(&fb,&s,&f));};
+    assert(flip()==kNvFlipShown && flips==1 && !waits);
+    assert(!mark(51,true));
+    assert(flip()==kNvFlipKept && held(51) && flips==1);
+    assert(flip()==kNvFlipKept && held(51) && flips==1);
+    gSurfGpuOn=0;
+    assert(mark(51,true)==NVRM_SS_OFF && mark(0,false)==NVRM_SS_OFF);
+    releaseAt=now+99999999;
+    assert(flip()==kNvFlipShown && !held(51) && flips==2);
+    gSurfGpuOn=1;
+    assert(!mark(51,true));
+    releaseAt=now+100000000;
+    assert(flip()==kNvFlipKept && !held(51) && flips==2);
+    assert(flip()==kNvFlipShown && flips==3);
+    assert(!mark(51,true));
+    releaseAt=now+1;lag=200000000;
+    assert(flip()==kNvFlipKept && !held(51) && flips==3);
+    assert(waits==5 && gCntSurfWaits==1 && gCntSurfTimeouts==4 && gSurfWaitMaxUs==200000);
+    fb.result=kIOReturnBusy;assert(flip()==kNvFlipKept);
+    fb.result=kIOReturnNoMemory;assert(flip()==kNvFlipRefused && !symbols && flips==5);
+    puts("Four expired flips held, no incomplete surface read");
+}
 int main(){
     allow=false;
     assert(mark(0,false)==NVRM_SS_BUSY && mark(1,true)==NVRM_SS_BUSY);
@@ -48,6 +112,7 @@ int main(){
     }
     for(unsigned k=1;k<=32;k++)assert(!mark(k+10000,false));
     assert(wakeups==64 && gCntSurfMarks==1184);
+    timed();
     IOLockFree(gSurfPendLock);assert(!locks);
     puts("1024 full-table refusals preserved all 32 pending surfaces");
 }

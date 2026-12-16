@@ -34,5 +34,9 @@ def exercise(base):
         accel=patched('present','phxaccel/accel/nvrm-accel.cpp')
         section(accel,'MarkTable.inc','struct NVSurfPending {','static bool nvSurfWaitReady(unsigned int id)\n{')
         section(accel,'MarkEscape.inc','static unsigned nvSurfGpuEscape(', 'static IOReturn nvAccelSurfVram(struct NVRMSurfShareEsc *p, task_t task, unsigned cmd)\n{')
+        section(accel,'MarkWait.inc','static bool nvSurfWaitReady(unsigned int id)\n{','SYSCTL_INT(_debug, OID_AUTO, nvaccel_surface_gpu,')
+        section(accel,'MarkFlip.inc','static IOReturn nvAccelSubmitReady(', 'static bool nvAccelIopAsyncBusy(const void *pipe)\n{')
+        check(accel.count('nvAccelSubmitReady(')==3 and 'if (!nvSurfWaitReady(_ZN' in accel and
+              'if (!nvSurfWaitReady(s->getSurfaceID())) return kIOReturnSuccess;' in accel,'unchecked wait')
         run('surface_table.cpp')
 if __name__=='__main__':exercise(Path(sys.argv[1]).resolve())

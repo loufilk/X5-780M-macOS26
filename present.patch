@@ -143,6 +143,15 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
      OSAddAtomic64(1, &gCntIopVsyncWaits);
      return false;
  }
+@@ -1200,7 +1258,7 @@
+         // stale, one-colour buffer on the panel every other frame: full-screen flicker, 5 of 40 flicker recordings
+         // (1.13-1.14.1), nvaccel_iop_blank about half of every copied frame, never on machines whose frames all flip.
+         // Such a frame now keeps the previous picture on the panel instead.
+-        nvSurfWaitReady(s->getSurfaceID());   // a copied frame is read here, so its GPU work must be done first
++        if (!nvSurfWaitReady(s->getSurfaceID())) return kIOReturnSuccess;   // leave the previous frame visible
+         if (!nvAccelSurfCopyReady(s, head)) return kIOReturnSuccess;
+         const unsigned fmt = s->getPixelFormat();
+         // WindowServer moves the display surface to 10-bit 'l10r' (ARGB2101010) once colour management is up; the panel
 @@ -1241,14 +1299,14 @@
          ALOG("iop: bench: reading the %ux%u source took %llu us (sum 0x%x)", w, h, ns / 1000, sum);
      }
@@ -162,11 +171,13 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
          if (v && t0 > v) { uint64_t ns; absolutetime_to_nanoseconds(t0 - v, &ns); OSAddAtomic64((SInt64)(ns / 1000), &gIopPhaseUsSum); }
      }
      // 8 bytes (two pixels) per access when both sides allow it: half the uncached-side transactions of the dword loop.
-@@ -1539,39 +1597,47 @@
+@@ -1538,41 +1596,49 @@
+ static int gSurfGpuOn = 1;
  static SInt64 gCntSurfMarks, gCntSurfWaits, gCntSurfTimeouts;
  static int gSurfWaitMaxUs;
- static const unsigned kSurfGpuWaitMs = 100;   // a GPU that has not finished a composite in 100 ms is hung; flip anyway
+-static const unsigned kSurfGpuWaitMs = 100;   // a GPU that has not finished a composite in 100 ms is hung; flip anyway
 -struct NVSurfPending { unsigned int id; unsigned int seq; };
++static const unsigned kSurfGpuWaitMs = 100;   // a GPU that has not finished a composite in 100 ms may still be writing. Keep the old frame.
 +// A composite may have more surfaces than the table can hold. Report
 +// backpressure to Metal instead of dropping an older GPU writer.
 +struct NVSurfPending { unsigned int id; };
@@ -229,11 +240,44 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
  static bool nvSurfWaitReady(unsigned int id)
  {
 -    IOLock *l = gSurfPendLock;
+-    if (!l || !id || !gSurfGpuOn) return true;   // switched off: marks left from before never hold a swap
 +    IOLock *l = __atomic_load_n(&gSurfPendLock,__ATOMIC_ACQUIRE);
-     if (!l || !id || !gSurfGpuOn) return true;   // switched off: marks left from before never hold a swap
++    if (!l || !id) return true;   // Switching off new holds never completes an old writer.
      uint64_t start = mach_absolute_time(), deadline = 0;
      clock_interval_to_deadline(kSurfGpuWaitMs, kMillisecondScale, &deadline);
-@@ -1872,8 +1938,8 @@
+     bool waited = false, ready = true;
+@@ -1580,17 +1646,19 @@
+     for (;;) {
+         unsigned i = 0;
+         while (i < 32 && gSurfPend[i].id != id) i++;
++        if (i == 32 && !waited) break;
++        if (mach_absolute_time() >= deadline) { ready = false; break; }
+         if (i == 32) break;
+-        if (mach_absolute_time() >= deadline) { gSurfPend[i].id = 0; ready = false; break; }
+         waited = true;
+         IOLockSleepDeadline(l, gSurfPend, deadline, THREAD_UNINT);
+     }
++    if (waited || !ready) {
++        uint64_t ns = 0; absolutetime_to_nanoseconds(mach_absolute_time() - start, &ns);
++        const int us=ns/1000>0x7fffffffu?0x7fffffff:static_cast<int>(ns/1000);
++        if (us>gSurfWaitMaxUs) gSurfWaitMaxUs=us;
++        OSAddAtomic64(1, ready ? &gCntSurfWaits : &gCntSurfTimeouts);
++    }
+     IOLockUnlock(l);
+-    if (waited) {
+-        uint64_t ns = 0; absolutetime_to_nanoseconds(mach_absolute_time() - start, &ns);
+-        if ((int)(ns / 1000) > gSurfWaitMaxUs) gSurfWaitMaxUs = (int)(ns / 1000);
+-        OSAddAtomic64(1, ready ? &gCntSurfWaits : &gCntSurfTimeouts);
+-    }
+     return ready;
+ }
+ SYSCTL_INT(_debug, OID_AUTO, nvaccel_surface_gpu, CTLFLAG_RD | CTLFLAG_LOCKED, &gSurfGpuOn, 0, "1 = WindowServer swaps wait for GPU completion here (same value as nvaccel_surface_gpu_on)");
+@@ -1868,12 +1936,12 @@
+ // WindowServer sandbox denies sysctl writes. Only WindowServer's own marks are taken, so no other process can hold a swap.
+ static unsigned nvSurfGpuEscape(const struct NVRMSurfShareEsc *p)
+ {
+-    if (!gSurfGpuOn) return NVRM_SS_OFF;
++    if (!gSurfGpuOn && (!p->surfaceID || (p->plane&1u))) return NVRM_SS_OFF;
      char nm[32] = { 0 };
      proc_selfname(nm, sizeof nm);
      if (strcmp(nm, "WindowServer")) return NVRM_SS_OFF;
@@ -244,3 +288,56 @@ Base-SHA256: 15210d6787b8f39a9c242afb1a7b5f47420c916c92ea0dc230903c388af5868a
  }
  static IOReturn nvAccelSurfVram(struct NVRMSurfShareEsc *p, task_t task, unsigned cmd)
  {
+@@ -1995,7 +2063,11 @@
+     }
+     // a CPU lock that arrives while WindowServer's GPU is still writing this surface waits for that write first, as a
+     // normal IOSurfaceLock does on Apple's drivers (the commit marked it pending; see nvmtl_ws_mark_pending)
+-    nvSurfWaitReady(_ZNK9IOSurface12getSurfaceIDEv(surf));
++    if (!nvSurfWaitReady(_ZNK9IOSurface12getSurfaceIDEv(surf))) {
++        gNVSVPageoffFail++;
++        if (out) *out=false;
++        return;
++    }
+     IOMemoryDescriptor *md = (IOMemoryDescriptor *)_ZNK9IOSurface19getMemoryDescriptorEv(surf);
+     if (!md || md->prepare(kIODirectionNone) != kIOReturnSuccess) {
+         gNVSVPageoffFail++;
+@@ -2150,6 +2222,15 @@
+ // What the framebuffer's answer to a flip means for the frame: on the panel, kept (busy: the flip before it is still
+ // landing, the next present follows it), or refused (copied, and three in a row turn the asynchronous swap off).
+ enum { kNvFlipShown = 0, kNvFlipKept = 1, kNvFlipRefused = 2 };
++static IOReturn nvAccelSubmitReady(IOService *fb,IOSurface *s,NVRMFlipRequest *f)
++{
++    if(!nvSurfWaitReady(s->getSurfaceID()))return kIOReturnBusy;
++    const OSSymbol *sym=OSSymbol::withCStringNoCopy("nvFlipToSurfacePure");
++    if(!sym)return kIOReturnNoMemory;
++    const IOReturn rr=fb->callPlatformFunction(sym,false,f,nullptr,nullptr,nullptr);
++    sym->release();
++    return rr;
++}
+ static int nvAccelFlipOutcome(IOReturn rr)
+ {
+     return rr == kIOReturnSuccess ? kNvFlipShown : rr == kIOReturnBusy ? kNvFlipKept : kNvFlipRefused;
+@@ -2166,10 +2247,7 @@
+     const unsigned head = (unsigned)(e - gIopAs);
+     IOSurface *s = e->s; e->s = nullptr;
+   again:
+-    nvSurfWaitReady(s->getSurfaceID());   // WindowServer did not wait for this composite; the flip does, off its thread
+-    const OSSymbol *sym = OSSymbol::withCStringNoCopy("nvFlipToSurfacePure");
+-    IOReturn rr = sym ? e->fb->callPlatformFunction(sym, false, &e->f, nullptr, nullptr, nullptr) : kIOReturnNoMemory;
+-    if (sym) sym->release();
++    IOReturn rr = nvAccelSubmitReady(e->fb,s,&e->f);
+     const int outcome = nvAccelFlipOutcome(rr);
+     if (outcome == kNvFlipShown) {
+         gIopAsyncRefuseRun = 0;
+@@ -2293,10 +2371,7 @@
+     struct NVRMFlipRequest f; nvSVZero(&f, sizeof f);
+     f.version = NVRM_FLIP_ABI_VERSION; f.kapiMemory = kmem; f.allocationCookie = vm->fAllocationCookie; f.width = (unsigned)W; f.height = (unsigned)H; f.pitch = (unsigned)P;
+     if (gIopAsync && pipe) return nvAccelIopAsyncStart(pipe, fb, head, s, &f);
+-    nvSurfWaitReady(s->getSurfaceID());
+-    const OSSymbol *sym = OSSymbol::withCStringNoCopy("nvFlipToSurfacePure");
+-    IOReturn rr = sym ? fb->callPlatformFunction(sym, false, &f, nullptr, nullptr, nullptr) : kIOReturnNoMemory;
+-    if (sym) sym->release();
++    IOReturn rr = nvAccelSubmitReady(fb,s,&f);
+     if (nvAccelFlipOutcome(rr) == kNvFlipKept) { OSAddAtomic64(1, &gCntIopLate); return true; }   // the frame on the panel stays
+     if (rr != kIOReturnSuccess) {
+         if (gIopFlipLogs < 8) { gIopFlipLogs++; ALOG("iop: flip REFUSED (0x%x, flipResult %d) head %u %llux%llu pitch %llu -- copying",

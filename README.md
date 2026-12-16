@@ -421,3 +421,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R372](docs/R372.md) Close the lock-independent mark path on stale wake epochs
 * [R373](docs/R373.md) Retain one same-parent accelerator for the lifetime of a mark channel
 * [R374](docs/R374.md) Preserve pending composites when the accelerator table fills
+* [R375](docs/R375.md) Keep the prior scanout when a compositor writer times out
