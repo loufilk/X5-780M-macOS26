@@ -242,3 +242,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R201](docs/R201.md) Start the queue watchdog on the first pending submission
 * [R202](docs/R202.md) Stop publishing completions after watchdog intervention
 * [R203](docs/R203.md) Restrict watchdog recovery to an acknowledged live VMID
+* [R204](docs/R204.md) Recheck the waiting client before cache flush and fence publication

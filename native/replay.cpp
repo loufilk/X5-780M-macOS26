@@ -39,8 +39,17 @@ struct IOExternalMethodArguments {
     uint64_t *scalarOutput{};
 };
 #define bcopy(a,b,n) memcpy(b,a,n)
-struct IOLock {bool held=false;};
-static void IOLockLock(IOLock *x){assert(!x->held);x->held=true;}
+struct IOLock {
+    bool held=false;
+    // Deterministic interleaving point for a close while a waiter is polling.
+    bool *flip=nullptr;
+    unsigned skip=0;
+};
+static void IOLockLock(IOLock *x){
+    assert(!x->held);x->held=true;
+    if(x->flip && !x->skip){*x->flip=true;x->flip=nullptr;}
+    else if(x->flip)--x->skip;
+}
 static void IOLockUnlock(IOLock *x){assert(x->held);x->held=false;}
 static void IOSleep(unsigned ms){fakeTime+=uint64_t(ms)*1000000+preempt;++sleeps;}
 static void IODelay(unsigned us){fakeTime+=uint64_t(us)*1000+preempt;++spins;}

@@ -59,7 +59,8 @@ struct IOAccelPhxNativeClient {
     }
     PhxPendingFences pendingFences;
     bool ensureVmid(){return owner->vmCtx(vmid);}
-    void flushBos(){assert(lock->held);}
+    bool loseAtFlush=false;
+    void flushBos(){assert(lock->held);if(loseAtFlush)owner->vmFaulted=true;}
     void retireFences(uint64_t,bool=true);
     bool ibCovered(uint64_t,uint64_t);
     IOReturn doSubmit(IOExternalMethodArguments *);
@@ -126,6 +127,16 @@ static void clientTest(PhxBringup &g,bool gfx){
     assert(c.wait(seq,out)==kIOReturnSuccess && out[0]==1 && out[1]==before && out[2]==seq);
     assert(fence[1]==13 && c.mem.refs==2);
     complete(g,gfx,seq);
+    c.mutex.flip=&c.closing;
+    c.mutex.skip=1;
+    assert(c.wait(PHXN_SEQ_LAST,out)==kIOReturnNotOpen && !c.mutex.held);
+    assert(c.mem.refs==2 && c.pendingFences.head && fence[1]==13);
+    c.closing=false;
+    c.loseAtFlush=true;
+    assert(c.wait(PHXN_SEQ_LAST,out)==kIOReturnIOError && !c.mutex.held);
+    assert(c.mem.refs==2 && c.pendingFences.head && fence[1]==13);
+    c.loseAtFlush=false;
+    g.vmFaulted=false; // test fixture reset, never part of the driver
     assert(c.wait(PHXN_SEQ_LAST,out)==kIOReturnSuccess && !out[0] && out[1]==seq && out[2]==seq);
     assert(c.mem.refs==1 && !c.pendingFences.head && fence[1]==seq && fence[0]==12);
     assert(!c.bind(first,false) && !c.bind(second,false));

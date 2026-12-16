@@ -1718,7 +1718,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      }
      uint64_t target = a->scalarInput[0];
      const uint64_t em = emitted;
-@@ -2405,18 +2903,10 @@
+@@ -2405,23 +2903,24 @@
          if (timeout > PHXN_WAIT_CAP_NS)
              timeout = PHXN_WAIT_CAP_NS;
          uint64_t retired = owner->gpuRetired();
@@ -1741,7 +1741,21 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
          if (retired >= target) {
              // drop CPU cache lines so the CPU sees what the GPU wrote; under the lock, as another thread of the same
              // client (WindowServer) freed a BO mid-flush and the walk dereferenced its NULL descriptor (panic 2026-10-20)
-@@ -2430,8 +2920,5 @@
+             IOLockLock(lock);
++            if(closing || !owner->x5Live(x5Opened) || !owner->vmHealthy()){
++                const IOReturn result=closing?kIOReturnNotOpen:kIOReturnIOError;
++                IOLockUnlock(lock);
++                return result;
++            }
+             flushBos();
++            if(!owner->vmHealthy()){
++                IOLockUnlock(lock);
++                return kIOReturnIOError;
++            }
+             retireFences(retired);
+             IOLockUnlock(lock);
+         }
+@@ -2430,8 +2929,5 @@
          a->scalarOutput[2] = em;
          return kIOReturnSuccess;
      }
