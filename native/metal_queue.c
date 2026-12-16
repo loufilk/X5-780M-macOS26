@@ -56,13 +56,27 @@ static PFN_vkCmdDispatch pvkCmdDispatch;
 static PFN_vkCmdBindDescriptorSets pvkCmdBindDescriptorSets;
 static VkDescriptorSet snapshots[2],g_heapSet;
 static uint32_t variant[3];
+#ifdef X5_UNIT
+static uint32_t shape[8][3],shapeIndex,failAt,snapshotCount;
+#endif
 static int nvmtl_table_ubo(void){return 0;}
 static nvk_pipeline *nvmtl_align_guard_pick(nvk_cmdbuf *c,nvk_pipeline *p){return c && !p->ag_req?p:NULL;}
 static VkDescriptorSet nvmtl_snapshot_set_c(nvk_cmdbuf *c,uint32_t i,const nvk_pipeline *p){
-    assert(c && p && i<2);return snapshots[i];
+    assert(c && p && i<2);
+#ifdef X5_UNIT
+    snapshotCount++;
+#endif
+    return snapshots[i];
 }
 static VkPipeline nvmtl_compute_variant(nvk_pipeline *p,const uint32_t l[3]){
+#ifdef X5_UNIT
+    assert(p && shapeIndex<8);
+    uint32_t *stored=shape[shapeIndex++];
+    memcpy(stored,l,sizeof variant);
+    return shapeIndex==failAt?VK_NULL_HANDLE:(VkPipeline)stored;
+#else
     memcpy(variant,l,sizeof variant);return (VkPipeline)p->pipe;
+#endif
 }
 #include "Compute.inc"
 static void nvmtl_subwho_note(const char *who,int event){(void)who;(void)event;}

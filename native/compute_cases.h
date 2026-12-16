@@ -4,6 +4,7 @@ static uint32_t grid[3],group[3],pc[12],count,binds,pushes,seen[19][19][19];
 static int wide;
 static VKAPI_ATTR void VKAPI_CALL test_bind(VkCommandBuffer c,VkPipelineBindPoint bp,VkPipeline pipe){
     assert(c && bp==VK_PIPELINE_BIND_POINT_COMPUTE && pipe);++binds;
+    memcpy(variant,(const void *)pipe,sizeof variant);
 }
 static VKAPI_ATTR void VKAPI_CALL test_sets(VkCommandBuffer c,VkPipelineBindPoint bp,VkPipelineLayout p,
          uint32_t first,uint32_t n,const VkDescriptorSet *s,uint32_t dynamic,const uint32_t *offsets){
@@ -107,7 +108,7 @@ static void compute_cases(void){
             group[d]=1+((n/(1u<<(3*d)))%7);
             g_lim.maxComputeWorkGroupCount[d]=1+((n+2*d)%5);
         }
-        count=binds=pushes=0;
+        shapeIndex=count=binds=pushes=0;
         memset(seen,0,sizeof seen);
         nvmtl_vk_cmd_dispatch_threads(&cb,&pipe,grid,group);
         assert(count && count==pushes && !cb.skipped && !cb.nobind && !cb.encoding_error);
@@ -116,18 +117,28 @@ static void compute_cases(void){
         for(uint32_t i=0;i<grid[0];i++)assert(seen[k][j][i]==1);
         total+=count;
     }
+    for(unsigned d=0;d<3;++d){grid[d]=7;group[d]=3;}
+    for(failAt=1;failAt<=8;failAt++){
+        nvk_cmdbuf bad={0};bad.cb=(VkCommandBuffer)&bad;
+        snapshotCount=shapeIndex=count=binds=pushes=0;
+        nvmtl_vk_cmd_dispatch_threads(&bad,&pipe,grid,group);
+        assert(shapeIndex==failAt && !snapshotCount && !count && !binds && !pushes);
+        assert(bad.skipped==1 && bad.encoding_error);
+    }
+    failAt=0;
+    puts("Eight partial pipeline failures stopped before descriptor allocation");
     wide=1;
     for(int d=0;d<3;d++){grid[d]=group[d]=1;g_lim.maxComputeWorkGroupCount[d]=0x80000000u;}
     grid[0]=UINT32_MAX;
     for(unsigned local=1;local<=2;++local){
         if(local==2)g_lim.maxComputeWorkGroupCount[0]=0x40000000u;
-        group[0]=local;count=binds=pushes=0;
+        group[0]=local;shapeIndex=count=binds=pushes=0;
         nvmtl_vk_cmd_dispatch_threads(&cb,&pipe,grid,group);
         assert(count==(local==1?2u:3u));
     }
     for(unsigned d=0;d<2;d++){
         VkDescriptorSet prev=snapshots[d];snapshots[d]=VK_NULL_HANDLE;
-        count=binds=pushes=0;cb.encoding_error=cb.nobind=0;
+        shapeIndex=count=binds=pushes=0;cb.encoding_error=cb.nobind=0;
         nvmtl_vk_cmd_dispatch_threads(&cb,&pipe,grid,group);
         assert(!count && !binds && !pushes && cb.encoding_error && cb.nobind);
         snapshots[d]=prev;
