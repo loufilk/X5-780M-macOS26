@@ -29,3 +29,13 @@ if __name__=='__main__':
     path=Path(sys.argv[1])
     if table(path)!=(ROOT/'X5Payloads.hpp').read_text():raise ValueError('payload metadata drift')
     print('Checked TOC and 17 ordered payloads against nine SHA-256 pins')
+    import os,subprocess,tempfile
+    folder=ROOT/'build'
+    folder.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        env=dict(os.environ,TEMP=tmp,TMP=tmp,TMPDIR=tmp,ASAN_OPTIONS='detect_leaks=0')
+        exe=Path(tmp)/('boot.exe' if os.name=='nt' else 'boot')
+        sanitize=['-fsanitize=address,undefined','-fno-sanitize-recover=all'] if env.get('X5_SANITIZE')=='1' else []
+        subprocess.run([env.get('CXX','clang++'),'-std=c++17','-O2','-Wall','-Wextra','-Werror',*sanitize,
+                        '-I'+str(ROOT),ROOT/'native/test_boot.cpp','-o',exe],cwd=tmp,env=env,timeout=90,check=True)
+        subprocess.run([exe],input=b''.join(p for _,_,p in slices(path)),cwd=tmp,env=env,timeout=60,check=True)
