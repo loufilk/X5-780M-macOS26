@@ -191,3 +191,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R153](docs/R153.md) Reserve a single MES initialization session after verified firmware startup
 * [R154](docs/R154.md) Add a verified single-connection path for the MES handoff
 * [R155](docs/R155.md) Run the complete patched C scheduler tool against the kernel replay
+* [R156](docs/R156.md) Fail at the first missing MES proof under sixteen isolated faults

@@ -33,4 +33,11 @@ def exercise(base,archive):
                         HERE/'mes_replay.cpp',obj,'-o',exe],cwd=tmp,env=env,check=True,timeout=90)
         payload=b''.join(data for _,_,data in slices(archive))
         subprocess.run([exe],input=payload,env=env,cwd=tmp,timeout=60,check=True)
+        for case in range(1,17):
+            run=subprocess.run([exe,str(case)],input=payload,env=env,cwd=tmp,timeout=60,
+                               stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+            check(run.returncode==0 and b'MES failure contained' in run.stdout and
+                  b'AddressSanitizer' not in run.stdout and b'runtime error:' not in run.stdout,
+                  (case,run.returncode,run.stdout[-700:]))
+        print("Isolated MES startup fault cases passed",case)
 if __name__=='__main__':exercise(*(Path(a).resolve() for a in sys.argv[1:]))

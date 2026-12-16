@@ -6,6 +6,7 @@ extern "C" int x5_mes_entry(int,char **);
 struct MesHost {
     PhxBringup &gpu;
     Memory regs{0x10000*4};
+    unsigned fault=0;
     unsigned packets=0,probes=0,adoptions=0,writes=0,closed=0;
     explicit MesHost(PhxBringup &g):gpu(g){}
     void scheduler(uint64_t next){
@@ -35,6 +36,8 @@ struct MesHost {
         assert(query.api_status.api_completion_fence_addr==gpu.fbMcBase+wb+32);
         assert(query.api_status.api_completion_fence_value==packets+1);
         v.at(wb+64)=1;v.at(wb+32)=++packets;
+        if(fault==4+packets)v.at(wb+36)=1;
+        if(fault==8+packets)v.at(wb+68)=1;
     }
     void probe(unsigned index,uint64_t next){
         auto &v=*gpu.fbAper;
@@ -49,16 +52,18 @@ struct MesHost {
         assert(!v.at(dest) && regs.at(scratch*4)==0xcafedead);
         gpu.scratch[index]=regs.at(scratch*4)=v.at(start+8);
         v.at(dest)=v.at(start+28);++probes;
+        if(fault==12+probes)v.at(dest)=0;
+        if(fault==14+probes)regs.at(scratch*4)=0;
     }
     int scalar(unsigned sel,const uint64_t *in,unsigned n,uint64_t *out,unsigned *size){
         auto &g=gpu;
         switch(sel){
         case 0:
             assert(n==2 && in[0]==1 && in[1]==0x100 && *size==4);
-            out[0]=PHXN_ABI_VERSION|(PHXN_ABI_MINOR<<16);out[1]=34;out[2]=PHXN_MAX_IBS;out[3]=PHXN_VMID;return 0;
+            out[0]=PHXN_ABI_VERSION|(PHXN_ABI_MINOR<<16);out[1]=fault==1?33:34;out[2]=PHXN_MAX_IBS;out[3]=PHXN_VMID;return 0;
         case X5_SEL_LAYOUT:
             assert(n==1 && *size==4 && in[0]==X5_LAYOUT_V1);
-            out[0]=g.fbMcBase;out[1]=g.fbPhys;out[2]=g.fbSize;out[3]=g.fbAperLen;return 0;
+            out[0]=g.fbMcBase;out[1]=g.fbPhys;out[2]=g.fbSize;out[3]=fault==2?0:g.fbAperLen;return 0;
         case X5_SEL_MES:
             assert(n==2 && *size==X5_MES_WORDS && in[0]==X5_MES_V1);
             return g.mesState(this,in[1],out);
@@ -67,8 +72,9 @@ struct MesHost {
         switch(sel){
         case 108:
             assert(n==2 && *size==1 && in[0]<0x10000 && in[1]<=UINT32_MAX);
-            if(in[0]==0x1260+0x16ab+17)regs.at((0x1260+0x16bd+17)*4)=1;
-            out[0]=regs.at(in[0]*4)=uint32_t(in[1]);++writes;return 0;
+            if(fault==3 && in[0]==0x1260+0x16ab+17)regs.at((0x1260+0x16bd+17)*4)=UINT32_MAX;
+            else if(in[0]==0x1260+0x16ab+17)regs.at((0x1260+0x16bd+17)*4)=1;
+            out[0]=regs.at(in[0]*4)=fault==4 && in[0]==0xc807?0:uint32_t(in[1]);++writes;return 0;
         case 109:
             assert(n==2 && in[0]>=X5_GART_PT && in[0]<0x2590000 && in[1]<=UINT32_MAX);
             g.fbAper->at(in[0])=uint32_t(in[1]);++writes;return 0;
