@@ -82,6 +82,15 @@ int wmain(int n,wchar_t**args){
    float priority=0.25f;
    VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};qi.queueFamilyIndex=q;qi.queueCount=1;qi.pQueuePriorities=&priority;
    VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};di.queueCreateInfoCount=1;di.pQueueCreateInfos=&qi;
+   GET(vkGetPhysicalDeviceFeatures2);
+   VkPhysicalDeviceTimelineSemaphoreFeatures timeline{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES};
+   VkPhysicalDeviceSynchronization2Features sync2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES};
+   timeline.pNext=&sync2;
+   VkPhysicalDeviceFeatures2 supported{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+   supported.pNext=&timeline;
+   vkGetPhysicalDeviceFeatures2(p,&supported);
+   if(!timeline.timelineSemaphore || !sync2.synchronization2)return 5;
+   di.pNext=&timeline;
    VkDevice d{};
    const VkResult created=vkCreateDevice(p,&di,nullptr,&d);
    if(created!=VK_SUCCESS) {
@@ -94,6 +103,14 @@ int wmain(int n,wchar_t**args){
    DEV(vkGetDeviceQueue);DEV(vkCreateFence);DEV(vkDestroyFence);DEV(vkWaitForFences);DEV(vkQueueSubmit);DEV(vkDestroyDevice);
    DEV(vkCreateCommandPool);DEV(vkDestroyCommandPool);DEV(vkAllocateCommandBuffers);DEV(vkBeginCommandBuffer);DEV(vkEndCommandBuffer);
    VkQueue queue=nullptr;vkGetDeviceQueue(d,q,0,&queue);if(!queue)return 1;
+   DEV(vkQueueSubmit2);DEV(vkCreateSemaphore);DEV(vkDestroySemaphore);
+   DEV(vkWaitSemaphores);DEV(vkGetSemaphoreCounterValue);
+   VkSemaphoreTypeCreateInfo kind{VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO};
+   kind.semaphoreType=VK_SEMAPHORE_TYPE_TIMELINE;
+   VkSemaphoreCreateInfo sci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+   sci.pNext=&kind;
+   VkSemaphore sem{};
+   OK(vkCreateSemaphore(d,&sci,nullptr,&sem));
    GET(vkGetPhysicalDeviceMemoryProperties);
    DEV(vkCreateBuffer);DEV(vkGetBufferMemoryRequirements);DEV(vkAllocateMemory);DEV(vkBindBufferMemory);
    DEV(vkMapMemory);DEV(vkFlushMappedMemoryRanges);DEV(vkInvalidateMappedMemoryRanges);DEV(vkUnmapMemory);
@@ -102,7 +119,7 @@ int wmain(int n,wchar_t**args){
    constexpr uint32_t words=4096, poison=0x2a581f36u, fill=0xf4316729u;
    constexpr VkDeviceSize span=words*sizeof(uint32_t);
    VkBufferCreateInfo bufInfo{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-   bufInfo.size=3*span;bufInfo.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+   bufInfo.size=4*span;bufInfo.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT;
    VkBuffer buffer{};OK(vkCreateBuffer(d,&bufInfo,nullptr,&buffer));
    VkMemoryRequirements req{};vkGetBufferMemoryRequirements(d,buffer,&req);
    VkPhysicalDeviceMemoryProperties ram{};vkGetPhysicalDeviceMemoryProperties(p,&ram);
@@ -119,7 +136,7 @@ int wmain(int n,wchar_t**args){
    if(!raw)return 6;
    auto *data=static_cast<volatile uint32_t*>(raw);
    auto value=[](uint32_t i){return (0xa739ce81u*i)^0x36f7c85au;};
-   for(uint32_t i=0;i<3*words;i++)data[i]=i<words?value(i):poison;
+   for(uint32_t i=0;i<4*words;i++)data[i]=i<words?value(i):poison;
    VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
    range.memory=mem;range.size=VK_WHOLE_SIZE;
    OK(vkFlushMappedMemoryRanges(d,1,&range));
@@ -138,22 +155,51 @@ int wmain(int n,wchar_t**args){
    vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
                         0,1,&barrier,0,nullptr,0,nullptr);
    OK(vkEndCommandBuffer(cb));
+   VkCommandBuffer cb2{};OK(vkAllocateCommandBuffers(d,&ai,&cb2));
+   OK(vkBeginCommandBuffer(cb2,&bi));
+   VkBufferCopy second{span*2,span*3,span};
+   vkCmdCopyBuffer(cb2,buffer,buffer,1,&second);
+   vkCmdPipelineBarrier(cb2,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
+                        0,1,&barrier,0,nullptr,0,nullptr);
+   OK(vkEndCommandBuffer(cb2));
    VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};si.commandBufferCount=1;si.pCommandBuffers=&cb;
 #ifdef __APPLE__
    if(snapshot(d,before,X5_PROGRESS_LEN) || !x5_progress_valid(before))return 8;
 #endif
-   OK(vkQueueSubmit(queue,1,&si,fence));fprintf(stderr,"Submit OK\n");
+   const uint64_t firstValue=1,lastValue=2;
+   VkTimelineSemaphoreSubmitInfo ts{VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO};
+   ts.signalSemaphoreValueCount=1;ts.pSignalSemaphoreValues=&firstValue;
+   si.pNext=&ts;si.signalSemaphoreCount=1;si.pSignalSemaphores=&sem;
+   OK(vkQueueSubmit(queue,1,&si,VK_NULL_HANDLE));
+   VkSemaphoreSubmitInfo wait{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
+   wait.semaphore=sem;wait.value=firstValue;wait.stageMask=VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+   auto signal=wait;signal.value=lastValue;
+   VkCommandBufferSubmitInfo packet{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
+   packet.commandBuffer=cb2;packet.deviceMask=1;
+   VkSubmitInfo2 next{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
+   next.waitSemaphoreInfoCount=1;next.pWaitSemaphoreInfos=&wait;
+   next.commandBufferInfoCount=1;next.pCommandBufferInfos=&packet;
+   next.signalSemaphoreInfoCount=1;next.pSignalSemaphoreInfos=&signal;
+   OK(vkQueueSubmit2(queue,1,&next,fence));fprintf(stderr,"Submit OK\n");
    OK(vkWaitForFences(d,1,&fence,1,2000000000));fprintf(stderr,"Fence OK\n");
 #ifdef __APPLE__
    if(snapshot(d,after,X5_PROGRESS_LEN) || !x5_progress_proves(before,after,2))return 9;
 #endif
+   VkSemaphoreWaitInfo tw{VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
+   tw.semaphoreCount=1;tw.pSemaphores=&sem;tw.pValues=&lastValue;
+   OK(vkWaitSemaphores(d,&tw,2000000000));
+   uint64_t completed=0;
+   OK(vkGetSemaphoreCounterValue(d,sem,&completed));
+   if(completed!=lastValue)return 10;
+   fprintf(stderr,"Timeline 2 confirmed\n");
    OK(vkInvalidateMappedMemoryRanges(d,1,&range));
    bool untouched=true,executed=true,sourceOK=true;
    for(uint32_t i=0;i<words;i++){
       sourceOK &= data[i]==value(i);
-      untouched &= data[i+words]==poison && data[i+words*2]==poison;
-      executed &= data[i+words]==value(i) && data[i+words*2]==fill;
+      untouched &= data[i+words]==poison && data[i+words*2]==poison && data[i+words*3]==poison;
+      executed &= data[i+words]==value(i) && data[i+words*2]==fill && data[i+words*3]==fill;
    }
+   vkDestroySemaphore(d,sem,nullptr);
    vkUnmapMemory(d,mem);
    vkDestroyBuffer(d,buffer,nullptr);
    vkFreeMemory(d,mem,nullptr);
@@ -164,14 +210,14 @@ int wmain(int n,wchar_t**args){
 #ifdef __APPLE__
    if(!sourceOK || !executed || untouched)return 7;
    printf("{\"backend\":\"Darwin RADV\",\"epoch\":%llu,\"start\":%llu,\"submitted\":%llu,"
-          "\"retired\":%llu,\"graphics\":%llu,\"words\":12288}\n",after[X5_P_EPOCH],before[X5_P_SUBMIT],
+          "\"retired\":%llu,\"graphics\":%llu,\"words\":16384}\n",after[X5_P_EPOCH],before[X5_P_SUBMIT],
           after[X5_P_SUBMIT],after[X5_P_RETIRED],after[X5_P_GFX]-before[X5_P_GFX]);
 #elif defined(X5_REFERENCE)
    if(!sourceOK || !executed || untouched)return 7;
-   fprintf(stderr,"Windows hardware. Source, copy and fill verified 12288 words.\n");
+   fprintf(stderr,"Windows hardware. Source, copy and fill verified 16384 words.\n");
 #else
    if(!sourceOK || executed || !untouched)return 7;
-   fprintf(stderr,"Mock only. Both target regions remained untouched.\n");
+   fprintf(stderr,"Mock only. Three target regions remained untouched.\n");
 #endif
    return 0;
 }

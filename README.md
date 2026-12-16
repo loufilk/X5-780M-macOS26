@@ -154,3 +154,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R116](docs/R116.md) Compare the same copy and fill on the physical Windows 780M
 * [R117](docs/R117.md) Cross-link an opt-in native queue probe with paired progress and readback
 * [R118](docs/R118.md) Integrate X5Queue into local Metal assembly and verify its code pages
+* [R119](docs/R119.md) Chain legacy and synchronization2 submissions through a timeline semaphore
