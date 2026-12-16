@@ -323,3 +323,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R282](docs/R282.md) Revalidate the unique provider after closing boot and direct ring clients
 * [R283](docs/R283.md) Bind an offline startup transcript to seven queue and Metal routes
 * [R284](docs/R284.md) Reject mixed startup, ring, RADV and Metal session evidence
+* [R285](docs/R285.md) Verify the eleven local startup and graphics images against the operator session

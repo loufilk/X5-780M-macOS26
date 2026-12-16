@@ -1,0 +1,63 @@
+"""Check an existing operator log directory and a local staged Darwin pair, without running it."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from results import TARGET, check, decode, exact, load
+from session import STARTUP, ORDER, digest, hashes, review
+
+MAC = 'NVMTLDriver.bundle/Contents/MacOS/'
+FILES = {'driver': 'nvmtl/libvulkan_radeon.dylib', 'plugin': MAC+'NVMTLDriver',
+         'translator': MAC+'libnvmtl_translate.dylib', 'queue': 'X5Queue', 'render': 'X5Render',
+         'probe': 'X5Devices', 'metallib': 'probe.metallib',
+         **{name: 'Startup/'+name for name in STARTUP}}
+
+
+def runtime_hashes(runtime, pair):
+    expected = hashes(pair)
+    check(expected.keys() == FILES.keys(), 'missing runtime roles')
+    actual = {}
+    for role, name in FILES.items():
+        path = runtime/name
+        check(path.resolve(strict=True) == path and path.is_file() and 0 < path.stat().st_size <= 256 << 20,
+              'missing or redirected '+role)
+        with path.open('rb') as src:
+            actual[role] = hashlib.file_digest(src, 'sha256').hexdigest()
+        check(expected[role] == actual[role], 'changed '+role)
+    return actual
+
+
+def collect(runtime, logs):
+    check(not runtime.is_symlink() and not logs.is_symlink() and runtime.is_dir() and logs.is_dir(), 'directory')
+    runtime = runtime.resolve(strict=True)
+    logs = logs.resolve(strict=True)
+    check(not logs.is_relative_to(runtime), 'keep captures outside the runtime')
+    pair = decode(load(runtime/'pair.json'))
+    supplied = decode(load(logs/'run.json'))
+    exact(supplied, dict(target=TARGET, system='macOS 26 x86_64',
+                         events=[dict(mode=k, exit=0) for k in ORDER]))
+    codes = {}
+    for k, event in zip(ORDER, supplied['events']):
+        exact(event, dict(mode=k, exit=0))
+        codes[k] = event['exit']
+    check({p.name for p in logs.glob('*.stdout')} == {k+'.stdout' for k in ORDER}, 'unexpected stdout files')
+    output = {k: load(logs/(k+'.stdout')) for k in ORDER}
+    record = dict(schema=3, target=supplied['target'], system=supplied['system'], order=list(codes),
+                  exit=codes, hashes=runtime_hashes(runtime, pair), stdout={k: digest(v) for k, v in output.items()})
+    return record, review(pair, record, output)
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('runtime', type=Path)
+    p.add_argument('logs', type=Path)
+    p.add_argument('--emit', action='store_true', help='create session.json after all checks, never overwrite')
+    args = p.parse_args()
+    try:
+        manifest, result = collect(args.runtime, args.logs)
+        if args.emit:
+            with (args.logs/'session.json').open('x', encoding='utf8', newline='\n') as f:
+                f.write(json.dumps(manifest, indent=2)+'\n')
+        print(json.dumps(result, indent=2))
+    except (KeyError, ValueError, OSError, TypeError, RecursionError) as exc:
+        p.error('rejected collection: '+str(exc))
