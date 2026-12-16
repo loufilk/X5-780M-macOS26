@@ -1,5 +1,6 @@
 #pragma once
 #include "X5RegistryIO.h"
+#include "X5Boot.hpp"
 #ifndef X5_REGISTRY_FIXTURE
 #include "BootClient.hpp"
 #endif
@@ -16,6 +17,22 @@ struct Device {
     ~Device() {
         if (port) IOServiceClose(port);
         if (service) IOObjectRelease(service);
+    }
+    // Called only on a failed command while the same service and port
+    // are still held. Ignore a missing, stale or changing diagnostic.
+    uint32_t rejection(unsigned ordinal) const {
+        if(!port || !service || !ordinal || ordinal>20 || initial.phase!=X5_COLD ||
+           !initial.debug || !epoch)return 0;
+        X5Status a{},b{};
+        uint64_t first=0,second=0;
+        if(!x5_registry_read(service,&a) || a.service!=entry || a.parent!=initial.parent ||
+           a.epoch!=epoch || !a.online || a.held || !a.debug || a.ready ||
+           a.boot!=X5_RESERVED || a.mes!=X5_IDLE || a.startup!=1 ||
+           a.command!=initial.command || a.flush!=initial.flush || !x5_same(a.layout,initial.layout) ||
+           !x5_number(service,CFSTR("phx-x5-psp-stop"),&first) ||
+           !x5_number(service,CFSTR("phx-x5-psp-stop"),&second) || first!=second ||
+           !x5_registry_read(service,&b) || !x5_equal_status(&a,&b))return 0;
+        return x5::pspFailure(first,epoch,ordinal);
     }
     bool phaseOf(io_service_t selected,unsigned expected) const {
         X5Status now{};

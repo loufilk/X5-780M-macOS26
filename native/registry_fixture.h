@@ -51,19 +51,20 @@ static int IORegistryEntryGetParentEntry(unsigned i,const char *plane,unsigned *
 }
 static CFTypeRef IORegistryEntryCreateCFProperty(unsigned entry,CFStringRef key,int alloc,int options){
     assert(!alloc && !options && !propLive);
-    const int fw=regStage>=2,ready=regStage==3;
+    const int fw=regStage==2 || regStage==3,ready=regStage==3;
     const struct {const char *key;unsigned type;int64_t value;} fields[]={
         {"vendor-id",kData,0x1002},{"device-id",kData,0x1900},{"revision-id",kData,0xba},
         {"subsystem-vendor-id",kData,0x1d05},{"subsystem-id",kData,0x5008},
         {"phx-x5-registry",kNumber,X5_REGISTRY_V1},{"phx-build",kNumber,34},
         {"phx-x5-layout",kNumber,X5_LAYOUT_V1},{"phx-x5-plan",kNumber,X5_PLAN_VERSION},
-        {"phx-x5-wake-epoch",kNumber,1},{"phx-x5-startup",kNumber,fw?2:0},
-        {"phx-x5-boot-state",kNumber,fw?2:0},{"phx-x5-mes-state",kNumber,ready?2:0},
+        {"phx-x5-wake-epoch",kNumber,1},{"phx-x5-startup",kNumber,fw?2:regStage==4?1:0},
+        {"phx-x5-boot-state",kNumber,fw?2:regStage==4?1:0},{"phx-x5-mes-state",kNumber,ready?2:0},
         {"phx-pci-cmd-after",kNumber,6},{"phx-hdp-flush-dword",kNumber,1024},
         {"phx-fb-mc-base",kNumber,0x800000000ll},{"phx-fb-phys",kNumber,0x200000000ll},
         {"phx-fb-size",kNumber,256<<20},{"phx-fb-aper-len",kNumber,256<<20},
         {"phx-x5-topology-assumed",kBoolean,0},{"phx-x5-online",kBoolean,regStage!=0},
         {"phx-x5-wake-held",kBoolean,0},{"phx-debug",kBoolean,1},{"phx-x5-queues-ready",kBoolean,ready},
+        {"phx-x5-psp-stop",kNumber,INT64_C(0x102ffff0006)},
         {"phx-topology-cu",kNumber,12},{"phx-topology-rb-mask",kNumber,13}
     };
     for(unsigned i=0;i<sizeof fields/sizeof *fields;i++){

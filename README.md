@@ -335,3 +335,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R294](docs/R294.md) Observe queue fences and command processor activity in the same locked sample
 * [R295](docs/R295.md) Carry volume and idle evidence through a linked twenty-step session
 * [R296](docs/R296.md) Bind completed PSP rejection codes to the wake and command
+* [R297](docs/R297.md) Distinguish setup rejection, timeout and reply loss without a second command

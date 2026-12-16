@@ -63,6 +63,7 @@ int main(){
         if(ok)assert(g.bootProperty==X5_COMPLETE);
         if(i>=4 && i<=23){
             const auto stop=g.pspStop, epoch=g.x5Epoch();
+            assert(r.command==i-3 && r.transport==kIOReturnIOError);
             assert(stop && x5::pspFailure(stop,epoch,i-3)==g.rejection);
             assert(!x5::pspFailure(stop,epoch+1,i-3));
             for(unsigned other=0;other<=21;other++)
@@ -89,6 +90,7 @@ int main(){
         g.drop=n;
         g.reject=n;
         assert(!BootClient(c,r).start(set));
+        assert(r.command==n && r.transport==kIOReturnTimeout);
         assert(!g.pspStop && !g.x5Fw.sealed() && g.posted==n && !g.x5Start.command());
     }
     assert(!x5::pspStop(0,1,1) && !x5::pspStop(0x800000,1,1));

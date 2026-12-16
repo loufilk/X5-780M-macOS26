@@ -23,6 +23,9 @@ def run():
             raise ValueError('incomplete close coverage')
         if result.stdout.count('Eight connection, identity and live layout cases')!=1:
             raise ValueError('incomplete connection coverage')
+        if result.stdout.count('15 typed PSP status checks passed')!=1:
+            raise ValueError('incomplete PSP registry checks')
+        print('15 typed PSP status checks passed')
         print('Eight connection, identity and live layout cases')
         print('21 single close and provider rediscovery cases passed')
         print(result.stdout.splitlines()[-1])

@@ -10,7 +10,9 @@ struct Receipt {
     uint64_t epoch{};
     unsigned calls{}, chunks{}, bytes{}, loads{}, last{}, failed{};
     uint32_t driver{}, pmfw{}, transport{};
-    bool acknowledged{};
+    unsigned command{}, payload{};
+    const char *operation{"inputs"};
+    bool acknowledged{}, malformed{};
 };
 
 template<class Transport> class BootClient {
@@ -22,9 +24,29 @@ template<class Transport> class BootClient {
         memset(reply, 0, sizeof(reply));
         uint32_t got = want;
         r.last = op;
+        r.command = 0;
+        r.payload = 0;
+        switch(op) {
+        case PHXN_SEL_HELLO: r.operation="hello"; break;
+        case X5_SEL_LAYOUT: r.operation="layout"; break;
+        case X5_SEL_BOOT: r.operation=in[1]==X5_BOOT_BEGIN?"begin":in[1]==X5_BOOT_SEAL?"seal":"query"; break;
+        case PHXN_SEL_DBG_PSP_RING: r.operation="ring"; break;
+        case PHXN_SEL_DBG_FW_STAGE:
+            r.operation="stage"; r.payload=r.chunks ? r.loads+2 : 1; break;
+        case PHXN_SEL_DBG_PSP_RAW:
+            r.command=in[0]==0x20 ? 1 : 2;
+            r.operation=r.command==1 ? "load-toc":"setup-tmr"; break;
+        case PHXN_SEL_DBG_PSP_LOADIPFW:
+            r.command=r.loads+3; r.payload=r.loads+2; r.operation="load-ip"; break;
+        case PHXN_SEL_DBG_PSP_CTL: r.command=20; r.operation="autoload"; break;
+        case PHXN_SEL_DBG_SMU:
+            r.operation=in[0]==3?"smu-interface":in[0]==2?"smu-version":"enable-imu"; break;
+        default: return false;
+        }
         r.failed = ++r.calls;
         r.transport = io.call(op, in, n, bytes, count, reply, got);
-        return !r.transport && got == want;
+        r.malformed = !r.transport && got != want;
+        return !r.transport && !r.malformed;
     }
     bool session(unsigned op, unsigned state) {
         const uint64_t in[] = {X5_BOOT_V1, op, r.epoch};

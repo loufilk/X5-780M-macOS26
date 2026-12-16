@@ -92,6 +92,19 @@ int main(){
                 continue;
             }
             assert(x.failed == i && !x.acknowledged && host.calls == i);
+            assert(x.operation && strcmp(x.operation,"inputs"));
+            assert(x.malformed==(mode==1) && x.transport==(!mode?0x123u:0u));
+            if(x.last==107){
+                assert((x.command==1 && !strcmp(x.operation,"load-toc") && i==7) ||
+                       (x.command==2 && !strcmp(x.operation,"setup-tmr") && i==9));
+            }else if(x.last==105){
+                assert(x.command==x.loads+3 && x.payload==host.index+(mode<2));
+            }else if(x.last==106){
+                assert(x.command==20 && !strcmp(x.operation,"autoload"));
+            }else{
+                assert(!x.command);
+                if(x.last==104)assert(x.payload==host.index+1);
+            }
             ++rejected;
         }
     }

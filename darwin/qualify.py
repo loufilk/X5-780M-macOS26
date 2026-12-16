@@ -28,7 +28,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('native/firmware',[archive],['60 failures blocked'])
         run('native/startup',[archive,base],['36 negative','909 faults'])
         run('native/startup_replay',[base,archive],['439 calls','7 refused TMR sizes','20 bound PSP rejections and 20 missing fences'])
-        run('native/registry_replay',markers=['21 single close','Eight connection, identity','299 corrupt or ambiguous states'])
+        run('native/registry_replay',markers=['21 single close','15 typed PSP status checks','Eight connection, identity','299 corrupt or ambiguous states'])
         run('native/proxy_replay',[base],['12 same-parent','512 active calls','128 closing threads'])
         run('native/pci_replay',[base],['PSP and page table holds','22 PM transitions','2 PCI service starts, 59 rejected','balanced mappings and locks'])
         run('native/replay',[base,archive],['51 hardware writes 0','CP idle, busy and pending','11 connection fields and 8 rejected binding queries','192 CP bit mutations','Eight VMIDs','42 command failures'])
