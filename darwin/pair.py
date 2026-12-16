@@ -22,7 +22,8 @@ def pair(runtime,work):
     recorded=json.loads((work/'icd.json').read_text())
     check(driver['sha256']==digest(src)==recorded['sha256'],'different RADV build')
     check(all(driver[k]==v for k,v in recorded.items()),'ICD audit changed')
-    result={'driver':driver}
+    from queue_probe import inspect as queue_info
+    result={'driver':driver,'queue':queue_info(local(root,'X5Queue'),src)}
     for role,name,kind in [('plugin',PLUGIN,8),('probe',PROBE,2)]:
         file=local(root,name)
         raw=file.read_bytes()

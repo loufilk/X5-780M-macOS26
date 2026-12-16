@@ -153,3 +153,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R115](docs/R115.md) Submit buffer copy and fill through RADV and detect false-positive fences
 * [R116](docs/R116.md) Compare the same copy and fill on the physical Windows 780M
 * [R117](docs/R117.md) Cross-link an opt-in native queue probe with paired progress and readback
+* [R118](docs/R118.md) Integrate X5Queue into local Metal assembly and verify its code pages

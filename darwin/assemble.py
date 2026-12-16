@@ -40,6 +40,8 @@ def assemble(work,base,sdk,include,dest,archive=None,metal=False):
         if archive:extra['resources']=resources(archive,rt,tmp/'src/nmplugin/NVMTLLibraryLoad.m')
         if metal:extra['msl']=precompile(ROOT/'X5Devices.m',tmp/'msl',rt)
         guard(rt,record,files)
+        from queue_probe import build as link_queue
+        link_queue(rt,sdk,include)
         result=pair(rt,work)
         result.update(extra)
         from abi import abi

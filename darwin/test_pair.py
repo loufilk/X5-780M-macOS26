@@ -38,7 +38,7 @@ def test(rt,work,base):
             reject(coverage,groups,defined-names,plugin)
             key=b'vk'+fn.encode()+b'\0'
             reject(coverage,groups,defined,plugin.replace(key,b'?'*len(key)))
-        for rel,kind in ((PROBE,2),(PLUGIN,8)):
+        for rel,kind in (('X5Queue',2),(PROBE,2),(PLUGIN,8)):
             buf=bytearray((rt/rel).read_bytes())
             for index in (0,4096,len(buf)//2,len(buf)-64):
                 buf[index]^=1
@@ -58,6 +58,6 @@ def test(rt,work,base):
                 reject(verify_resources,copy)
                 f.seek(0);f.write(byte)
         verify_resources(copy)
-    check(tests==235,'coverage')
+    check(tests==239,'coverage')
     print('rejected',tests,'dispatch, code page and resource mutations')
 if __name__=='__main__':test(*(Path(p).resolve() for p in sys.argv[1:]))
