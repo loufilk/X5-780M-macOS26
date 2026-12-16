@@ -42,7 +42,7 @@ def pair(runtime,work):
         if kind==8:
             check(b'vk_icdGetInstanceProcAddr' in raw and b'X5: incompatible RADV' in raw,'plugin gate')
             exports=set(output('llvm-nm','-gjU',file).splitlines())
-            check({'_OBJC_CLASS_$_NVMTLDevice','_x5_metal_progress_v1','_nvmtl_vk_cmd_counts'}<=exports and
+            check({'_OBJC_CLASS_$_NVMTLDevice','_x5_metal_progress_v1','_x5_metal_refusals_v1','_nvmtl_vk_cmd_counts'}<=exports and
                   b'x5_radv_progress_v1' in raw,'Metal progress export')
         else:
             check(all(digest(local(root,f)).encode() in raw for f in (PLUGIN,'nvmtl/libvulkan_radeon.dylib')),

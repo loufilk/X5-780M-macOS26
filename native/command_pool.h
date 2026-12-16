@@ -24,6 +24,31 @@ static VkQueryPool nvmtl_tspool_pop(void){return VK_NULL_HANDLE;}
 #include "CommandPool.inc"
 
 #ifdef X5_UNIT
+static void *refusal_worker(void *unused){
+    (void)unused;
+    for(unsigned i=1;i<=4096;i++)
+        for(unsigned k=1;k<=4;k++)assert(nvmtl_cmd_refused((nvmtl_refusal)k,-(int)k-20)==-1);
+    return NULL;
+}
+static void refusal_cases(void){
+    uint64_t out[4]={1,2,3,4};
+    unsigned before=logCalls;
+    assert(x5_metal_refusals_v1(NULL,4)==-1 && x5_metal_refusals_v1(out,3)==-1 && out[0]==1);
+    assert(nvmtl_cmd_refused(NVMTL_REFUSE_NONE,0)==-1 && nvmtl_cmd_refused((nvmtl_refusal)5,0)==-1);
+    assert(!x5_metal_refusals_v1(out,4));
+    for(unsigned i=0;i<4;i++)assert(!out[i]);
+    pthread_t t[4];
+    for(unsigned i=0;i<4;i++)assert(!pthread_create(&t[i],NULL,refusal_worker,NULL));
+    for(unsigned i=0;i<4;i++)assert(!pthread_join(t[i],NULL));
+    assert(!x5_metal_refusals_v1(out,4));
+    for(unsigned i=0;i<4;i++)assert((out[i]>>32)==16384 && (int32_t)out[i]==-(int)i-21);
+    x5Refused[2]=UINT64_MAX;
+    assert(nvmtl_cmd_refused(NVMTL_REFUSE_ALLOC,-20)==-1);
+    assert(!x5_metal_refusals_v1(out,4) && (out[2]>>32)==UINT32_MAX && (int32_t)out[2]==-20);
+    assert(logCalls==before);
+    for(unsigned i=0;i<4;i++)x5Refused[i]=0;
+    puts("65536 concurrent Metal refusals, zero logger entries");
+}
 enum AllocationCase {DOWN,NO_POOL,NULL_POOL,LOST_POOL,NO_CMD,NULL_CMD,LOST_CMD,NO_BEGIN,LOST_BEGIN,
                      LOST_TIMER,NO_TIMER,ALLOCATED};
 static enum AllocationCase setup_fault;

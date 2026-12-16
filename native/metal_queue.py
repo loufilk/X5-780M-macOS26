@@ -25,7 +25,8 @@ def prepare_queue(base,tmp):
             one(r'^struct nvmtl_inflight \{ nvk_cmdbuf [^\n]*\};')]
     methods=[one(r'^(?:static )?(?:int|void|long|VkResult) '+key+r'\([^;{]*\)\s*\{.*?^\}')
              for key in ['x5_queue_issue','nvmtl_gpu_wait_budget_ms','nvmtl_pre_drop','nvmtl_vk_submit_begin_at','nvmtl_vk_submit_finish']]
-    setup=[one(r'^(?:static )?(?:int|void|VkResult|VkCommandPool) '+key+r'\([^;{]*\)\s*\{.*?^\}')
+    record=one(r'^static _Atomic uint64_t x5Refused\[4\];.*?^int x5_metal_refusals_v1\([^;]+?\n\{.*?^\}')
+    setup=[record]+[one(r'^(?:static )?(?:int|void|VkResult|VkCommandPool) '+key+r'\([^;{]*\)\s*\{.*?^\}')
            for key in ['nvmtl_opaque_AllocateCommandBuffers','nvmtl_keep_pool_pop','nvmtl_keep_pool_push',
                        'nvmtl_cmd_refused','nvmtl_vk_cmd_counts','nvmtl_vk_cmd_begin','x5_command_release']]
     (tmp/'CommandPool.inc').write_text('\n'.join(setup)+'\n',encoding='utf8')

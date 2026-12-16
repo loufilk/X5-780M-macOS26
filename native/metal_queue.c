@@ -37,7 +37,8 @@ static unsigned retired;
 static uint32_t witness;
 static int verdict=1;
 static const char *getprogname(void){return "WindowServer";}
-static void nvlog(const char *fmt,...){(void)fmt;}
+static _Atomic unsigned logCalls;
+static void nvlog(const char *fmt,...){(void)fmt;++logCalls;}
 static void nvmtl_subwho_note(const char *who,int event){(void)who;(void)event;}
 static void x5_command_release(nvk_cmdbuf *c,int keep);
 static void nvmtl_cmd_retire(nvk_cmdbuf *c){
@@ -178,6 +179,7 @@ int main(void){
     assert(g_cmd_submitted==5 && g_pre_fail==1);
     async_case(OK);async_case(LOST);async_case(STALL);
     auxiliary();
+    refusal_cases();
     allocation_cases();
     puts("Async upload lifetime checks passed");
     puts("Ten Metal queue outcomes checked with simulated Vulkan responses");

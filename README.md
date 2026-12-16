@@ -269,3 +269,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R228](docs/R228.md) Validate host descriptor lengths before wiring imported memory
 * [R229](docs/R229.md) Gate descriptor retention on the live GPU epoch and memory view
 * [R230](docs/R230.md) Run both queue clients through the Phoenix BO and mapping handlers
+* [R231](docs/R231.md) Remove formatted logging from Metal command allocation failure
