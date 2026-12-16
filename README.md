@@ -251,3 +251,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R210](docs/R210.md) Link a headless Darwin IOKit queue and readback diagnostic
 * [R211](docs/R211.md) Exercise the full direct client resource lifetime on the host
 * [R212](docs/R212.md) Inject failures across the complete IOKit queue transaction
+* [R213](docs/R213.md) Reject inconsistent BO mapping, ticket, engine and data replies

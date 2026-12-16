@@ -110,6 +110,7 @@ int main(){
     }
     assert(shortCalls==39);
     lab::interrupted(g,shortCalls);
+    lab::anomalies(g);
     puts("Both direct client modes checked with one map, one unmap and one release each");
     printf("Host PM4 interpreter checked %u direct submissions, %u dwords, no GPU execution\n",
            trace.passed,trace.passed*words);
