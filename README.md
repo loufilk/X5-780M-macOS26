@@ -387,3 +387,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R338](docs/R338.md) Reject wrapped and overwide linearized compute groups
 * [R339](docs/R339.md) Prepare every nonuniform pipeline before recording compute work
 * [R340](docs/R340.md) Reserve ownership before creating a compute pipeline
+* [R341](docs/R341.md) Shrink the translator fingerprint frame on the Darwin worker
