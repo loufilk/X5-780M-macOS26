@@ -46,25 +46,75 @@ int wmain(int n,wchar_t**args){
    VkDevice d{};
    const VkResult created=vkCreateDevice(p,&di,nullptr,&d);
    if(created!=VK_SUCCESS) {
-      fprintf(stderr,"CreateDevice returned %d\\n",int(created));
+      fprintf(stderr,"CreateDevice returned %d\n",int(created));
       vkDestroyInstance(instance,nullptr);
       return 2;
    }
-   fprintf(stderr,"Device OK\\n");
+   fprintf(stderr,"Device OK\n");
 #define DEV(x) auto x=(PFN_##x)vkGetDeviceProcAddr(d,#x); if(!x){fprintf(stderr,"missing %s\n",#x);return 1;}
    DEV(vkGetDeviceQueue);DEV(vkCreateFence);DEV(vkDestroyFence);DEV(vkWaitForFences);DEV(vkQueueSubmit);DEV(vkDestroyDevice);
    DEV(vkCreateCommandPool);DEV(vkDestroyCommandPool);DEV(vkAllocateCommandBuffers);DEV(vkBeginCommandBuffer);DEV(vkEndCommandBuffer);
    VkQueue queue=nullptr;vkGetDeviceQueue(d,q,0,&queue);if(!queue)return 1;
+   GET(vkGetPhysicalDeviceMemoryProperties);
+   DEV(vkCreateBuffer);DEV(vkGetBufferMemoryRequirements);DEV(vkAllocateMemory);DEV(vkBindBufferMemory);
+   DEV(vkMapMemory);DEV(vkFlushMappedMemoryRanges);DEV(vkInvalidateMappedMemoryRanges);DEV(vkUnmapMemory);
+   DEV(vkDestroyBuffer);DEV(vkFreeMemory);
+   DEV(vkCmdCopyBuffer);DEV(vkCmdFillBuffer);DEV(vkCmdPipelineBarrier);
+   constexpr uint32_t words=4096, poison=0x2a581f36u, fill=0xf4316729u;
+   constexpr VkDeviceSize span=words*sizeof(uint32_t);
+   VkBufferCreateInfo bufInfo{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+   bufInfo.size=3*span;bufInfo.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+   VkBuffer buffer{};OK(vkCreateBuffer(d,&bufInfo,nullptr,&buffer));
+   VkMemoryRequirements req{};vkGetBufferMemoryRequirements(d,buffer,&req);
+   VkPhysicalDeviceMemoryProperties ram{};vkGetPhysicalDeviceMemoryProperties(p,&ram);
+   uint32_t type=0;
+   for(;type<ram.memoryTypeCount;type++)
+      if((req.memoryTypeBits&(1u<<type)) && (ram.memoryTypes[type].propertyFlags&VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
+         break;
+   if(type==ram.memoryTypeCount || req.size>16*1024*1024 || req.size<bufInfo.size)return 6;
+   VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+   alloc.allocationSize=req.size;alloc.memoryTypeIndex=type;
+   VkDeviceMemory mem{};OK(vkAllocateMemory(d,&alloc,nullptr,&mem));
+   OK(vkBindBufferMemory(d,buffer,mem,0));
+   void *raw=nullptr;OK(vkMapMemory(d,mem,0,VK_WHOLE_SIZE,0,&raw));
+   if(!raw)return 6;
+   auto *data=static_cast<volatile uint32_t*>(raw);
+   auto value=[](uint32_t i){return (0xa739ce81u*i)^0x36f7c85au;};
+   for(uint32_t i=0;i<3*words;i++)data[i]=i<words?value(i):poison;
+   VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
+   range.memory=mem;range.size=VK_WHOLE_SIZE;
+   OK(vkFlushMappedMemoryRanges(d,1,&range));
    VkFence fence{};VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};OK(vkCreateFence(d,&fi,nullptr,&fence));
    VkCommandPool pool{};
    VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};pi.queueFamilyIndex=q;OK(vkCreateCommandPool(d,&pi,nullptr,&pool));
    VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};ai.commandPool=pool;ai.commandBufferCount=1;
    VkCommandBuffer cb{};OK(vkAllocateCommandBuffers(d,&ai,&cb));
-   VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};OK(vkBeginCommandBuffer(cb,&bi));OK(vkEndCommandBuffer(cb));
+   VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};OK(vkBeginCommandBuffer(cb,&bi));
+   VkBufferCopy copy{0,span,span};
+   vkCmdCopyBuffer(cb,buffer,buffer,1,&copy);
+   vkCmdFillBuffer(cb,buffer,span*2,span,fill);
+   VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+   barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+   barrier.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
+   vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
+                        0,1,&barrier,0,nullptr,0,nullptr);
+   OK(vkEndCommandBuffer(cb));
    VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};si.commandBufferCount=1;si.pCommandBuffers=&cb;
    OK(vkQueueSubmit(queue,1,&si,fence));fprintf(stderr,"Submit OK\n");
    OK(vkWaitForFences(d,1,&fence,1,2000000000));fprintf(stderr,"Fence OK\n");
+   OK(vkInvalidateMappedMemoryRanges(d,1,&range));
+   bool untouched=true,executed=true,sourceOK=true;
+   for(uint32_t i=0;i<words;i++){
+      sourceOK &= data[i]==value(i);
+      untouched &= data[i+words]==poison && data[i+words*2]==poison;
+      executed &= data[i+words]==value(i) && data[i+words*2]==fill;
+   }
+   vkUnmapMemory(d,mem);
+   vkDestroyBuffer(d,buffer,nullptr);
+   vkFreeMemory(d,mem,nullptr);
    vkDestroyFence(d,fence,nullptr);vkDestroyCommandPool(d,pool,nullptr);vkDestroyDevice(d,nullptr);vkDestroyInstance(instance,nullptr);
    FreeLibrary(m);
+   if(!sourceOK || executed || !untouched)return 7;
+   fprintf(stderr,"Mock only. Both target regions remained untouched.\n");
    return 0;
 }
