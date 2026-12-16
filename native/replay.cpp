@@ -13,6 +13,7 @@
 #include "PhxRange.h"
 #include "X5Boot.hpp"
 #include "X5Cp.h"
+#include "X5Idle.h"
 #include "X5Progress.h"
 #include "X5Binding.h"
 #include "X5MesOwner.hpp"
@@ -89,7 +90,7 @@ struct PhxBringup {
     Memory *doorbellMap=&db;
     IOLock gpu;
     IOLock *gpuLock=&gpu;
-    uint32_t cp[X5_CP_COUNT]{};
+    uint32_t cp[X5_CP_COUNT]{},grbm=0x302c,grbm2=0,cpf=0;
     uint32_t scratch[2]{},rb=0x20,gb=0x242;
     bool isSleeping=false;
 #include "VmFields.inc"
@@ -148,6 +149,9 @@ struct PhxBringup {
             const int slot=x5_cp_slot(reg);
             if(slot>=0)return cp[slot];
             switch(reg){
+            case 0x2004:return grbm;
+            case 0x2002:return grbm2;
+            case 0x2087:return cpf;
             case kRegRlcSafeMode:return rlcStatus;
             case kRegInvEng17Ack:return ack;
             case 0xc040:case 0xc041:return scratch[reg-0xc040];
@@ -415,6 +419,48 @@ int main(){
             g.x5Topology.subdevice^=1;held();g.x5Topology.subdevice^=1;
             assert(!c.doX5Binding(&a) && x5_binding_same(info,same));
             if(!which)puts("11 connection fields and 8 rejected binding queries");
+        }
+        {
+            uint64_t version=X5_IDLE_V1,idle[X5_I_COUNT]{};
+            IOExternalMethodArguments a{};
+            a.scalarInput=&version;a.scalarInputCount=1;a.scalarOutput=idle;a.scalarOutputCount=X5_I_COUNT;
+            c.privileged=true;g.debug=true;
+            auto read=[&](){assert(!c.doIdleSample(&a));return x5_idle_class(idle,g.x5Epoch());};
+            auto held=[&](){
+                memset(idle,0,sizeof idle);
+                assert(c.doIdleSample(&a)!=kIOReturnSuccess && !idle[0] && !g.gpuLock->held);
+            };
+            const auto flush=g.flushes;
+            assert(read()==X5_I_IDLE);
+            x5::IdleWindow window{};
+            assert(window.add(idle,g.x5Epoch()));
+            g.grbm=0xa800302c;g.grbm2=0x1000000c;g.cpf=0x88000001;
+            assert(read()==X5_I_BUSY && window.add(idle,g.x5Epoch()));
+            g.grbm=0x302c;g.grbm2=0;
+            for(unsigned mask:{1u,0x08000000u,0x40000000u,0x80000000u}){
+                g.cpf=mask;assert(read()==X5_I_BUSY);
+            }
+            g.cpf=0;g.grbm2=0x10000000;assert(read()==X5_I_BUSY);
+            g.grbm2=0;g.grbm=UINT32_MAX;held();g.grbm=0;held();g.grbm=0x302c;
+            ++c.x5Opened;held();--c.x5Opened;
+            version^=1;held();version^=1;
+            c.privileged=false;held();c.privileged=true;
+            g.debug=false;held();g.debug=true;
+            c.hello=false;held();c.hello=true;
+            for(auto &r:g.cp){r^=1;held();r^=1;}
+            assert(read()==X5_I_IDLE);
+            idle[X5_I_GFX]=idle[X5_I_SEQUENCE]=2;
+            assert(x5_idle_class(idle,g.x5Epoch())==X5_I_PENDING && window.add(idle,g.x5Epoch()));
+            idle[X5_I_GFX_DONE]=2;
+            for(unsigned j=0;j<13;++j){
+                if(j==8)idle[X5_I_GFX]=idle[X5_I_GFX_DONE]=idle[X5_I_SEQUENCE]=3;
+                assert(window.add(idle,g.x5Epoch()));
+            }
+            assert(!window.add(idle,g.x5Epoch()) && window.longest==8 && window.streak==5 &&
+                   window.idle==14 && window.pending==1 && window.busy==1 && g.flushes==flush);
+            idle[X5_I_CMP_DONE]=UINT64_MAX;assert(!x5_idle_class(idle,g.x5Epoch()));
+            c.privileged=false;g.debug=false;
+            if(!which)puts("CP idle, busy and pending observations validated without writes");
         }
         uint64_t va=0x20000,word=0,out[3]={91,92,93};
         uint32_t dw=4;

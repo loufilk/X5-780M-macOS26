@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include "Device.hpp"
+#include "X5Idle.h"
 #include "Digest.hpp"
 using namespace x5client;
 
@@ -46,6 +47,28 @@ int main(int argc, const char **argv){
         printf("{\"mode\":\"probe\",\"service\":%llu,\"parent\":%llu,\"epoch\":%llu,\"phase\":%u,\"state\":%llu,\"calls\":%u,\"firmware_writes\":0}\n",
                (unsigned long long)dev.entry,(unsigned long long)dev.initial.parent,
                (unsigned long long)dev.epoch,dev.initial.phase,(unsigned long long)state,r.calls);
+        return 0;
+    }
+    if (argc == 2 && !strcmp(argv[1], "--idle-check")) {
+        Device dev;
+        Receipt r{};
+        X5Layout layout{};
+        if (geteuid()!=0 || !dev.connect(X5_QUEUES,true) || !BootClient(dev,r).probe(layout)) return 4;
+        x5::IdleWindow w{};
+        const uint64_t token=X5_IDLE_V1;
+        for(unsigned i=0;i<16;++i){
+            uint64_t out[X5_I_COUNT]{};
+            uint32_t n=X5_I_COUNT;
+            if((i && usleep(10000)) || dev.call(X5_SEL_IDLE,&token,1,nullptr,0,out,n) ||
+               n!=X5_I_COUNT || !w.add(out,dev.epoch))return 7;
+        }
+        if(!dev.finish(X5_QUEUES))return 7;
+        printf("{\"mode\":\"idle\",\"service\":%llu,\"parent\":%llu,\"epoch\":%llu,"
+               "\"first\":%llu,\"last\":%llu,\"samples\":%u,\"pending\":%u,"
+               "\"busy\":%u,\"idle\":%u,\"longest\":%u,\"writes\":0}\n",
+               (unsigned long long)dev.entry,(unsigned long long)dev.initial.parent,
+               (unsigned long long)dev.epoch,(unsigned long long)w.first,(unsigned long long)w.last,
+               w.samples,w.pending,w.busy,w.idle,w.longest);
         return 0;
     }
     // Explicit lab-only action, one connection, no automatic load, retry or reset.

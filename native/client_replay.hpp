@@ -79,6 +79,7 @@ struct IOAccelPhxNativeClient {
     bool ibCovered(uint64_t,uint64_t);
     IOReturn doSubmit(IOExternalMethodArguments *);
     IOReturn doWaitSeq(IOExternalMethodArguments *);
+    IOReturn doIdleSample(IOExternalMethodArguments *);
     IOReturn doX5Binding(IOExternalMethodArguments *);
     IOReturn doX5Progress(IOExternalMethodArguments *);
     IOReturn doCtx(IOExternalMethodArguments *);
