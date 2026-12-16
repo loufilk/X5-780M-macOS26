@@ -4,6 +4,8 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 本项目针对无界 X5HP4NAG（1002:1900 BA、1D05:5008）。当前公开的是原生驱动研究代码，Windows 宿主测试和交叉链接都无法证明 macOS 能启动。请勿把其他机型的成功案例当作这台机器的验证结果。不要运行上游硬件初始化脚本。
 
+[本地社区候选](community/README.md) · MT7922 与 YT6801 离线核对、网络及面板只读探针。尚未在本机 macOS 运行。
+
 ## [R300 · 780M 启动、队列回读和 Metal 验证](docs/R300.md)
 
 [R300.1 检查工具修订](docs/R300.1.md) 修正旧整包脚本对 23 个 RADV 导出的误报，增加独立目录检查。源码和验证步骤请优先使用 R300.1。

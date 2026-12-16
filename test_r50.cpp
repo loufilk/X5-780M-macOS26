@@ -28,6 +28,46 @@
 #include "X5Provider.h"
 int main(){
     if(!x5_test_boundary())return 9;
+    for(unsigned hz=60;hz<=120;hz*=2){
+        X5PanelClock fb={42,2560,1600,2720,1700,hz*1000,0};
+        X5Vbl d={2000000000ull,2*hz,0,0,0};
+        uint64_t rate=0;
+        for(unsigned i=0;i<=1082;++i){
+            d.ticks=i;
+            int want=i>1081?0:(i+1>=2*hz && i<=2*hz+1?1:-1);
+            assert(x5_panel_interval(fb,fb,d,&rate)==want);
+            if(want)assert(rate==i*500);
+        }
+        d.ticks=2*hz;
+        fb.reported=fb.mhz;
+        assert(x5_panel_interval(fb,fb,d,&rate)==1 && rate==fb.mhz);
+        for(auto field:{&X5PanelClock::entry,&X5PanelClock::width,&X5PanelClock::height,
+                        &X5PanelClock::ht,&X5PanelClock::vt,&X5PanelClock::mhz,&X5PanelClock::reported}){
+            auto changed=fb;
+            (changed.*field)++;
+            assert(!x5_panel_interval(fb,changed,d,&rate));
+        }
+        fb.reported=1;
+        assert(!x5_panel_interval(fb,fb,d,&rate));
+        fb.reported=0;
+        d.ticks=UINT64_MAX;
+        assert(!x5_panel_interval(fb,fb,d,&rate));
+        d.ns=UINT64_MAX;d.ticks=1;
+        assert(!x5_panel_interval(fb,fb,d,&rate));
+    }
+
+    for(unsigned id=0;id<65536;id++){
+        assert(x5_port(0x14c3,id)==(id==0x7922?1:0));
+        assert(x5_port(0x1f0a,id)==(id==0x6801?2:0));
+        assert(x5_port(id,0x7922)==(id==0x14c3?1:0));
+        assert(x5_port(id,0x6801)==(id==0x1f0a?2:0));
+    }
+    for(unsigned a=0;a<3;++a)for(unsigned b=0;b<3;++b)
+    for(unsigned bt=0;bt<3;++bt)for(unsigned services=0;services<4;++services){
+        X5NetReport wifi={a,0,0,0},copper={b,0,0,0};
+        bool ok=a<2 && b<2 && (bt==0 ? !services : bt==1 && services<3);
+        assert(x5_net_unambiguous(wifi,copper,bt,services&1,services&2)==ok);
+    }
     {
         x5::Memory pool{};
         assert(!pool.reserve(UINT64_MAX) && !pool.release(1));

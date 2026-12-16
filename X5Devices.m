@@ -132,6 +132,51 @@ static bool sampleVbl(X5Vbl *s){
     }
     return false;
 }
+// Compare published timing and delivery. Never program OTG or rearm a timer.
+#include <errno.h>
+static bool primaryClock(X5PanelClock *out){
+    io_iterator_t it=IO_OBJECT_NULL;
+    CFMutableDictionaryRef match=IOServiceMatching("PhxAMDFB");
+    if(!match || IOServiceGetMatchingServices(kIOMainPortDefault,match,&it))return false;
+    unsigned seen=0;
+    bool ok=false;
+    X5PanelClock s={0};
+    for(io_object_t fb;(fb=IOIteratorNext(it));){
+        ++seen;
+        ok=!IORegistryEntryGetRegistryEntryID(fb,&s.entry) && x5Physical(s.entry,0) &&
+            x5_number(fb,CFSTR("PhxFBWidth"),&s.width) && x5_number(fb,CFSTR("PhxFBHeight"),&s.height) &&
+            x5_number(fb,CFSTR("PhxFBHTotal"),&s.ht) && x5_number(fb,CFSTR("PhxFBVTotal"),&s.vt) &&
+            x5_number(fb,CFSTR("PhxFBRefreshMilliHz"),&s.mhz);
+        IOObjectRelease(fb);
+    }
+    ok=ok && seen==1 && IOIteratorIsValid(it);
+    IOObjectRelease(it);
+    if(!ok)return false;
+    // nullarc #59 optionally exposes this readback on newer builds.
+    uint32_t value=0;
+    size_t length=sizeof value;
+    if(!sysctlbyname("debug.phxfb_refresh_mhz",&value,&length,NULL,0)){
+        if(length!=sizeof value || !value)return false;
+        s.reported=value;
+    }else if(errno!=ENOENT)return false;
+    *out=s;
+    return true;
+}
+static int primarySchedule(void){
+    X5PanelClock before,after;
+    X5Vbl a,b,d;
+    if(!primaryClock(&before) || !sampleVbl(&a))return 12;
+    if(sleep(2) || !sampleVbl(&b) || !primaryClock(&after) || !x5_vbl_delta(a,b,&d))return 13;
+    uint64_t mhz=0;
+    const int result=x5_panel_interval(before,after,d,&mhz);
+    if(!result)return 14;
+    printf("{\"mode\":\"panel-clock\",\"published_millihz\":%llu,\"driver_readback\":%s,"
+           "\"callback_millihz\":%llu,\"ticks\":%llu,\"timer_skips\":%llu,\"service_skips\":%llu,"
+           "\"callback_matches\":%s,\"physical_fps_measured\":false}\n",
+           before.mhz,before.reported?"true":"false",mhz,d.ticks,d.timer,d.service,result>0?"true":"false");
+    return result>0?0:15;
+}
+
 static int schedule(void){
     X5Vbl a,b,d;
     if(!sampleVbl(&a))return 12;
@@ -524,32 +569,105 @@ static bool has(io_registry_entry_t e,const char *type){
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
-static unsigned wifiLink(io_registry_entry_t root){
-    io_iterator_t it=IO_OBJECT_NULL;
-    if(IORegistryEntryCreateIterator(root,kIOServicePlane,kIORegistryIterateRecursively,&it))return 0;
+// Use the same getifaddrs snapshot for both providers. A DEXT can expose the
+// BSD name on IOUserNetworkEthernet or on a child network interface.
+static unsigned bsdLink(io_registry_entry_t item,const struct ifaddrs *head){
+    id name=CFBridgingRelease(IORegistryEntryCreateCFProperty(item,CFSTR("BSD Name"),NULL,0));
+    if(![name isKindOfClass:NSString.class] || ![name length] || [name length]>=IFNAMSIZ)return 0;
+    const char *bsd=[name UTF8String];
+    if(!bsd || strlen(bsd)!=[name length])return 0;
     unsigned result=0;
+    for(const struct ifaddrs *a=head;a;a=a->ifa_next){
+        if(!a->ifa_name || !a->ifa_addr || strcmp(a->ifa_name,bsd) ||
+           (a->ifa_flags&(IFF_RUNNING|IFF_UP))!=(IFF_RUNNING|IFF_UP))continue;
+        result|=1;
+        if(a->ifa_addr->sa_family==AF_INET && a->ifa_addr->sa_len>=sizeof(struct sockaddr_in))
+            result=x5_address(result,(const uint8_t*)&((struct sockaddr_in*)a->ifa_addr)->sin_addr,4);
+        if(a->ifa_addr->sa_family==AF_INET6 && a->ifa_addr->sa_len>=sizeof(struct sockaddr_in6))
+            result=x5_address(result,(const uint8_t*)&((struct sockaddr_in6*)a->ifa_addr)->sin6_addr,16);
+    }
+    return result;
+}
+static bool netTree(io_registry_entry_t root,const struct ifaddrs *head,bool wired,X5NetReport *report){
+    io_iterator_t it=IO_OBJECT_NULL;
+    if(IORegistryEntryCreateIterator(root,kIOServicePlane,kIORegistryIterateRecursively,&it))return false;
     for(io_object_t item;(item=IOIteratorNext(it));){
-        if(IOObjectConformsTo(item,"IONetworkInterface")){
-            id name=CFBridgingRelease(IORegistryEntryCreateCFProperty(item,CFSTR("BSD Name"),NULL,0));
-            struct ifaddrs *head=NULL;
-            if([name isKindOfClass:NSString.class] && !getifaddrs(&head)){
-                for(struct ifaddrs *a=head;a;a=a->ifa_next){
-                    if(!a->ifa_name || !a->ifa_addr ||
-                       strcmp(a->ifa_name,[name UTF8String]) ||
-                       (a->ifa_flags&(IFF_RUNNING|IFF_UP))!=(IFF_RUNNING|IFF_UP))continue;
-                    result|=1;
-                    if(a->ifa_addr->sa_family==AF_INET)
-                        result=x5_address(result,(const uint8_t*)&((struct sockaddr_in*)a->ifa_addr)->sin_addr,4);
-                    if(a->ifa_addr->sa_family==AF_INET6)
-                        result=x5_address(result,(const uint8_t*)&((struct sockaddr_in6*)a->ifa_addr)->sin6_addr,16);
-                }
-                freeifaddrs(head);
-            }
+        const bool dext=wired && IOObjectConformsTo(item,"IOUserNetworkEthernet");
+        if(dext){
+            id server=CFBridgingRelease(IORegistryEntryCreateCFProperty(item,CFSTR("IOUserServerName"),NULL,0));
+            id user=CFBridgingRelease(IORegistryEntryCreateCFProperty(item,CFSTR("IOUserClass"),NULL,0));
+            if([server isEqual:@"io.miniyv.yt6801ethernet"] || [user isEqual:@"io_miniyv_yt6801ethernet"])
+                report->driver=1;
+        }
+        if(!wired && IOObjectConformsTo(item,"AirportItlwm"))report->driver=1;
+        if(dext || IOObjectConformsTo(item,"IONetworkInterface")){
+            report->interface_seen=1;
+            report->state|=bsdLink(item,head);
         }
         IOObjectRelease(item);
     }
+    const bool valid=IOIteratorIsValid(it);
     IOObjectRelease(it);
-    return result;
+    return valid;
+}
+static unsigned wifiLink(io_registry_entry_t root){
+    struct ifaddrs *head=NULL;
+    if(getifaddrs(&head))return 0;
+    X5NetReport state={0};
+    bool valid=netTree(root,head,false,&state);
+    if(head)freeifaddrs(head);
+    return valid?state.state:0;
+}
+static const char *truth(unsigned n){return n?"true":"false";}
+static void linkInfo(const char *key,X5NetReport s){
+    printf("\"%s\":{\"pci\":%s,\"driver_seen\":%s,\"interface_seen\":%s,"
+           "\"running\":%s,\"ipv4\":%s,\"global_ipv6\":%s}",
+           key,truth(s.providers),truth(s.driver),truth(s.interface_seen),
+           truth(s.state&1),truth(s.state&2),truth(s.state&4));
+}
+static int links(void){
+    io_iterator_t it=IO_OBJECT_NULL;
+    struct ifaddrs *head=NULL;
+    if(getifaddrs(&head))return 3;
+    if(IOServiceGetMatchingServices(kIOMainPortDefault,IOServiceMatching("IOService"),&it)){
+        if(head)freeifaddrs(head);
+        return 3;
+    }
+    X5NetReport wifi={0},copper={0};
+    unsigned bt=0,old=0,modern=0,transport=0;
+    int loaded=-1;
+    bool ok=true;
+    for(io_object_t e;(e=IOIteratorNext(it));){
+        if(IOObjectConformsTo(e,"IOPCIDevice")){
+            int device=x5_port(number(e,CFSTR("vendor-id")),number(e,CFSTR("device-id")));
+            if(device){
+                X5NetReport *row=device==1?&wifi:&copper;
+                if(++row->providers!=1 || !netTree(e,head,device==2,row))ok=false;
+            }
+        }
+        if(IOObjectConformsTo(e,"IOUSBHostDevice") && number(e,CFSTR("idVendor"))==0x13d3 &&
+           number(e,CFSTR("idProduct"))==0x3585){
+            ++bt;
+            old=has(e,"SimpleMtkBtFw");
+            modern=has(e,"AirportMtkBtFw");
+            transport=has(e,"IOBluetoothHCIController") || has(e,"IOBluetoothHostControllerUSBTransport");
+            int flag=0;
+            if(x5_boolean(e,CFSTR("FirmwareLoaded"),&flag))loaded=flag;
+        }
+        IOObjectRelease(e);
+    }
+    if(!IOIteratorIsValid(it))ok=false;
+    IOObjectRelease(it);
+    if(head)freeifaddrs(head);
+    if(!ok || !x5_net_unambiguous(wifi,copper,bt,old,modern))return 4;
+    printf("{\"mode\":\"links\",");
+    linkInfo("mt7922",wifi);
+    printf(",");
+    linkInfo("yt6801",copper);
+    printf(",\"bt_13d3_3585\":{\"usb\":%s,\"legacy_service\":%s,\"airport_service\":%s,"
+           "\"firmware_loaded\":%s,\"transport_seen\":%s},\"internet_tested\":false}\n",
+           truth(bt),truth(old),truth(modern),loaded<0?"null":truth(loaded),truth(transport));
+    return 0;
 }
 static unsigned scan(void){
     unsigned state=0;
@@ -570,7 +688,7 @@ static unsigned scan(void){
             unsigned v=number(e,CFSTR("idVendor")),d=number(e,CFSTR("idProduct"));
             if(v==0x13d3 && d==0x3585){
                 state|=16;
-                if(has(e,"SimpleMtkBtFw"))state|=32;
+                if(has(e,"SimpleMtkBtFw") || has(e,"AirportMtkBtFw"))state|=32;
                 if(has(e,"IOBluetoothHCIController") || has(e,"IOBluetoothHostControllerUSBTransport"))state|=64;
             }
             if(v==0x04f2 && d==0xb7dd)state|=128;
@@ -591,6 +709,7 @@ static unsigned scan(void){
     return state;
 }
 int main(int argc,const char **argv){
+    if(argc==2 && !strcmp(argv[1],"--links")){@autoreleasepool{return links();}}
     if(argc==2 && !strcmp(argv[1],"--audio")){int in=endpoint(1),out=endpoint(0);return in && out?0:4;}
     if(argc==2 && !strcmp(argv[1],"--camera")){@autoreleasepool{return cameras();}}
     if(argc==2 && !strcmp(argv[1],"--graphics")){@autoreleasepool{return graphics(X5Clear);}}
@@ -602,6 +721,7 @@ int main(int argc,const char **argv){
     }}
     if(argc==2 && !strcmp(argv[1],"--metal-volume")){@autoreleasepool{return graphics(X5Volumes);}}
     if(argc==2 && !strcmp(argv[1],"--native")){@autoreleasepool{return graphics(X5Native);}}
+    if(argc==2 && !strcmp(argv[1],"--panel-clock"))return primarySchedule();
     if(argc==2 && !strcmp(argv[1],"--timing"))return schedule();
     if(argc>2 || (argc==2 && strcmp(argv[1],"--watch")))return 2;
     const char *keys[]={"wifi_pci","wifi_wrapper","wifi_driver","wifi_interface","bt_usb","bt_fw_service",

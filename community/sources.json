@@ -1,0 +1,26 @@
+{
+  "full": {
+    "url": "https://github.com/Arxusion/AirportMtkWlan/releases/download/v2.4.6/AirportMtkWlan-Tahoe-v2.4.6.zip",
+    "name": "AirportMtkWlan-Tahoe-v2.4.6.zip",
+    "sha256": "e71e3feba0bca9a0a19919bcdedc0572345821af199d2d2d1606f70fe0f65640",
+    "size": 2476165
+  },
+  "wifi": {
+    "url": "https://github.com/Arxusion/AirportMtkWlan/releases/download/v2.4.6/AirportMtkWlan-Tahoe-WiFi-v2.4.6.zip",
+    "name": "AirportMtkWlan-Tahoe-WiFi-v2.4.6.zip",
+    "sha256": "5f286ca035bfbf0aedad8336ba7c295c5b4ac6fbfc677f15442bdc2d56df345f",
+    "size": 2343732
+  },
+  "wired": {
+    "url": "https://github.com/MiniYv/yt6801-for-macOS/releases/download/v1.0.13/YT6801-Installer-1.0.13.zip",
+    "name": "YT6801-Installer-1.0.13.zip",
+    "sha256": "55ffb4b6886c64f0b0e01700ef7b9e02a48cd789f8b99741ab0c47dbe4344a1f",
+    "size": 96841
+  },
+  "bluetooth": {
+    "url": "https://github.com/Arxusion/AirportMtkWlan/releases/download/v2.4.6/AirportMtkBt-v2.4.6.zip",
+    "name": "AirportMtkBt-v2.4.6.zip",
+    "sha256": "04cbfcebcc96eaac8cd06a08cbf22ce336f39351e0b63675d860401330a2e3bf",
+    "size": 1337891
+  }
+}
