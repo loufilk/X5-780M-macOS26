@@ -238,3 +238,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R197](docs/R197.md) Route both queue proof writes through VMID0 translation
 * [R198](docs/R198.md) Validate the executed probe tail and its PTE before queue adoption
 * [R199](docs/R199.md) Reject stale queue markers before ringing either doorbell
+* [R200](docs/R200.md) Exercise the firmware client and translated MES proofs in the RADV bridge

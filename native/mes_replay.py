@@ -1,7 +1,8 @@
 """Compile the actual patched C scheduler client with only memory-backed IOKit stand-ins."""
 from pathlib import Path
 import os,sys,subprocess,shutil,tempfile,json
-from replay import prepare,patch_data,digest,HERE,ROOT,check,slices
+from replay import prepare,patch_data,digest,HERE,ROOT,check
+from pins import images
 
 def compile_mes(base,tmp,env,flags):
     target=tmp/'IOKit';target.mkdir()
@@ -31,7 +32,7 @@ def exercise(base,archive):
         subprocess.run([env.get('CXX','clang++'),'-std=c++17','-O1','-Wall','-Wextra','-Werror','-I'+name,
                         '-I'+str(ROOT),'-I'+str(tmp/'src'),'-I'+str(tmp/'src/phxbringup'),*flags,
                         HERE/'mes_replay.cpp',obj,'-o',exe],cwd=tmp,env=env,check=True,timeout=90)
-        payload=b''.join(data for _,_,data in slices(archive))
+        payload=b''.join(data for _,_,data in images(archive))
         subprocess.run([exe],input=payload,env=env,cwd=tmp,timeout=60,check=True)
         for case in range(1,37):
             run=subprocess.run([exe,str(case)],input=payload,env=env,cwd=tmp,timeout=60,

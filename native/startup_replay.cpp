@@ -3,52 +3,10 @@
 #define main x5_replay_main
 #include "replay.cpp"
 #undef main
-#include "BootClient.hpp"
-using namespace x5client;
-struct Channel {
-    IOAccelPhxNativeClient client;
-    unsigned calls = 0;
-    explicit Channel(PhxBringup &g) : client(g) {
-        client.hello = false;
-        client.privileged = true;
-        g.debug = true;
-    }
-    uint32_t call(uint32_t op, const uint64_t *args, uint32_t n, const uint8_t *p,
-                  uint32_t bytes, uint64_t *out, uint32_t &count) {
-        ++calls;
-        IOExternalMethodArguments a{};
-        a.scalarInputCount = n;
-        a.scalarOutputCount = count;
-        a.structureInput = p;
-        a.structureInputSize = bytes;
-        a.scalarInput = args;
-        a.scalarOutput = out;
-        assert(!op || client.hello);
-        switch (op) {
-        case X5_SEL_BOOT: return client.doBootSession(&a);
-        case PHXN_SEL_HELLO: return client.doHello(&a);
-        case X5_SEL_LAYOUT: return client.doX5Layout(&a);
-        case PHXN_SEL_DBG_PSP_RING: return client.doDbgPspRing(&a);
-        case PHXN_SEL_DBG_PSP_RAW: return client.doDbgPspRaw(&a);
-        case PHXN_SEL_DBG_PSP_CTL: return client.doDbgPspCtl(&a);
-        case PHXN_SEL_DBG_FW_STAGE: return client.doDbgFwStage(&a);
-        case PHXN_SEL_DBG_PSP_LOADIPFW: return client.doDbgLoadIpFw(&a);
-        case PHXN_SEL_DBG_SMU: return client.doDbgSmu(&a);
-        default: assert(false); return kIOReturnUnsupported;
-        }
-    }
-};
+#include "boot_host.hpp"
 int main(){
-#ifdef _WIN32
-    _setmode(_fileno(stdin), _O_BINARY);
-#endif
     ImageSet set;
-    // pins.images() authenticated the full files supplied on stdin. Digest.hpp
-    // is tested independently to keep the Win32 headers out of kernel shims.
-    assert(set.load([](const Pin &p, uint8_t *b){
-        return fread(b, 1, p.bytes, stdin) == p.bytes;
-    }, [](const Pin &, const uint8_t *){ return true; }));
-    assert(getchar() == EOF);
+    readVerified(set);
     Memory aperture;
     {
         PhxBringup g(aperture);

@@ -3,12 +3,11 @@
 #include "replay.cpp"
 #undef main
 #include "mes_host.hpp"
+#include "boot_host.hpp"
 int main(int argc,char **argv){
     Memory aperture;
-    Inputs input;
-    readInputs(input);
     PhxBringup g(aperture);
-    assert(boot(g,input,false)==kIOReturnSuccess);
+    startVerified(g);
     MesHost test(g);
     {
         uint32_t buf[256]{};

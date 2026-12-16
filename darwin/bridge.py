@@ -4,7 +4,8 @@ import json,os,re,shutil,subprocess,sys,tempfile
 from source import check,digest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'native'))
-from replay import prepare,slices
+from replay import prepare
+from pins import images
 from mes_replay import compile_mes
 from metal_queue import compile_queue
 
@@ -15,7 +16,7 @@ def bridge(work,include,base,archive):
     with tempfile.TemporaryDirectory(dir=work) as name:
         tmp=Path(name)
         prepare(base,tmp)
-        payload=b''.join(data for _,_,data in slices(archive))
+        payload=b''.join(data for _,_,data in images(archive))
         env={k:v for k,v in os.environ.items() if not k.upper().startswith(('RADV_','MESA_','X5_','VK_','AMD_'))}
         env.update(TEMP=name,TMP=name,TMPDIR=name,MESA_SHADER_CACHE_DISABLE='true',MESA_SHADER_CACHE_DIR=name,
                    XDG_CACHE_HOME=name,RADV_DARWIN_MOCK='1',RADV_DARWIN_MOCK_PROFILE='x5-test',
@@ -35,6 +36,8 @@ def bridge(work,include,base,archive):
             log=result.stdout.decode('utf8','replace')
             check(result.returncode==0 and expected in log and 'in-process mock kext (no GPU)' in log and
                   'AddressSanitizer' not in log and 'runtime error:' not in log,log[-1600:])
+            check(log.count('X5 verified firmware 439 calls 1620896 bytes 20 PSP completions')==1,
+                  'missing or repeated firmware transaction')
             events=[list(map(int,m)) for m in re.findall(r'X5 replay submit (\d+) engine (\d+) ibs (\d+) fence (\d+)',log)]
             check([e[0] for e in events]==list(range(1,gfx+compute+1)),'noncontiguous submission')
             check(sum(e[1] for e in events)==compute and all(1<=e[2]<=64 for e in events),'unexpected route')

@@ -26,8 +26,10 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
             if structured:return json.loads(result.stdout.strip().splitlines()[-1])
         run('native/test',markers=['X5 host checks passed'])
         run('native/firmware',[archive],['60 failures blocked'])
-        run('native/replay',[base,archive],['35 hardware writes 0','Eight VMIDs','42 command failures'])
-        run('native/mes_replay',[base,archive],['77731 words, 367 uploads','fault cases passed 16'])
+        run('native/startup',[archive,base],['36 negative','909 faults'])
+        run('native/startup_replay',[base,archive],['439 calls','7 refused TMR sizes'])
+        run('native/replay',[base,archive],['37 hardware writes 0','Eight VMIDs','42 command failures'])
+        run('native/mes_replay',[base,archive],['77731 words, 367 uploads','fault cases passed 36','X5 verified firmware 439 calls'])
         run('native/metal_queue',[base,include],['Twelve Metal allocation cases','Ten Metal queue outcomes','Async upload lifetime checks',
                                                  'Seven fallback image and five sparse binding cases'])
         run('darwin/transport',[darwin/'mesa',base],['134 checks, 0 failures','8192 timeline','3300 sequence',

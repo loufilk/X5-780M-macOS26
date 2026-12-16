@@ -4,6 +4,7 @@
 #include "replay.cpp"
 #undef main
 #include "mes_host.hpp"
+#include "boot_host.hpp"
 
 struct StandIn {
     Memory aperture;
@@ -49,9 +50,7 @@ struct StandIn {
                 (unsigned long long)maps,(unsigned long long)unmaps,(unsigned long long)pages);
     }
     StandIn(){
-        Inputs input;
-        readInputs(input);
-        assert(boot(gpu,input,false)==kIOReturnSuccess);
+        startVerified(gpu);
         MesHost host(gpu);
         assert(!startMes(host));
         host.verify();
