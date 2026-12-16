@@ -22,8 +22,8 @@ int main(int n,char**args){
    x5probe::Provider image{};
    if(!image.load())return 4;
    auto proc=(PFN_vkGetInstanceProcAddr)image.symbol("vk_icdGetInstanceProcAddr");
-   auto snapshot=(x5probe::Progress)image.symbol("x5_radv_progress_v1");
-   if(!snapshot)return 4;
+   x5probe::Session snapshot{};
+   if(!snapshot.load(image))return 4;
    uint64_t before[X5_PROGRESS_LEN]{},after[X5_PROGRESS_LEN]{};
 #else
 int wmain(int n,wchar_t**args){

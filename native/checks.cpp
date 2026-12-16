@@ -364,5 +364,23 @@ int main(){
         assert(accepted==3 && total==256);
         puts("Three stable checkpoints among 256 registry states");
     }
+    {
+        uint64_t identity[]={X5_BIND_V1,1001,1004,7,0x19001002,0x50081d05,0xba,12,13,3,3};
+        uint64_t pin[X5_BIND_LEN]{},progress[]={X5_PROGRESS_V1,7,0,0,0,0,3,1};
+        assert(x5_sample(pin,identity,progress) && x5_binding_same(pin,identity));
+        for(unsigned i=0;i<X5_BIND_LEN;i++){
+            for(unsigned j=0;j<64;j++){
+                identity[i]^=UINT64_C(1)<<j;
+                assert(!x5_sample(pin,identity,progress));
+                identity[i]^=UINT64_C(1)<<j;
+                assert(x5_binding_same(pin,identity));
+            }
+        }
+        progress[1]++;
+        assert(!x5_sample(pin,identity,progress) && x5_binding_same(pin,identity));
+        memset(pin,0,sizeof pin);pin[1]=1;progress[1]--;
+        assert(!x5_sample(pin,identity,progress));
+        puts("704 device binding bit flips rejected");
+    }
     puts("X5 host checks passed");
 }

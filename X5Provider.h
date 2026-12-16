@@ -35,3 +35,15 @@ static inline int x5_one_submit(X5Commands a,X5Commands b){
 static inline int x5_no_refusals(const uint64_t *v,unsigned n){
     return v && n==4 && !(v[0]|v[1]|v[2]|v[3]);
 }
+
+#include "X5Binding.h"
+#include "X5Progress.h"
+// Pin once, then compare every sample without replacing the baseline.
+static inline int x5_sample(uint64_t *pin,const uint64_t *identity,const uint64_t *progress){
+    if(!pin || !x5_binding_valid(identity) || !x5_progress_valid(progress) ||
+       identity[X5_B_EPOCH]!=progress[X5_P_EPOCH])return 0;
+    if(pin[0])return x5_binding_same(pin,identity);
+    for(unsigned i=0;i<X5_BIND_LEN;i++)if(pin[i])return 0;
+    memcpy(pin,identity,X5_BIND_LEN*sizeof(uint64_t));
+    return 1;
+}

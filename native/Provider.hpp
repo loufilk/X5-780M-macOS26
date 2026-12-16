@@ -66,4 +66,21 @@ struct Provider {
         return contract && contract()==X5_RADV_COOKIE && digest();
     }
 };
+struct Session {
+    Progress counters{},binding{};
+    uint64_t pin[X5_BIND_LEN]{};
+    bool load(const Provider &p){
+        counters=(Progress)p.symbol("x5_radv_progress_v1");
+        binding=(Progress)p.symbol("x5_radv_binding_v1");
+        return counters && binding;
+    }
+    int operator()(VkDevice d,uint64_t *out,uint32_t size){
+        uint64_t current[X5_BIND_LEN]{},data[X5_PROGRESS_LEN]{};
+        if(!d || !out || size!=X5_PROGRESS_LEN || !binding || !counters ||
+           binding(d,current,X5_BIND_LEN) || counters(d,data,X5_PROGRESS_LEN) ||
+           !x5_sample(pin,current,data))return -1;
+        memcpy(out,data,sizeof data);
+        return 0;
+    }
+};
 }

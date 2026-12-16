@@ -94,7 +94,7 @@ struct Direct {
     }
 #elif defined(__APPLE__)
     x5probe::Provider image{};
-    x5probe::Progress snapshot{};
+    x5probe::Session snapshot{};
     uint64_t first[X5_PROGRESS_LEN]{},previous[X5_PROGRESS_LEN]{};
     unsigned verified{};
     void open(int argc,char **argv){
@@ -102,8 +102,7 @@ struct Direct {
         require(argc==2 && (wantCompute || !strcmp(argv[1],"--native-render")),"explicit native render required");
         require(image.load(),"sibling ICD");
         entry=(PFN_vkGetInstanceProcAddr)image.symbol("vk_icdGetInstanceProcAddr");
-        snapshot=(x5probe::Progress)image.symbol("x5_radv_progress_v1");
-        require(entry && snapshot,"required provider functions");
+        require(entry && snapshot.load(image),"required provider functions");
         vkCreateInstance=(PFN_vkCreateInstance)entry(nullptr,"vkCreateInstance");
         require(vkCreateInstance,"vkCreateInstance");
     }
