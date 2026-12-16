@@ -88,7 +88,7 @@ int main(){
         if (i >= 4 && i <= 23) g.reject = i - 3;
         if (i == 24) g.enableReply = 0xfe;
         if (i == 25) g.enableReply = 0;
-        const bool ok = BootClient(channel, r).start(set);
+        const bool ok = BootClient(channel, r).start(set,g.x5Epoch());
         assert(channel.calls == r.calls && !g.mailbox.held);
         assert(g.x5Fw.sealed() == ok);
         assert(ok == !i && r.acknowledged == ok && g.x5Start.ready() == ok);

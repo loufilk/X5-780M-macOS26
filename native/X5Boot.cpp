@@ -48,6 +48,24 @@ int main(int argc, const char **argv){
                (unsigned long long)state, r.calls);
         return 0;
     }
+    // Explicit lab-only action, one connection, no automatic load, retry or reset.
+    if (argc == 4 && !strcmp(argv[1], "--initialize-x5") &&
+        !strcmp(argv[2], "--acknowledge-device-writes")) {
+        if (geteuid() != 0 || !argv[3][0]) return 5;
+        ImageSet images;
+        if (!snapshot(argv[3], images)) return 3;
+        Device dev;
+        if (!dev.connect() || !dev.epoch || !dev.stable(0)) return 4;
+        Receipt r{};
+        const bool ok = BootClient(dev,r).start(images,dev.epoch) && dev.stable(2);
+        printf("{\"mode\":\"firmware\",\"epoch\":%llu,\"ok\":%s,\"calls\":%u,"
+               "\"failed_call\":%u,\"last_selector\":%u,\"io_result\":%u,"
+               "\"chunks\":%u,\"bytes\":%u,\"loads\":%u,\"driver_if\":%u,\"pmfw\":%u}\n",
+               (unsigned long long)r.epoch, ok ? "true" : "false", r.calls, r.failed,
+               r.last, r.transport, r.chunks, r.bytes, r.loads, r.driver, r.pmfw);
+        if (!ok) fputs("Startup state uncertain. Stop without retry or queue admission.\n",stderr);
+        return ok ? 0 : 6;
+    }
     fputs("X5Boot --verify DIRECTORY | --probe\n", stderr);
     return 2;
 }

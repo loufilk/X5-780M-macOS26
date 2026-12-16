@@ -41,7 +41,7 @@ def build(base, sdk, dest):
             raise ValueError("target architecture")
         imports = set(run(env.get("LLVM_NM","llvm-nm"),"-ju",exe).splitlines())
         need = {"_IOServiceGetMatchingServices", "_IOServiceOpen", "_IOConnectCallMethod",
-                "_IORegistryEntryGetRegistryEntryID", "_CC_SHA256", "_openat", "_IOServiceClose"}
+                "_IORegistryEntryGetRegistryEntryID", "_CC_SHA256", "_geteuid", "_openat", "_IOServiceClose"}
         if need - imports:
             raise ValueError("missing imports "+repr(sorted(need-imports)))
         if imports & {"_system", "_fork", "_popen", "_execve", "_posix_spawn"}:

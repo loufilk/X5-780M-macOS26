@@ -79,9 +79,10 @@ public:
             reply[1] == 34 && reply[2] == PHXN_MAX_IBS && reply[3] == PHXN_VMID &&
             readLayout(layout);
     }
-    bool start(const ImageSet &set) {
+    bool start(const ImageSet &set, uint64_t expectedEpoch = 0) {
         if (r.calls || !set.data(17)) return false;
         X5Layout l{}, verified{};
+        r.epoch = expectedEpoch;
         if (!probe(l) || !session(X5_BOOT_QUERY, X5_IDLE) ||
             !session(X5_BOOT_BEGIN, X5_RESERVED)) return false;
         const uint64_t ring[] = {1, X5_RING_OFF};

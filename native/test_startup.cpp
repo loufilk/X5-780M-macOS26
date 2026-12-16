@@ -26,7 +26,7 @@ struct Host {
             memcpy(out, &live, sizeof(live)); break;
         case X5_SEL_BOOT:
             assert(n == 3 && got == 6 && in[0] == X5_BOOT_V1 && in[1] <= 2);
-            assert(in[2] == (in[1] ? 9 : 0));
+            assert(in[2] == (in[1] ? 9 : 0) || (!in[1] && in[2] == 10));
             out[0] = X5_BOOT_V1; out[1] = 9; out[2] = in[1];
             out[3] = in[1] == 1; out[4] = in[1] == 2 ? 3 : 0; out[5] = in[1] == 2;
             break;
@@ -74,6 +74,10 @@ int main(){
         return fread(dst, 1, p.bytes, stdin) == p.bytes;
     }, sha256));
     test.input = &images;
+    Host stale;
+    Receipt old{};
+    assert(!BootClient(stale,old).start(images,10));
+    assert(old.failed == 3 && !stale.copies && !old.loads);
     assert(BootClient(test, r).start(images) && r.acknowledged && !r.failed);
     assert(!BootClient(test, r).start(images) && test.calls == r.calls);
     assert(r.loads == 17 && r.pmfw == 0x5102 && r.driver == 0x5103);
