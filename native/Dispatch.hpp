@@ -104,6 +104,9 @@ struct Direct {
         wantCompute=wantCompute || (argc==2 && !strcmp(argv[1],"--edges-compute"));
         graphics=graphics || (argc==2 && !strcmp(argv[1],"--edges-graphics"));
 #endif
+#ifdef X5_RELAY
+        wantCompute=wantCompute || (argc==2 && (!strcmp(argv[1],"--graphics-first") || !strcmp(argv[1],"--compute-first")));
+#endif
         require(wantCompute || graphics,"explicit native render required");
         require(image.load(),"sibling ICD");
         entry=(PFN_vkGetInstanceProcAddr)image.symbol("vk_icdGetInstanceProcAddr");

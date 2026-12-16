@@ -28,7 +28,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('native/test',markers=['X5 host checks passed','14 cache transactions','8224 threadgroup length','Six 3D reference grids','7680 bit changes','256 competing cache writes','65536 Metal plane byte faults rejected','352 corruptions rejected','131072 PCI command and 23 BAR layout','704 device binding bit flips','Three stable checkpoints','432 Metal compute argument boundaries','6561 scissor bounds','1836 volume copy shapes','28224 compressed block rectangles','12870 complete slice layouts'])
         run('darwin/relay',markers=['d5d585f4a21604cf'])
         edge=run('darwin/shaderpack',structured=True)
-        check(edge['rejected']==12 and len(edge['proof']['edge'])==64,'offline edge compilation')
+        check(edge['rejected']==15 and len(edge['proof']['edge'])==64,'offline edge compilation')
         run('native/icb_replay',[base],['540 indirect dispatch shapes','32 indirect memory slots'])
         run('native/firmware',[archive],['60 failures blocked'])
         run('native/startup',[archive,base],['36 negative','909 faults','1789 firmware stops matched, 7156 context mismatches rejected'])
@@ -47,7 +47,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('darwin/transport',[darwin/'mesa',base],['134 checks, 0 failures','68 malformed sync batches','Submitted and completed timeline points','Five recycled sync handles','Six full CS paths','Eight dependency deadline checks','2048 threaded timeline','8192 timeline','3300 sequence',
                                                       '3089 invalid plans','25 split interruption','257 split sizes','20 malformed allocation fields',
                                                       '64 context IDs accepted','CPU cache balanced','2048 immediate BO replacements','4096 final slots','Hello refused 8','30 direct and proxy','Mesa binding pin refused'])
-        run('darwin/test_pair',[runtime,darwin,base],['rejected 259','Runtime audit checked 21 files and rejected 29 metadata mutations'])
+        run('darwin/test_pair',[runtime,darwin,base],['rejected 259','Runtime audit checked 21 files and rejected 31 metadata mutations'])
         run('native/test_results',[runtime/'pair.json'],['rejected 1099 malformed transcripts'])
         run('native/test_session',[runtime/'pair.json'],['rejected 1148 corrupt records across 18 steps'])
         run('native/test_collect',[runtime],['checked 21 runtime files and rejected 46 invalid inputs'])

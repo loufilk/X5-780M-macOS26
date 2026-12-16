@@ -435,3 +435,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R386](docs/R386.md) Compile a Metal producer for eight bounded indirect dispatch records
 * [R387](docs/R387.md) Read back GPU-written dispatch arguments on both Phoenix engines
 * [R388](docs/R388.md) Consume Metal-generated indirect dimensions across both physical Vulkan queues
+* [R389](docs/R389.md) Pin dual-engine indirect dispatch in the Darwin render probe

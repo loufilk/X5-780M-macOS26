@@ -16,9 +16,11 @@ def match_report(record,observed):
         claimed=record[role]
         need(json.dumps(claimed,sort_keys=True)==json.dumps(value,sort_keys=True),'runtime drift '+role)
     from edge import MODULE,SOURCE
+    from relay import MODULE as RMODULE,SOURCE as RSOURCE
     from translate import STAGES
     trans=record['translation']
-    need(trans.get('table')=='863790cd89d8acf3a0cb6c0f06dc604119486f0aff9ffc85a891937d9d8f51ce' and
+    need(trans.get('table')=='6bef9f327d3422d7d1ea3d1a7ad96727554b2e3835ca0a07c939694ed747b6c3' and
+         trans.get('relay')==RMODULE and trans.get('relay_source')==RSOURCE and
          trans.get('edge')==MODULE and trans.get('edge_source')==SOURCE and
          all(trans.get(key)==pin for key,(_,pin) in STAGES.items()),'unexpected shader table')
     need(record['msl']['library']==LIBRARY,'unexpected metallib')
@@ -64,7 +66,7 @@ def verify(b,r):
     render=r['userland']['render']
     need(all(render[k]==v for k,v in r['userland']['pair']['render'].items()) and
          render['icd']==radv['sha256'] and render['translation']['library']==r['userland']['msl']['library'] and
-         render['translation']['table']=='863790cd89d8acf3a0cb6c0f06dc604119486f0aff9ffc85a891937d9d8f51ce','embedded render probe')
+         render['translation']['table']=='6bef9f327d3422d7d1ea3d1a7ad96727554b2e3835ca0a07c939694ed747b6c3','embedded render probe')
     q=r['userland']['queue']
     need(q==r['userland']['pair']['queue'] and q['icd']==radv['sha256'] and q['pages']>0,'RADV queue pair')
     for key,label in [('libvulkan_radeon.dylib','sha256'),('radeon_icd.json','manifest')]:

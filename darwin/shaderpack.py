@@ -6,11 +6,14 @@ import struct,sys,json,tempfile
 from source import check,digest
 from translate import STAGES,translate
 from edge import MODULE,compile_edge
+from relay import MODULE as RELAY,compile_relay
 ROOT=Path(__file__).resolve().parents[1]
 
 def header(folder,edges=False):
     stages=dict(STAGES)
-    if edges:stages['edge']=('GLCompute',MODULE)
+    if edges:
+        stages['edge']=('GLCompute',MODULE)
+        stages['relay']=('GLCompute',RELAY)
     code=['#pragma once','#include <stdint.h>','#include <string.h>','namespace x5shaders {']
     for label,(_,pin) in stages.items():
         spv=folder/(label+'.spv')
@@ -32,7 +35,8 @@ def pack(tmp,edges=False):
     proof=translate(ROOT/'X5Devices.m',tmp)
     if edges:
         edge=compile_edge(tmp,proof)
-        proof.update(edge=edge['spv'],edge_source=edge['source'])
+        relay=compile_relay(tmp,proof)
+        proof.update(edge=edge['spv'],edge_source=edge['source'],relay=relay['spv'],relay_source=relay['source'])
     text=header(tmp,edges)
     path=tmp/'X5Shaders.hpp'
     with path.open('x',encoding='ascii',newline='\n') as f:f.write(text)
@@ -43,7 +47,7 @@ def selftest():
     with tempfile.TemporaryDirectory(dir=base) as folder:
         tmp=Path(folder)
         proof=pack(tmp,True)
-        for label in (*STAGES,'edge'):
+        for label in (*STAGES,'edge','relay'):
             path=tmp/(label+'.spv')
             raw=path.read_bytes()
             for value in (raw[:-4],raw+b'\0'*4,raw[:-1]+bytes([raw[-1]^1])):
@@ -53,6 +57,6 @@ def selftest():
                 else:raise AssertionError('accepted changed '+label)
             path.write_bytes(raw)
         check(header(tmp,True)==(tmp/'X5Shaders.hpp').read_text(),'non-deterministic table')
-        check('edge.spv' not in header(tmp),'edge entry leaked into baseline table')
-        return dict(proof=proof,rejected=12)
+        check(all(name not in header(tmp) for name in ['edge.spv','relay.spv']),'edge entry leaked into baseline table')
+        return dict(proof=proof,rejected=15)
 if __name__=='__main__':print(json.dumps(selftest()))

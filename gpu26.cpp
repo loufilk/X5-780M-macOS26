@@ -500,6 +500,9 @@ struct Trial {
 #define X5_EDGE_PROOF
 #endif
 #include "native/EdgeTrial.hpp"
+#ifdef X5_RELAY
+#include "native/RelayTrial.hpp"
+#endif
 #endif
 #ifndef X5_TRIAL_LIBRARY
 #ifdef X5_MOCK
@@ -511,6 +514,24 @@ int main(){
 #endif
     try{
 #if defined(X5_EDGES) && defined(X5_DIRECT) && defined(__APPLE__)
+#ifdef X5_RELAY
+        if(argc==2 && (!strcmp(argv[1],"--graphics-first") || !strcmp(argv[1],"--compute-first"))){
+            const bool compute=!strcmp(argv[1],"--compute-first");
+            RelayTrial e;e.open(argc,argv);e.setup();e.link();
+            for(unsigned i=0;i<X5_EDGE_N;++i)e.relay(i,compute);
+            require(e.proof.count==X5_EDGE_N && e.produced==X5_EDGE_N && e.verified==X5_EDGE_N &&
+                    e.made==24 && e.commands==24,"incomplete native relay");
+            std::printf("{\"backend\":\"Darwin RADV\",\"edge_grids\":%u,\"indirect\":%u,\"positions\":9641,"
+                        "\"checked_bytes\":%u,\"grid_sha256\":[%s],\"service\":%llu,\"parent\":%llu,\"cu\":%llu,\"rb\":%llu,"
+                        "\"epoch\":%llu,\"producer\":\"%s\",\"producer_records\":48,\"start\":%llu,\"submitted\":%llu,\"retired\":%llu,"
+                        "\"graphics\":%llu,\"compute\":%llu}\n",
+                        e.verified,e.commands,e.total*X5_EDGE_N,e.proof.items,e.snapshot.pin[X5_B_SERVICE],e.snapshot.pin[X5_B_PARENT],
+                        e.snapshot.pin[X5_B_CU],e.snapshot.pin[X5_B_RB],e.previous[X5_P_EPOCH],
+                        compute?"compute":"graphics",e.first[X5_P_SUBMIT],e.previous[X5_P_SUBMIT],e.previous[X5_P_RETIRED],
+                        e.previous[X5_P_GFX]-e.first[X5_P_GFX],e.previous[X5_P_COMPUTE]-e.first[X5_P_COMPUTE]);
+            return 0;
+        }
+#endif
         if(argc==2 && (!strcmp(argv[1],"--edges-graphics") || !strcmp(argv[1],"--edges-compute"))){
             EdgeTrial e;e.open(argc,argv);e.start();
             for(unsigned i=0;i<X5_EDGE_N;++i)e.grid(i);
