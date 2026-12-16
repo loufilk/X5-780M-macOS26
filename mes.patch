@@ -349,7 +349,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     union MESAPI__QUERY_MES_STATUS q;
     memset(&q, 0, sizeof(q));
     q.header.type = MES_API_TYPE_SCHEDULER;
-@@ -320,26 +467,25 @@
+@@ -320,24 +467,33 @@
     sch_seq++;
     q.api_status.api_completion_fence_addr = VA(SCH_WB + 32);
     q.api_status.api_completion_fence_value = sch_seq;
@@ -375,8 +375,6 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
 -   if (f != sch_seq || !st) {
 -      failed = 1;
 -      return 1;
--   }
--   return 0;
 +      const uint64_t f=vr64(SCH_WB+32);
 +      const uint64_t st=vr64(SCH_WB+64);
 +      if (!x5_mes_done(sch_seq,f,st))continue;
@@ -386,10 +384,18 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
 +   }
 +   failed=1;
 +   return 1;
++}
++// A probe is only valid in the poll that first observes both markers.
++// If either changes again, do not give this queue to the kernel.
++static int x5_probe(uint32_t reg,uint64_t dest,uint32_t expected){
++   for(unsigned i=0;i<50;i++){
++      usleep(10000);
++      if(rd(reg)!=0xDEADBEEF || vr(dest)!=expected)continue;
++      return vr(dest)==expected && rd(reg)==0xDEADBEEF;
+    }
+    return 0;
  }
- #define CMP_RING 0x2540000ull
- #define CMP_WB   0x2541000ull
-@@ -366,28 +512,33 @@
+@@ -366,28 +522,29 @@
     a.map_legacy_kq = 1;
     if (mes_submit(&a, sizeof(a), offsetof(union MESAPI__ADD_QUEUE, api_status), "ADD_QUEUE(compute, map_legacy_kq)")) return;
     wr(SEG1(0x2040), 0xCAFEDEAD);
@@ -401,12 +407,12 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
 +   vw(CMP_RING + 20, (uint32_t)proof); vw(CMP_RING + 24, (uint32_t)(proof >> 32)); vw(CMP_RING + 28, 0xFEEDF00D);
     vw(CMP_WB + 16, 8); vw(CMP_WB + 20, 0);
     db(6 * 4, 8);
-    for (int i = 0; i < 50; i++) { usleep(10000); if (rd(SEG1(0x2040)) == 0xDEADBEEF && vr(TESTBUF) == 0xFEEDF00D) break; }
-    grbm_select(1, 0, 0, 0);
+-   for (int i = 0; i < 50; i++) { usleep(10000); if (rd(SEG1(0x2040)) == 0xDEADBEEF && vr(TESTBUF) == 0xFEEDF00D) break; }
+-   grbm_select(1, 0, 0, 0);
 -   printf("compute: scratch0=0x%08x (want deadbeef) testbuf=0x%08x (want feedf00d) hqd_active=%u rptr=%u\n", rd(SEG1(0x2040)), vr(TESTBUF), rd(SEG0(0x1fab)), rd(SEG0(0x1fb3)));
-+   x5_note("compute: scratch0=0x%08x (want deadbeef) testbuf=0x%08x (want feedf00d) hqd_active=%u rptr=%u\n", rd(SEG1(0x2040)), vr(TESTBUF), rd(SEG0(0x1fab)), rd(SEG0(0x1fb3)));
-    grbm_select(0, 0, 0, 0);
-    if (rd(SEG1(0x2040)) != 0xDEADBEEF || vr(TESTBUF) != 0xFEEDF00D) { failed = 1; return; }
+-   grbm_select(0, 0, 0, 0);
+-   if (rd(SEG1(0x2040)) != 0xDEADBEEF || vr(TESTBUF) != 0xFEEDF00D) { failed = 1; return; }
++   if(!x5_probe(SEG1(0x2040),TESTBUF,0xFEEDF00D)){failed=1;return;}
     if (env_on("ADOPT")) {   // hand the working compute queue to the kext: SUBMIT from RADV goes here from now on
        uint64_t in[6] = {CMP_RING, 1024, CMP_WB, 6 * 4, 8, 0x2550000};
 +      flush_batch();
@@ -428,7 +434,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        if (kr) return;
        if (env_on("AGPTEST")) {   // can the GPU write system memory at all? identity AGP aperture MC==physical, no page tables
           wr(SEG0(0x167c), 0); wr(SEG0(0x167b), 0); wr(SEG0(0x167a), 0x000001ff);       // AGP BASE=0, BOT=0, TOP=0x1ff (8 GiB, 16 MiB units)
-@@ -413,11 +564,11 @@
+@@ -413,11 +570,11 @@
                 vw(CMP_RING + b * 4 + 8, (uint32_t)cp[k].src); vw(CMP_RING + b * 4 + 12, (uint32_t)(cp[k].src >> 32));
                 vw(CMP_RING + b * 4 + 16, (uint32_t)cp[k].dst); vw(CMP_RING + b * 4 + 20, (uint32_t)(cp[k].dst >> 32));
                 b += 6; vw(CMP_WB + 16, b); db(6 * 4, b); usleep(300000);
@@ -442,7 +448,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
           return;
        }
        const uint64_t vaoff = 0x7F00000;
-@@ -439,7 +590,7 @@
+@@ -439,7 +596,7 @@
        }
        if (pt_sys) {
           wr(SEG0(0x16f3), (uint32_t)((sysphys & ~0xfffull) | (getenv("ROOT_FL") && *getenv("ROOT_FL") ? strtoul(getenv("ROOT_FL"), 0, 0) : 3))); wr(SEG0(0x16f4), (uint32_t)(sysphys >> 32));   // PDB base in SYSTEM memory
@@ -451,7 +457,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        }
        wr(SEG0(0x16ab + 17), 0x00F80001); usleep(2000);       // invalidate (eng17)
        const char *vo = getenv("VARONLY"); const int only = (vo && *vo) ? atoi(vo) : -1;
-@@ -463,7 +614,7 @@
+@@ -463,7 +620,7 @@
        for (int idx = 0; idx < 25; idx++) {
           if (only >= 0 && idx != only) continue;
           uint64_t pp, val = 0; if (vram_t) val = vr(0x2600000 + idx * 4096ull); else sm(2, (pt_sys ? 0x80000ull : 0) + idx * 4096ull, 0, &pp, &val);
@@ -460,7 +466,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        }
        // read test: CPU puts a magic into system page 0, GPU COPY_DATA gart-VA -> MC testbuf
        if (env_on("COPYTEST")) {
-@@ -475,18 +626,18 @@
+@@ -475,18 +632,18 @@
           vw(CMP_RING + b * 4 + 8, (uint32_t)src); vw(CMP_RING + b * 4 + 12, (uint32_t)(src >> 32));
           vw(CMP_RING + b * 4 + 16, (uint32_t)dst); vw(CMP_RING + b * 4 + 20, (uint32_t)(dst >> 32));
           wp += 6; vw(CMP_WB + 16, wp); db(6 * 4, wp); usleep(200000);
@@ -484,7 +490,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     }
  }
  
-@@ -494,7 +645,7 @@
+@@ -494,7 +651,7 @@
  static void vm8_test(void)
  {
     uint64_t phys = 0, len = 0, d0, d1;
@@ -493,7 +499,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     const uint64_t T2 = phys, T1 = phys + 0x1000, T0 = phys + 0x2000, TP = phys + 0x3000;
     const uint64_t VA_IB = env_on("VM8_HI") ? 0x800100000000ull : 0x100000000ull, VA_T = VA_IB + 0x1000;   // VM8_HI: upper half (bit 47), like RADV
     const uint64_t IBO = 0x2700000ull, TGO = 0x2701000ull;           // VRAM offsets backing the two pages
-@@ -554,35 +705,45 @@
+@@ -554,35 +711,45 @@
     const int tsys = env_on("VM8_SYS");
     uint64_t sv = 0;
     for (int i = 0; i < 50; i++) { usleep(10000); if (tsys) { uint64_t pp; sm(2, 0x10000, 0, &pp, &sv); if ((uint32_t)sv == 0x1BADB002) break; } else if (vr(TGO) == 0x1BADB002) break; }
@@ -548,7 +554,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     if (mes_submit(&r, sizeof(r), offsetof(union MESAPI_SET_HW_RESOURCES, api_status), "SET_HW_RESOURCES")) return;
     union MESAPI__QUERY_MES_STATUS q;
     memset(&q, 0, sizeof(q));
-@@ -600,10 +761,10 @@
+@@ -600,10 +767,10 @@
  #define MEC_EOP  0x2533000ull
  static void mec_test(void)
  {
@@ -561,7 +567,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     for (int i = 0; i < 1024; i++) vw(MEC_RING + i * 4, 0);
     for (int i = 0; i < 32; i++) vw(MEC_WB + i * 4, 0);
     mqd_build(MEC_MQD, MEC_RING, MEC_WB, MEC_EOP, 1, 6);
-@@ -618,8 +779,8 @@
+@@ -618,8 +785,8 @@
     db(6 * 4, 8);
     usleep(100000);
     grbm_select(1, 0, 0, 0);
@@ -572,7 +578,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     grbm_select(0, 0, 0, 0);
  }
  
-@@ -637,11 +798,14 @@
+@@ -637,11 +804,14 @@
     for (unsigned i = 0; i < GFX_RDW; i++) vw(GFX_RING + i * 4, 0);
     for (int i = 0; i < 32; i++) vw(GFX_WB + i * 4, 0);
     for (int i = 0; i < 512; i++) vw(GFX_MQD + i * 4, 0);
@@ -588,7 +594,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     const uint64_t ring = MC(GFX_RING), rb = ring >> 8, rptr = MC(GFX_WB), wpoll = MC(GFX_WB + 16), mqd = MC(GFX_MQD);
     struct { uint32_t off, val; } m[] = {
        {128, (uint32_t)mqd & 0xfffffffc}, {129, (uint32_t)(mqd >> 32)},   // cp_mqd_base_addr
-@@ -669,26 +833,31 @@
+@@ -669,26 +839,27 @@
     a.map_legacy_kq = 1;
     if (mes_submit(&a, sizeof(a), offsetof(union MESAPI__ADD_QUEUE, api_status), "ADD_QUEUE(gfx, map_legacy_kq)")) return;
     grbm_select(0, 0, 0, 0);
@@ -607,12 +613,12 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     vw(GFX_RING + w++ * 4, 0x6F7A6F7A);
     vw(GFX_WB + 16, w); vw(GFX_WB + 20, 0);
     db(GFX_DB * 4, w);
-    for (int i = 0; i < 50; i++) { usleep(10000); if (rd(SEG1(0x2041)) == 0xDEADBEEF && vr(TESTBUF + 0x40) == 0x6F7A6F7A) break; }
-    grbm_select(0, 0, 0, 0);
+-   for (int i = 0; i < 50; i++) { usleep(10000); if (rd(SEG1(0x2041)) == 0xDEADBEEF && vr(TESTBUF + 0x40) == 0x6F7A6F7A) break; }
+-   grbm_select(0, 0, 0, 0);
 -   printf("gfx: scratch1=0x%08x (want deadbeef) testbuf=0x%08x (want 6f7a6f7a) rptr=%u rptr_wb=%u grbm=0x%08x cp_stat=0x%08x\n",
-+   x5_note("gfx: scratch1=0x%08x (want deadbeef) testbuf=0x%08x (want 6f7a6f7a) rptr=%u rptr_wb=%u grbm=0x%08x cp_stat=0x%08x\n",
-           rd(SEG1(0x2041)), vr(TESTBUF + 0x40), rd(SEG0(0x1e88)), vr(GFX_WB), rd(0x2004), rd(0x21a0));
-    if (rd(SEG1(0x2041)) != 0xDEADBEEF || vr(TESTBUF + 0x40) != 0x6F7A6F7A) { failed = 1; return; }
+-          rd(SEG1(0x2041)), vr(TESTBUF + 0x40), rd(SEG0(0x1e88)), vr(GFX_WB), rd(0x2004), rd(0x21a0));
+-   if (rd(SEG1(0x2041)) != 0xDEADBEEF || vr(TESTBUF + 0x40) != 0x6F7A6F7A) { failed = 1; return; }
++   if(!x5_probe(SEG1(0x2041),TESTBUF+0x40,0x6F7A6F7A)){failed=1;return;}
     if (env_on("ADOPT_GFX")) {   // hand the gfx queue to the kext as its second queue
        uint64_t in[6] = {GFX_RING, GFX_RDW, GFX_WB, GFX_DB * 4, w, 0x2580000 | 1};
 +      flush_batch();
@@ -624,7 +630,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     }
  }
  
-@@ -702,7 +871,7 @@
+@@ -702,7 +873,7 @@
     for (int i = 0; i < 1024; i++) vw(KIQ_RING + i * 4, 0);
     for (int i = 0; i < 32; i++) vw(KIQ_WB + i * 4, 0);
     hqd_program(3, 1, KIQ_MQD, KIQ_RING, KIQ_WB, 0xd8308011, (0x18u << 2) | (1u << 30));
@@ -633,7 +639,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
  }
  static void kiqreg_test(void)
  {
-@@ -720,7 +889,7 @@
+@@ -720,7 +891,7 @@
     db(0x18 * 4, 3);
     for (int i = 0; i < 20; i++) { usleep(10000); if (rd(SEG1(0x2040)) == 0xDEADBEEF) break; }
     grbm_select(3, 1, 0, 0);
@@ -642,7 +648,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     grbm_select(0, 0, 0, 0);
  }
  
-@@ -744,21 +913,84 @@
+@@ -744,21 +915,84 @@
  static void sdma_sys_test(void)
  {
     uint64_t phys = 0, len = 0, v = 0;
@@ -734,7 +740,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     int all = !strcmp(argv[1], "all");
     if (getenv("MESBOOT_MC") && *getenv("MESBOOT_MC") == '1') use_mc = 1;
     if (!strcmp(argv[1], "db") && argc >= 4) { printf("db +0x%llx <- %llu kr=0x%x\n", strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0), db(strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0))); IOServiceClose(conn); return failed; }
-@@ -772,7 +1004,10 @@
+@@ -772,7 +1006,10 @@
        printf("claim -> kr 0x%x\n", check_io(IOConnectCallScalarMethod(conn, 113, in, 1, NULL, NULL), "claim"));
     }
     if (!strcmp(argv[1], "gfx")) {   // MES already running (after kiqsched): continue its ring where the last run left it
@@ -746,7 +752,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        printf("sched ring: wptr=%u seq=%llu\n", sch_wptr, (unsigned long long)sch_seq);
        gfx_via_mes();
     }
-@@ -784,4 +1019,5 @@
+@@ -784,4 +1021,5 @@
     if (all || !strcmp(argv[1], "kiq")) kiq_test();
     IOServiceClose(conn);
     return failed;

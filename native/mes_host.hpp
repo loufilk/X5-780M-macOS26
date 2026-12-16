@@ -9,6 +9,7 @@ struct MesHost {
     Memory regs{0x10000*4};
     unsigned fault=0,bursts=0,registers=0;
     unsigned packets=0,probes=0,adoptions=0,writes=0,closed=0;
+    unsigned proofSamples=0,scratchSamples=0;
     unsigned invalidFrames=0,fenceSamples=0,statusSamples=0;
     IOAccelPhxNativeClient reader;
     unsigned vramReads=0,tableReads=0;
@@ -29,6 +30,11 @@ struct MesHost {
                     static_cast<uint32_t *>(out)[1]=1;
             }
             if(in[0]==0x2511040 && ++statusSamples==2 && fault>=72)
+                *static_cast<uint32_t *>(out)=0;
+        }
+        if(!r && fault>=76 && fault<=83 && probes==1+fault%2 && in[0]==0x2520000ull+64*(fault%2)){
+            ++proofSamples;
+            if((fault<78 && proofSamples<=50) || (fault>=78 && fault<80 && proofSamples==2))
                 *static_cast<uint32_t *>(out)=0;
         }
         gpu.debug=previous;
@@ -257,6 +263,10 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
         if(auto rc=activeHost->reader.route(sel,a))return rc;
         *size=a.structureOutputSize;
         const unsigned f=activeHost->fault;
+        if(f>=80 && f<=83 && activeHost->probes==1+f%2 && in[0]==0xc040u+f%2){
+            auto sample=++activeHost->scratchSamples;
+            if((f<82 && sample<=50) || (f>=82 && sample==2))*static_cast<uint32_t *>(out)=0;
+        }
         if(f>=58 && f<64 && in[0]==x5_cp[f-58].dword)*static_cast<uint32_t *>(out)^=1;
         if((f==35 || f==36) && in[0]==0xc040u+(f-35))
             *static_cast<uint32_t *>(out)=0xdeadbeef;

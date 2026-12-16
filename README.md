@@ -358,3 +358,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R309](docs/R309.md) Keep a wake-scoped record of mismatched TMR requirements
 * [R310](docs/R310.md) Report a verified TMR size conflict separately from a PSP rejection
 * [R311](docs/R311.md) Require a stable in-budget MES acknowledgment
+* [R312](docs/R312.md) Stop on split compute or GFX probe results

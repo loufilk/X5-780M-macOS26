@@ -27,7 +27,17 @@ int main(int argc,char **argv){
         g.fbAperLen=saved;
     }
     test.fault=argc<2?0:unsigned(atoi(argv[1]));
-    assert(test.fault<=75);
+    assert(test.fault<=83);
+    if(test.fault>=76){
+        const auto index=test.fault%2;
+        assert(startMes(test)==4 && test.closed==1 && !g.gpuReady());
+        assert(test.packets==3+index && test.probes==1+index && test.adoptions==index);
+        unsigned n=test.fault<80?test.proofSamples:test.scratchSamples;
+        assert(n==(test.fault%4<2?50u:2u));
+        assert(g.x5Mes.state()==X5_INTERRUPTED);
+        puts("MES failure contained during queue verification");
+        return 0;
+    }
     if(test.fault>=64){
         assert(startMes(test)==4 && test.closed==1 && !g.gpuReady());
         assert(test.packets==(test.fault-64)%4+1 && test.adoptions==(test.packets==4));
@@ -109,6 +119,6 @@ int main(int argc,char **argv){
     fprintf(stderr,"16920 invalid scheduler inputs and publication races rejected\n");
     assert(g.vmidAlloc()==1);
     submission(g);
-    assert(test.writes==77727 && test.bursts>256 && test.bursts<600);
+    assert(test.writes==77724 && test.bursts>256 && test.bursts<600);
     printf("MES verified %u words, %u uploads, 32768 PTEs, 4 packets, 2 queues\n",test.writes,test.bursts);
 }
