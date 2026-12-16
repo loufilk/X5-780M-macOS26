@@ -73,6 +73,23 @@ static uint64_t post(PhxBringup &g,bool gfx,const uint64_t *va,const uint32_t *d
     assert(pos==q.wptr && read64(*g.fbAper,q.wbOff+16)==pos && read64(g.db,q.dbByte)==pos);
     return seq;
 }
+static void badBuffers(PhxBringup &g,bool gfx){
+    auto &q=g.gq[gfx];
+    auto before=q;
+    unsigned flushed=g.flushes;
+    uint64_t seq=42,issued=g.gSeq,door=read64(g.db,q.dbByte);
+    uint64_t va[2]={0x10000,0x20000};
+    uint32_t dw[2]={1,16};
+    auto bad=[&](uint64_t addr,uint32_t size,uint32_t n=2){
+        va[1]=addr;dw[1]=size;
+        assert(g.gpuSubmit(91,gfx,va,dw,n,&seq)==kIOReturnBadArgument);
+        assert(seq==42 && g.gSeq==issued && q.wptr==before.wptr && q.tail==before.tail);
+        assert(flushed==g.flushes && door==read64(g.db,q.dbByte) && !g.gpuLock->held);
+    };
+    bad(0,1);bad(0x20001,16);bad(0x20000,0);bad(0x20000,0x100000);
+    bad(0x7ffffffffffcull,2);bad(0xfffffffffffcull,2);bad(0x1000000000000ull,1);
+    bad(0x20000,1,0);bad(0x20000,1,PHXN_MAX_IBS+1);
+}
 static void submission(PhxBringup &g){
     uint64_t va[PHXN_MAX_IBS];
     uint32_t dw[PHXN_MAX_IBS];
@@ -101,5 +118,6 @@ static void queues(PhxBringup &g,unsigned index){
     adopt(g,index,index==1);
     adopt(g,!index);
     assert(g.gpuReady() && g.x5Topology.enabled_rb_pipes_mask==13);
+    badBuffers(g,true);badBuffers(g,false);
     submission(g);
 }

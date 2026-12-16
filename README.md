@@ -180,3 +180,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R142](docs/R142.md) Exercise real PSP rejection paths, stale fences and ring wrap
 * [R143](docs/R143.md) Exercise both MES queue adoption orders through the kernel implementation
 * [R144](docs/R144.md) Inspect every compute and graphics ring word issued by the real kernel methods
+* [R145](docs/R145.md) Validate every normalized IB before reserving a kernel ring slot
