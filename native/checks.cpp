@@ -12,6 +12,7 @@
 #include <initializer_list>
 #include "X5Provider.h"
 #include "X5Readback.h"
+#include "X5Metal.h"
 int main(){
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
@@ -239,6 +240,17 @@ int main(){
         }
         assert(!x5_frame(nullptr,X5_BYTES,1) && rejected==352 && filled>0);
         printf("Clip checks: %u raster pixels, %u corruptions rejected\n",filled,rejected);
+    }
+    {
+        uint64_t cases[]={0,1,2,255,65535,INT32_MAX-1,INT32_MAX,UINT32_MAX,UINT64_MAX};
+        unsigned checks=0;
+        for(auto x:cases)for(auto y:cases)for(auto w:cases)for(auto h:cases){
+            bool accepted=x<=INT32_MAX && y<=INT32_MAX && w<=INT32_MAX && h<=INT32_MAX &&
+                          x+w<=INT32_MAX && y+h<=INT32_MAX;
+            assert(!!x5_scissor(x,y,w,h)==accepted);++checks;
+        }
+        assert(checks==6561);
+        puts("6561 scissor bounds checked");
     }
     puts("X5 host checks passed");
 }

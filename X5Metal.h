@@ -28,3 +28,7 @@ typedef id<MTLFunctionHandle> _Nullable X5FunctionHandleSlot;
 typedef id<MTLVisibleFunctionTable> _Nullable X5VisibleFunctionTableSlot;
 typedef id<MTLIntersectionFunctionTable> _Nullable X5IntersectionFunctionTableSlot;
 #endif
+
+static inline int x5_scissor(uint64_t x,uint64_t y,uint64_t w,uint64_t h){
+    return x<=INT32_MAX && y<=INT32_MAX && w<=INT32_MAX-x && h<=INT32_MAX-y;
+}
