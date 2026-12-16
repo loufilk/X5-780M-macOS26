@@ -58,3 +58,31 @@ static inline int x5_blit_shape(X5Blit a){
     }
     return 1;
 }
+
+// A nonempty region is expressed in texels. For a compressed format Vulkan
+// allows a partial block only where the copied region reaches an image edge.
+typedef struct {
+    uint32_t iw,ih,layers,level,layer,x,y,w,h,bw,bh,bpp,row;
+    uint64_t offset,bytes;
+    int volume;
+} X5Copy;
+static inline uint32_t x5_level(uint32_t v,uint32_t level){
+    return level<32 && (v>>level)?v>>level:1;
+}
+static inline uint32_t x5_row_texels(X5Copy a){
+    if(!a.iw || !a.ih || !a.w || !a.h || !a.bw || !a.bh || !a.bpp || a.level>=32 ||
+       a.x>INT32_MAX || a.y>INT32_MAX || a.offset>a.bytes)return 0;
+    uint32_t depth=a.layers?a.layers:1;
+    if(a.volume){
+        if(a.layer>=x5_level(depth,a.level) || a.layer>INT32_MAX)return 0;
+    }else if(a.layer>=depth)return 0;
+    uint32_t iw=x5_level(a.iw,a.level),ih=x5_level(a.ih,a.level);
+    if(a.x>=iw || a.y>=ih || a.w>iw-a.x || a.h>ih-a.y ||
+       a.x%a.bw || a.y%a.bh || (a.w%a.bw && a.w!=iw-a.x) || (a.h%a.bh && a.h!=ih-a.y))return 0;
+    uint64_t cols=1+(a.w-1)/a.bw,rows=1+(a.h-1)/a.bh,tight=cols*a.bpp;
+    uint64_t stride=a.row?a.row:tight;
+    if(stride<tight || stride>INT32_MAX || stride%a.bpp || tight>a.bytes-a.offset ||
+       rows-1>(a.bytes-a.offset-tight)/stride)return 0;
+    uint64_t width=stride/a.bpp*a.bw;
+    return width<=UINT32_MAX?(uint32_t)width:0;
+}

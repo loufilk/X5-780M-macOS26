@@ -273,5 +273,27 @@ int main(){
         assert(total==1836);
         puts("1836 volume copy shapes checked");
     }
+    {
+        X5Copy c{256,144,1,0,0,0,0,256,144,1,1,4,1280,256,184832,0};
+        assert(x5_row_texels(c)==320);
+        c.bytes=256+143*1280+1024;assert(x5_row_texels(c)==320);
+        --c.bytes;assert(!x5_row_texels(c));
+        c.offset=UINT64_MAX-511;c.bytes=UINT64_MAX;assert(!x5_row_texels(c));
+        c={13,11,1,0,0,0,0,13,11,4,4,16,0,0,192,0};
+        unsigned accepted=0;
+        for(unsigned x=0;x<14;++x)for(unsigned y=0;y<12;++y)
+        for(unsigned w=1;w<=14;++w)for(unsigned h=1;h<=12;++h){
+            c.x=x;c.y=y;c.w=w;c.h=h;
+            bool valid=x%4==0 && y%4==0 && x+w<=13 && y+h<=11 &&
+                (x+w==13 || w%4==0) && (y+h==11 || h%4==0);
+            assert(!!x5_row_texels(c)==valid);accepted+=valid;
+        }
+        assert(accepted==60);
+        c={128,64,16,3,1,0,0,16,8,1,1,4,0,0,512,1};
+        assert(x5_row_texels(c)==16);c.layer=2;assert(!x5_row_texels(c));
+        c.volume=0;assert(x5_row_texels(c)==16);c.level=32;assert(!x5_row_texels(c));
+        assert(x5_level(UINT32_MAX,32)==1);
+        puts("28224 compressed block rectangles, 60 legal edge copies");
+    }
     puts("X5 host checks passed");
 }
