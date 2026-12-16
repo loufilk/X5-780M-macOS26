@@ -8,7 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 import reproduce_metal,metal_symbols
 
-def assemble(work,base,sdk,include,dest,archive=None,metal=False):
+def assemble(work,base,sdk,include,dest,archive=None,metal=False,translated=False):
     check(not dest.exists(),'refuse to overwrite output')
     dest.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
@@ -42,6 +42,9 @@ def assemble(work,base,sdk,include,dest,archive=None,metal=False):
         guard(rt,record,files)
         from queue_probe import build as link_queue
         link_queue(rt,sdk,include)
+        if translated:
+            from render_probe import build as link_render
+            extra['translation']=link_render(rt,sdk,include)['translation']
         result=pair(rt,work)
         result.update(extra)
         from abi import abi
@@ -58,7 +61,8 @@ if __name__=='__main__':
     for arg in ('work','base','sdk','include','dest'):ap.add_argument(arg,type=Path)
     ap.add_argument('--archive',type=Path,help='optional local nullarc 0.4.0-alpha archive')
     ap.add_argument('--metal',action='store_true',help='compile pinned probe library using Apple tools')
+    ap.add_argument('--translated',action='store_true',help='use the local 780M profile and pinned translation to link X5Render')
     args=ap.parse_args()
     inputs=[args.work,args.base,args.sdk,args.include]
     print(json.dumps(assemble(*(p.resolve(strict=True) for p in inputs),args.dest.resolve(),
-                              args.archive.resolve(strict=True) if args.archive else None,args.metal),indent=2))
+                              args.archive.resolve(strict=True) if args.archive else None,args.metal,args.translated),indent=2))

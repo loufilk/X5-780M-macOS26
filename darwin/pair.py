@@ -24,6 +24,9 @@ def pair(runtime,work):
     check(all(driver[k]==v for k,v in recorded.items()),'ICD audit changed')
     from queue_probe import inspect as queue_info
     result={'driver':driver,'queue':queue_info(local(root,'X5Queue'),src)}
+    if (root/'X5Render').exists():
+        from render_probe import inspect as render_info
+        result['render']=render_info(local(root,'X5Render'),src)
     for role,name,kind in [('plugin',PLUGIN,8),('probe',PROBE,2)]:
         file=local(root,name)
         raw=file.read_bytes()

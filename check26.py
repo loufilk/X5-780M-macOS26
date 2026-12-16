@@ -10,6 +10,10 @@ def verify(b,r):
     need(sel['duplicates']==0 and sel['bridges']>=45 and sel['methods']>=sel['bridges']*2,'Metal selector coverage')
     radv=r['userland']['source_radv']
     need(radv['exports']==22 and radv['strong_dynamic']==0 and radv['pages']>0,'native RADV ABI')
+    render=r['userland']['render']
+    need(all(render[k]==v for k,v in r['userland']['pair']['render'].items()) and
+         render['icd']==radv['sha256'] and render['translation']['library']==r['userland']['msl']['library'] and
+         render['translation']['table']=='3a72f0583b482e78b473cee4b24a45b575de3b2dc976e5cd8ce12aa94927f19f','embedded render probe')
     q=r['userland']['queue']
     need(q==r['userland']['pair']['queue'] and q['icd']==radv['sha256'] and q['pages']>0,'RADV queue pair')
     for key,label in [('libvulkan_radeon.dylib','sha256'),('radeon_icd.json','manifest')]:
@@ -37,7 +41,7 @@ def verify(b,r):
         counts[name]=len(imports)
         dependencies+=len(m['dependencies'])
     paths={'metal':('NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver',8),'video':('libX5Video.dylib',6),
-        'movie':('X5Movie',2),'power':('X5Power',2),'devices':('X5Devices',2),'queue':('X5Queue',2)}
+        'movie':('X5Movie',2),'power':('X5Power',2),'devices':('X5Devices',2),'queue':('X5Queue',2),'render':('X5Render',2)}
     for kind,(rel,typ) in paths.items():
         file=b/'Runtime'/rel
         need(sha(file)==r['userland'][kind]['sha256'],kind+' digest')

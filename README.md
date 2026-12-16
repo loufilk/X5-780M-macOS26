@@ -160,3 +160,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R122](docs/R122.md) Compile translated Metal compute and graphics pipelines in RADV and submit 35 command buffers
 * [R123](docs/R123.md) Count top-level GFX11 commands at the actual RADV mock submit boundary
 * [R124](docs/R124.md) Build X5Render for verified direct-ICD compute and offscreen draw readback
+* [R125](docs/R125.md) Verify the paired Darwin queue and rendering bundle with mutation tests
