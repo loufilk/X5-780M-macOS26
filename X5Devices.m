@@ -173,7 +173,44 @@ static id<MTLRenderPipelineState> x5Pipeline(id<MTLDevice> gpu){
     p.colorAttachments[0].pixelFormat=MTLPixelFormatBGRA8Unorm;
     return [gpu newRenderPipelineStateWithDescriptor:p error:&err];
 }
-static int graphics(bool draw){
+static int x5Complete(id<MTLCommandBuffer> cb){
+    if(!cb)return 8;
+    dispatch_semaphore_t done=dispatch_semaphore_create(0);
+    if(!done)return 8;
+    [cb addCompletedHandler:^(id<MTLCommandBuffer> completed){dispatch_semaphore_signal(done);}];
+    [cb commit];
+    if(dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC)))return 9;
+    if(cb.status!=MTLCommandBufferStatusCompleted || cb.error)return 10;
+    return 0;
+}
+static int x5Compute(id<MTLDevice> gpu){
+    id<MTLLibrary> lib=x5Library(gpu);
+    id<MTLFunction> fn=[lib newFunctionWithName:@"x5c"];
+    if(!fn)return 17;
+    NSError *err=nil;
+    id<MTLComputePipelineState> state=[gpu newComputePipelineStateWithFunction:fn error:&err];
+    if(!state || err || state.maxTotalThreadsPerThreadgroup<128)return 18;
+    NSUInteger width=state.threadExecutionWidth;
+    if(width!=32 && width!=64)return 19;
+    enum { threads=8192,bytes=2*threads*sizeof(uint32_t) };
+    id<MTLCommandQueue> queue=[gpu newCommandQueue];
+    id<MTLBuffer> buf=[gpu newBufferWithLength:bytes options:MTLResourceStorageModeShared];
+    if(!queue || !buf.contents || buf.length<bytes)return 7;
+    memset(buf.contents,0xa5,bytes);
+    id<MTLCommandBuffer> cb=[queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc=[cb computeCommandEncoder];
+    if(!enc)return 8;
+    [enc setComputePipelineState:state];
+    [enc setBuffer:buf offset:0 atIndex:0];
+    [enc dispatchThreadgroups:MTLSizeMake(threads/128,1,1) threadsPerThreadgroup:MTLSizeMake(128,1,1)];
+    [enc endEncoding];
+    int rc=x5Complete(cb);
+    if(rc)return rc;
+    if(!x5_compute(buf.contents,bytes,threads,(unsigned)width))return 20;
+    printf("{\"metal_compute\":8192,\"metal_simd\":%u}\n",(unsigned)width);
+    return 0;
+}
+static int graphics(bool draw,bool compute){
     id<MTLDevice> gpu=nil;
     for(id<MTLDevice> dev in MTLCopyAllDevices()){
         if(!x5Physical(dev.registryID))continue;
@@ -181,6 +218,7 @@ static int graphics(bool draw){
         gpu=dev;
     }
     if(!gpu)return 6;
+    if(compute)return x5Compute(gpu);
     id<MTLRenderPipelineState> pipeline=draw?x5Pipeline(gpu):nil;
     if(draw && !pipeline)return 15;
     enum {width=256,height=144,pitch=width*4,bytes=pitch*height};
@@ -216,12 +254,8 @@ static int graphics(bool draw){
             sourceSize:MTLSizeMake(width,height,1) toBuffer:buf destinationOffset:0
             destinationBytesPerRow:pitch destinationBytesPerImage:bytes];
         [blit endEncoding];
-        dispatch_semaphore_t done=dispatch_semaphore_create(0);
-        if(!done)return 8;
-        [cb addCompletedHandler:^(id<MTLCommandBuffer> completed){dispatch_semaphore_signal(done);}];
-        [cb commit];
-        if(dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC)))return 9;
-        if(cb.status!=MTLCommandBufferStatusCompleted || cb.error)return 10;
+        int rc=x5Complete(cb);
+        if(rc)return rc;
         if(draw){
             if(!x5_pattern(buf.contents,buf.length,width,height,pitch,frame))return 16;
         }else if(!x5_pixels(buf.contents,buf.length,width,height,pitch,red))return 11;
@@ -315,8 +349,9 @@ static unsigned scan(void){
 int main(int argc,const char **argv){
     if(argc==2 && !strcmp(argv[1],"--audio")){int in=endpoint(1),out=endpoint(0);return in && out?0:4;}
     if(argc==2 && !strcmp(argv[1],"--camera")){@autoreleasepool{return cameras();}}
-    if(argc==2 && !strcmp(argv[1],"--graphics")){@autoreleasepool{return graphics(false);}}
-    if(argc==2 && !strcmp(argv[1],"--draw")){@autoreleasepool{return graphics(true);}}
+    if(argc==2 && !strcmp(argv[1],"--graphics")){@autoreleasepool{return graphics(false,false);}}
+    if(argc==2 && !strcmp(argv[1],"--compute")){@autoreleasepool{return graphics(false,true);}}
+    if(argc==2 && !strcmp(argv[1],"--draw")){@autoreleasepool{return graphics(true,false);}}
     if(argc==2 && !strcmp(argv[1],"--timing"))return schedule();
     if(argc>2 || (argc==2 && strcmp(argv[1],"--watch")))return 2;
     const char *keys[]={"wifi_pci","wifi_wrapper","wifi_driver","wifi_interface","bt_usb","bt_fw_service",

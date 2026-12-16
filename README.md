@@ -127,3 +127,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R89](docs/R89.md) Exercise translated compute and render pipelines with robust storage
 * [R90](docs/R90.md) Run the same Metal source offscreen through Windows Vulkan
 * [R91](docs/R91.md) Validate both words from every Metal compute thread
+* [R92](docs/R92.md) Link a native Metal compute readback mode
