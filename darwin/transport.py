@@ -11,7 +11,7 @@ def run(tree,nullarc):
             (tmp/'sys').mkdir()
             (tmp/'sys/ioccom.h').write_text('/* No ioctl macros are expanded in these tests. */\n')
         flags=['-std=gnu11','-O1','-g','-fsanitize=address,undefined','-fno-sanitize-recover=all',
-               '-I'+str(tmp),'-I'+str(tree/'include'),'-I'+str(tree/'include/darwin'),'-I'+str(d)]
+               '-I'+str(tmp),'-I'+str(tree/'src'),'-I'+str(tree/'include'),'-I'+str(tree/'include/darwin'),'-I'+str(d)]
         if os.name=='nt':flags.append('-Wl,--stack,33554432')
         env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0',TEMP=name,TMP=name,TMPDIR=name)
         def test(src,*units):
@@ -20,6 +20,7 @@ def run(tree,nullarc):
                            cwd=tmp,env=env,check=True,timeout=90)
             subprocess.run([exe],cwd=tmp,env=env,check=True,timeout=60)
         core=d/'ac_darwin_kext.c'
+        test(HERE/'engines.c',d/'ac_darwin_sync.c')
         test(d/'test/acd_budget_test.c')
         test(d/'test/acd_kext_test.c',core)
         test(nullarc/'tests/test_mesa_phx_topology.c',core)

@@ -1,0 +1,185 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -667,17 +667,20 @@
+    if (r)
+       return r;
+ 
+-   /* SYNCOBJ_IN / TIMELINE_WAIT: a point backed by a seqno of this client is already ordered on
+-    * the one ring; a CPU-signalled one is done; one not yet submitted is waited for on the CPU. */
++   if (!plan.n_ibs || !plan.ibs || plan.ibs[0].ip_type > AMDGPU_HW_IP_COMPUTE) {
++      acd_cs_plan_fini(&plan);
++      return -EINVAL;
++   }
++   const uint32_t engine = plan.ibs[0].ip_type;
+    for (uint32_t i = 0; i < plan.n_waits && !r; i++)
+-      r = acd_sync_cs_wait_ready(dev->sync, plan.waits[i].handle, plan.waits[i].point, ACD_CS_DEP_TIMEOUT_NS);
++      r = acd_sync_cs_wait_ready(dev->sync, plan.waits[i].handle, plan.waits[i].point, ACD_CS_DEP_TIMEOUT_NS, engine);
+ 
+    uint64_t seq = 0;
+    if (!r)
+       r = acd_kext_submit(dev->core->kext, &plan, &seq);
+    /* SYNCOBJ_OUT / TIMELINE_SIGNAL: attach the returned seqno to each (handle, point). */
+    for (uint32_t i = 0; i < plan.n_signals && !r; i++)
+-      r = acd_sync_cs_attach(dev->sync, plan.signals[i].handle, plan.signals[i].point, seq);
++      r = acd_sync_cs_attach(dev->sync, plan.signals[i].handle, plan.signals[i].point, seq, engine);
+ 
+    acd_cs_plan_fini(&plan);
+    if (r)
+--- a/src/amd/common/darwin/ac_darwin_sync.c
++++ b/src/amd/common/darwin/ac_darwin_sync.c
+@@ -30,11 +30,13 @@
+ struct acd_tl_entry {
+    uint64_t point;
+    uint64_t seq;
++   uint32_t engine;
+ };
+ 
+ struct acd_syncobj {
+    bool in_use;
+    bool bin_cpu;       /* binary payload signalled (CPU, or a retired seqno folded in) */
++   uint32_t bin_engine;
+    uint64_t bin_seq;   /* binary payload pending on this kernel seqno (0 = none) */
+    uint64_t point;     /* highest signalled timeline point (CPU, or retired seqno folded in) */
+    struct acd_tl_entry *tl; /* timeline points pending on kernel seqnos */
+@@ -403,6 +405,18 @@
+    return 0;
+ }
+ 
++/* Called with the provider lock after point_state selected a pending seq. */
++static uint32_t
++x5_engine(const struct acd_syncobj *o, uint64_t point, uint64_t seq)
++{
++   if (!point)
++      return o->bin_engine;
++   for (uint32_t i = 0; i < o->tl_n; i++)
++      if (o->tl[i].seq == seq && o->tl[i].point >= point)
++         return o->tl[i].engine;
++   return UINT32_MAX;
++}
++
+ static int
+ sync_transfer(struct util_sync_provider *p, uint32_t dst_handle, uint64_t dst_point, uint32_t src_handle,
+               uint64_t src_point, uint32_t flags)
+@@ -422,6 +436,7 @@
+       pthread_mutex_unlock(&s->mtx);
+       return SYNC_FAIL(EINVAL);
+    }
++   uint32_t engine = st == P_PENDING ? x5_engine(src, src_point, seq) : UINT32_MAX;
+    if (dst_point) {
+       if (st == P_DONE) {
+          if (dst_point > dst->point)
+@@ -437,7 +452,7 @@
+             dst->tl = t;
+             dst->tl_cap = ncap;
+          }
+-         dst->tl[dst->tl_n++] = (struct acd_tl_entry){.point = dst_point, .seq = seq};
++         dst->tl[dst->tl_n++] = (struct acd_tl_entry){.point = dst_point, .seq = seq, .engine = engine};
+       }
+    } else if (st == P_DONE) {
+       dst->bin_cpu = true;
+@@ -445,6 +460,7 @@
+    } else {
+       dst->bin_cpu = false;
+       dst->bin_seq = seq;
++      dst->bin_engine = engine;
+    }
+    pthread_cond_broadcast(&s->cond);
+    pthread_mutex_unlock(&s->mtx);
+@@ -484,10 +500,13 @@
+ /* ---- called by the CS path (ac_darwin_drm.c) ---- */
+ 
+ int
+-acd_sync_cs_wait_ready(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t timeout_ns)
+-{
+-   struct acd_sync *s = to_sync(p);
+-   const uint64_t deadline = now_mono_ns() + timeout_ns;
++acd_sync_cs_wait_ready(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t timeout_ns, uint32_t engine)
++{
++   struct acd_sync *s = to_sync(p);
++   if (engine > AMDGPU_HW_IP_COMPUTE)
++      return -EINVAL;
++   const uint64_t begin = now_mono_ns();
++   const uint64_t deadline = timeout_ns > UINT64_MAX - begin ? UINT64_MAX : begin + timeout_ns;
+ 
+    pthread_mutex_lock(&s->mtx);
+    for (;;) {
+@@ -497,8 +516,9 @@
+          return -EINVAL;
+       }
+       uint64_t seq;
+-      /* DONE, or pending on a seqno of this client: already ordered before the new submit. */
+-      if (point_state(s, o, point, &seq) != P_UNSUBMITTED) {
++      enum pstate state = point_state(s, o, point, &seq);
++      /* Only one ring per engine. A foreign ring must actually retire first. */
++      if (state == P_DONE || (state == P_PENDING && x5_engine(o, point, seq) == engine)) {
+          pthread_mutex_unlock(&s->mtx);
+          return 0;
+       }
+@@ -508,6 +528,16 @@
+          return -ETIME;
+       }
+       uint64_t slice = deadline - now;
++      if (state == P_PENDING) {
++         pthread_mutex_unlock(&s->mtx);
++         if (!s->be.wait_seq)
++            return -ENODEV;
++         int r = backend_wait(s, seq, slice > ACD_SYNC_POLL_NS ? ACD_SYNC_POLL_NS : slice);
++         if (r)
++            return r;
++         pthread_mutex_lock(&s->mtx);
++         continue;
++      }
+       if (slice > 100000000ull)
+          slice = 100000000ull;
+       struct timespec dl;
+@@ -520,8 +550,10 @@
+ }
+ 
+ int
+-acd_sync_cs_attach(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t seq)
+-{
++acd_sync_cs_attach(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t seq, uint32_t engine)
++{
++   if (!seq || engine > AMDGPU_HW_IP_COMPUTE)
++      return -EINVAL;
+    struct acd_sync *s = to_sync(p);
+    pthread_mutex_lock(&s->mtx);
+    struct acd_syncobj *o = lookup(s, handle);
+@@ -532,6 +564,7 @@
+    if (point == 0) {
+       o->bin_cpu = false;
+       o->bin_seq = seq;
++      o->bin_engine = engine;
+    } else {
+       fold(s, o);
+       if (o->tl_n == o->tl_cap) {
+@@ -544,7 +577,7 @@
+          o->tl = t;
+          o->tl_cap = ncap;
+       }
+-      o->tl[o->tl_n++] = (struct acd_tl_entry){.point = point, .seq = seq};
++      o->tl[o->tl_n++] = (struct acd_tl_entry){.point = point, .seq = seq, .engine = engine};
+    }
+    pthread_cond_broadcast(&s->cond);
+    pthread_mutex_unlock(&s->mtx);
+--- a/src/amd/common/darwin/ac_darwin_drm.h
++++ b/src/amd/common/darwin/ac_darwin_drm.h
+@@ -75,12 +75,11 @@
+    void *ctx;
+ };
+ struct util_sync_provider *acd_sync_provider_create(const struct acd_sync_backend *be);
+-/* CS path: blocks until (handle, point) is CPU-signalled or attached to a seqno
+- * (WAIT_FOR_SUBMIT semantics); a point backed by a seqno of this client is already
+- * ordered before the next submit and needs no wait. */
+-int acd_sync_cs_wait_ready(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t timeout_ns);
++/* The sole ring on the same engine provides ordering. An inter-engine
++ * dependency requires hardware retirement before posting the consumer. */
++int acd_sync_cs_wait_ready(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t timeout_ns, uint32_t engine);
+ /* CS path: attaches the returned seqno to (handle, point); point 0 = binary payload. */
+-int acd_sync_cs_attach(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t seq);
++int acd_sync_cs_attach(struct util_sync_provider *p, uint32_t handle, uint64_t point, uint64_t seq, uint32_t engine);
+ 
+ struct amdgpu_device;
+ const struct amdgpu_device *acd_canned_device(void);

@@ -169,3 +169,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R131](docs/R131.md) Advertise only the graphics and compute rings actually adopted on X5
 * [R132](docs/R132.md) Track both engine types and pending transitions in the isolated submit transport
 * [R133](docs/R133.md) Submit a dependent copy on a dedicated compute queue after a graphics fill
+* [R134](docs/R134.md) Preserve the producer engine in binary and timeline synchronization
