@@ -8,7 +8,7 @@
 #ifdef X5_TRANSFER_INSPECT
 #include "TransferFaults.hpp"
 #ifdef X5_EDGE_INSPECT
-#include "EdgePackets.hpp"
+#include "EdgeFaults.hpp"
 #endif
 extern "C" void x5_bind_target(void *p){x5transfer::target.store(p);}
 #endif
@@ -140,6 +140,7 @@ uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigne
     edgepackets::Work work;
     const x5transfer::Views source{rows,count,views};
     if(!work.check(source,pair,gfx,prior))return 0;
+    fprintf(stderr,"X5 edge rejected %u\n",edgepackets::faults(source,work,unsigned(prior)));
     fprintf(stderr,"X5 edge program bindings %u\n",work.codeCount);
     fprintf(stderr,"X5 edge decoded %u launches %u positions\n",work.launches,work.positions);
     fprintf(stderr,"X5 checked edge IB %u bytes\n",work.bytes);
