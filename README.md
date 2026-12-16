@@ -442,3 +442,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R393](docs/R393.md) Verify shader-reported workgroup counts from GPU-written indirect arguments
 * [R394](docs/R394.md) Run both Metal compute encoders and their memory barrier on the Windows 780M
 * [R395](docs/R395.md) Cross-link the indirect producer and consumer in the native Metal probe
+* [R396](docs/R396.md) Bind both RADV handoffs and the Metal indirect probe to one Darwin session

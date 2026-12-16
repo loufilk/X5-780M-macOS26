@@ -26,7 +26,7 @@ def fingerprint(runtime, name, required=()):
             check(before.st_size <= 16 << 20, 'oversized session tool '+name)
             data = src.read(before.st_size+1)
             check(len(data)==before.st_size and all(key in data for key in required),
-                  'missing edge command or readback output in '+name)
+                  'missing required command or readback output in '+name)
             value = hashlib.sha256(data).hexdigest()
         else:
             value = hashlib.file_digest(src, 'sha256').hexdigest()
@@ -59,6 +59,11 @@ def runtime_hashes(runtime, pair, version=3):
     actual = {}
     capability = {'probe':(b'--metal-edges',b'metal_3d_grids',b'grid_sha256'),
                   'render':(b'--edges-graphics',b'--edges-compute',b'grid_sha256')}
+    if version>=7:
+        capability['probe']+=(b'--metal-relay',b'metal_indirect',b'producer_records',b'x5relay',
+                              b'dispatchThreadgroupsWithIndirectBuffer:indirectBufferOffset:threadsPerThreadgroup:')
+        capability['render']+=(b'--graphics-first',b'--compute-first',b'producer_records',
+                               b'vkCreateSemaphore',b'vkCmdDispatchIndirect')
     for role, name in FILES.items():
         actual[role] = fingerprint(runtime, name, capability.get(role,()) if version>=6 else ())
         check(expected[role] == actual[role], 'changed '+role)

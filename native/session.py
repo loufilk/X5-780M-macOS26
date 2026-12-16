@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
-from results import EDGE_ROUTES, ROUTES, TARGET, check, decode, exact, identity, load, verify
+from results import EDGE_ROUTES, RELAY_ROUTES, ROUTES, TARGET, check, decode, exact, identity, load, verify
 
 STARTUP = ('X5Preflight', 'X5Boot', 'X5Mes', 'X5Ring')
 EARLY = ('files', 'cold', 'probe', 'firmware', 'firmware-ready', 'scheduler', 'queues',
@@ -13,7 +13,8 @@ ORDER = EARLY + tuple(mode for _, mode, _, _ in ROUTES) + ('final',)
 V4 = ORDER[:-1] + ('native-volume', 'idle', 'final')
 CURRENT = V4[:-2] + ('metal-volume', 'idle', 'final')
 V6 = CURRENT[:-2] + tuple(mode for _, mode, _, _ in EDGE_ROUTES) + ('idle', 'final')
-ORDERS = {3: ORDER, 4: V4, 5: CURRENT, 6: V6}
+V7 = V6[:-2] + tuple(mode for _, mode, _, _ in RELAY_ROUTES) + ('idle', 'final')
+ORDERS = {3: ORDER, 4: V4, 5: CURRENT, 6: V6, 7: V7}
 MAX = 2**64 - 1
 
 
@@ -111,6 +112,8 @@ def review(pair, record, stdout):
         routes.append(('blit', 'metal-volume', 4, 0))
     if version >= 6:
         routes.extend(EDGE_ROUTES)
+    if version >= 7:
+        routes.extend(RELAY_ROUTES)
     check(set(stdout) == set(order), 'missing or unexpected log')
     expected_exits = dict.fromkeys(order, 0)
     exact(record, dict(schema=version, target=TARGET, system='macOS 26 x86_64', order=list(order),

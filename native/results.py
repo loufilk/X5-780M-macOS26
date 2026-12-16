@@ -22,6 +22,9 @@ ROUTES = [
 EDGE_ROUTES = (('edge', 'edges-graphics', 6, 0),
                ('edge', 'edges-compute', 0, 6),
                ('metal-edge', 'metal-edges', 6, 0))
+RELAY_ROUTES = (('relay', 'graphics-first', 6, 6),
+                ('relay', 'compute-first', 6, 6),
+                ('metal-relay', 'metal-relay', 6, 0))
 BINDING = ('service', 'parent', 'cu', 'rb')
 COUNTERS = BINDING + ('epoch', 'start', 'submitted', 'retired', 'graphics', 'compute')
 PIXELS = 16 * 256 * 144
@@ -76,7 +79,7 @@ def verify(pair, capture, stdout, previous=0, routes=ROUTES):
     bound = None
     for role, mode, gfx, comp in routes:
         rows = [decode(line) for line in stdout(mode).splitlines()]
-        check(len(rows) == {'probe': 4, 'blit': 2, 'metal-edge': 2}.get(role, 1), 'incomplete or extra output for '+mode)
+        check(len(rows) == {'probe': 4, 'blit': 2, 'metal-edge': 2, 'metal-relay': 2}.get(role, 1), 'incomplete or extra output for '+mode)
         summary = rows[-1]
         counters = {k: summary[k] for k in COUNTERS}
         check(all(type(v) is int and 0 <= v < 2**64 for v in counters.values()), 'invalid uint64')
@@ -117,6 +120,20 @@ def verify(pair, capture, stdout, previous=0, routes=ROUTES):
                 check(type(accepted) is int and 6 <= accepted <= dg, 'invalid Metal edge submission count')
                 exact(summary, dict(counters, target=TARGET, paired_radv=True, verified_buffers=6,
                                     plugin_submissions=accepted, refusals=0, precompiled=False))
+        elif role == 'relay':
+            from edge_oracle import digests
+            producer = {'graphics-first':'graphics', 'compute-first':'compute'}[mode]
+            exact(summary, dict(counters, backend=BACKEND, edge_grids=6, producer=producer,
+                                indirect=24, producer_records=48, positions=9641, checked_bytes=3326976,
+                                grid_sha256=list(digests())))
+        elif role == 'metal-relay':
+            from edge_oracle import uniform_digests
+            exact(rows[0], dict(metal_indirect=6, positions=5079, producer_records=48,
+                                checked_bytes=788928, grid_sha256=list(uniform_digests())))
+            accepted = summary['plugin_submissions']
+            check(type(accepted) is int and 6 <= accepted <= dg, 'invalid Metal indirect submission count')
+            exact(summary, dict(counters, target=TARGET, paired_radv=True, verified_buffers=6,
+                                plugin_submissions=accepted, refusals=0, precompiled=False))
         elif role == 'render':
             exact(summary, dict(counters, backend=BACKEND, dedicated=bool(comp), submissions=35,
                                 draw_pixels=PIXELS, clear_pixels=PIXELS, compute_records=3*8192, cache_imports=1, raster_pixels=240687, guard_bytes=1196032, roundtrip_pixels=1179648))
