@@ -243,3 +243,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R202](docs/R202.md) Stop publishing completions after watchdog intervention
 * [R203](docs/R203.md) Restrict watchdog recovery to an acknowledged live VMID
 * [R204](docs/R204.md) Recheck the waiting client before cache flush and fence publication
+* [R205](docs/R205.md) Sample the kernel progress selector across every RADV request

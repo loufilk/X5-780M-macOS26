@@ -65,6 +65,16 @@ struct IOAccelPhxNativeClient {
     bool ibCovered(uint64_t,uint64_t);
     IOReturn doSubmit(IOExternalMethodArguments *);
     IOReturn doWaitSeq(IOExternalMethodArguments *);
+    IOReturn doX5Progress(IOExternalMethodArguments *);
+    IOReturn progress(uint64_t out[X5_PROGRESS_LEN],uint64_t ver=X5_PROGRESS_V1){
+        IOExternalMethodArguments args{};
+        args.scalarInputCount=1;args.scalarInput=&ver;
+        args.scalarOutputCount=X5_PROGRESS_LEN;args.scalarOutput=out;
+        IOLockLock(lock);
+        auto result=doX5Progress(&args);
+        IOLockUnlock(lock);
+        return result;
+    }
     IOReturn submit(const void *data,size_t size,uint64_t &out){
         IOExternalMethodArguments args{};
         args.structureInput=data;
@@ -90,7 +100,9 @@ struct IOAccelPhxNativeClient {
 
 static void clientTest(PhxBringup &g,bool gfx){
     IOAccelPhxNativeClient c(g);
-    uint64_t fence[2]={12,13},out[3]{},seq=41;
+    uint64_t fence[2]={12,13},out[3]{},seq=41,progress[X5_PROGRESS_LEN]{};
+    assert(c.progress(progress,0)==kIOReturnBadArgument);
+    assert(!c.progress(progress) && x5_progress_valid(progress) && !progress[X5_P_SUBMIT]);
     c.fence.kva=reinterpret_cast<uint8_t *>(fence);
     c.fence.size=sizeof fence;
     struct {phxn_cs_in h;phxn_cs_ib ib[2];} packet{};
@@ -143,5 +155,6 @@ static void clientTest(PhxBringup &g,bool gfx){
     assert(!*g.vmPte(g.vm[0],va,false) && !*g.vmPte(g.vm[0],va+4096,false));
     ++c.x5Opened;
     assert(c.wait(seq,out)==kIOReturnNotReady);
+    assert(c.progress(progress)==kIOReturnNotReady);
     assert(!c.mutex.held);
 }

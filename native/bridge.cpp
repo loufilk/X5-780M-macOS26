@@ -83,6 +83,8 @@ uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigne
     auto &q=g.gq[gfx];
     auto start=q.wptr;
     uint64_t seq=0,out[3]{};
+    uint64_t before[X5_PROGRESS_LEN]{},pending[X5_PROGRESS_LEN]{},after[X5_PROGRESS_LEN]{};
+    assert(!c.progress(before) && before[X5_P_SUBMIT]==prior && before[X5_P_RETIRED]==prior);
     auto r=c.submit(data,len,seq);
     if(r!=kIOReturnSuccess){
         fprintf(stderr,"X5 replay rejected request %d\n",int(r));
@@ -104,9 +106,16 @@ uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigne
     assert(next()==uint32_t(seq) && next()==uint32_t(seq>>32) && next()==0 && pos==q.wptr);
     assert(read64(g.db,q.dbByte)==q.wptr && read64(s.aperture,q.wbOff+16)==q.wptr);
     assert(c.wait(seq,out)==kIOReturnSuccess && out[0]==1 && out[1]==prior && out[2]==seq);
+    assert(!c.progress(pending) && x5_progress_follows(before,pending));
+    assert(pending[X5_P_SUBMIT]==seq && pending[X5_P_RETIRED]==prior);
+    assert(!x5_progress_proves(before,pending,gfx?2:1));
     complete(g,gfx,seq);
     assert(c.wait(seq,out)==kIOReturnSuccess && !out[0] && out[1]==seq && out[2]==seq);
     assert(!c.pendingFences.head && c.mem.refs==1);
+    assert(!c.progress(after) && x5_progress_follows(pending,after));
+    assert(x5_progress_proves(before,after,gfx?2:1));
+    assert(!x5_progress_proves(before,after,gfx?1:2));
+    assert(after[X5_P_RETIRED]==seq && after[X5_P_EPOCH]==g.x5Epoch());
     if(memory){
         uint64_t userSeq=0;
         memcpy(&userSeq,memory+h.fence_offset,8);

@@ -12,6 +12,7 @@
 #include "PhxNativeABI.h"
 #include "PhxRange.h"
 #include "X5Boot.hpp"
+#include "X5Progress.h"
 #include "X5MesOwner.hpp"
 #include "X5Queues.hpp"
 #include "PhxGpuQueue.h"
@@ -85,6 +86,7 @@ struct PhxBringup {
     Memory ctxRegs{0x3000*4};
     bool debug=false;
     bool debugEnabled()const{return debug;}
+    uint32_t x5Mask()const{return x5Queues.bits();}
     uint64_t x5Epoch()const{return x5Queues.epoch();}
     bool x5Live(uint64_t t)const{return x5Queues.current(t);}
     bool vmHealthy()const{return !vmFaulted;}
