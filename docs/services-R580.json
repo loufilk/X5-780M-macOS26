@@ -1,0 +1,27 @@
+{
+  "os": "Windows",
+  "requests": "public HEAD only",
+  "hosts": {
+    "www.apple.com": {
+      "tls_verified": true,
+      "http_status": 200,
+      "public_response": true,
+      "date_within_5min": true
+    },
+    "apps.apple.com": {
+      "tls_verified": true,
+      "http_status": 302,
+      "public_response": true,
+      "date_within_5min": true
+    },
+    "www.icloud.com": {
+      "tls_verified": true,
+      "http_status": 200,
+      "public_response": true,
+      "date_within_5min": true
+    }
+  },
+  "account_tested": false,
+  "cloud_sync_tested": false,
+  "store_download_tested": false
+}
