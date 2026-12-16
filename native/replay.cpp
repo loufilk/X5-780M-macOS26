@@ -118,6 +118,8 @@ struct PhxBringup {
     unsigned enters=0,exits=0;
     uint32_t requestedTmr=X5_TMR_LEN;
     uint32_t reject=0,drop=0,enableReply=1,queries=0;
+    uint32_t rejection=0x104;
+    uint64_t pspStop=0;
     bool createTimeout=false;
     uint32_t control=PHX_MBOX_TOS_READY;
     x5::MesOwner x5Mes;
@@ -131,6 +133,11 @@ struct PhxBringup {
     unsigned bootProperty=0,mesProperty=0;
     bool registryOnline=true;
     void setProperty(const char *name,uint64_t value,unsigned width){
+        if(!strcmp(name,"phx-x5-psp-stop")){
+            assert(width==64 && value && !pspStop);
+            pspStop=value;
+            return;
+        }
         if(!strcmp(name,"phx-x5-boot-state")){assert(width==32 && value<=3);bootProperty=value;return;}
         if(!strcmp(name,"phx-x5-mes-state")){assert(width==32 && value<=3);mesProperty=value;return;}
         if(!strcmp(name,"phx-topology-cu")){assert(width==32 && value==12);return;}
@@ -235,7 +242,7 @@ struct PhxBringup {
         }
         ++posted;
         tail=next;
-        fbAper->at(cmdOff+PHX_PSP_GFX_RESP_OFFSET)=posted==reject?0x104:0;
+        fbAper->at(cmdOff+PHX_PSP_GFX_RESP_OFFSET)=posted==reject?rejection:0;
         if(id==0x20)fbAper->at(cmdOff+PHX_PSP_GFX_RESP_OFFSET+16)=requestedTmr;
         fbAper->at(fenceOff)=f.fence_value-(posted==drop);
     }

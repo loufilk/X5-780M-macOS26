@@ -43,7 +43,7 @@ int main(){
         g.requestedTmr=size;
         assert(!BootClient(c,r).start(set));
         assert(r.last==PHXN_SEL_DBG_PSP_RAW && r.loads==0 && r.chunks==1);
-        assert(g.posted==1 && !g.tmrSetUp && !g.tmrSize && !g.x5Start.ready());
+        assert(!g.pspStop && g.posted==1 && !g.tmrSetUp && !g.tmrSize && !g.x5Start.ready());
         assert(g.x5Start.step()==x5::Startup::Step::Failed && !g.x5Fw.sealed());
     }
     for (unsigned i = 0; i <= 25; ++i) {
@@ -54,12 +54,22 @@ int main(){
         if (i == 2) g.debug = false;
         if (i == 3) g.createTimeout = true;
         if (i >= 4 && i <= 23) g.reject = i - 3;
+        if (i == 5) g.rejection=0xffff0006u;
         if (i == 24) g.enableReply = 0xfe;
         if (i == 25) g.enableReply = 0;
         const bool ok = BootClient(channel, r).start(set,g.x5Epoch());
         assert(channel.calls == r.calls && !g.mailbox.held);
         assert(g.x5Fw.sealed() == ok);
         if(ok)assert(g.bootProperty==X5_COMPLETE);
+        if(i>=4 && i<=23){
+            const auto stop=g.pspStop, epoch=g.x5Epoch();
+            assert(stop && x5::pspFailure(stop,epoch,i-3)==g.rejection);
+            assert(!x5::pspFailure(stop,epoch+1,i-3));
+            for(unsigned other=0;other<=21;other++)
+                if(other!=i-3)assert(!x5::pspFailure(stop,epoch,other));
+            for(unsigned bit=32;bit<64;bit++)
+                assert(!x5::pspFailure(stop^(UINT64_C(1)<<bit),epoch,i-3));
+        }else assert(!g.pspStop);
         assert(ok == !i && r.acknowledged == ok && g.x5Start.ready() == ok);
         if (i) {
             assert(r.failed == r.calls && g.startup != 2);
@@ -72,5 +82,18 @@ int main(){
                    r.calls, r.bytes);
         }
     }
+    for(unsigned n=1;n<=20;++n){
+        PhxBringup g(aperture);
+        Channel c(g);
+        Receipt r{};
+        g.drop=n;
+        g.reject=n;
+        assert(!BootClient(c,r).start(set));
+        assert(!g.pspStop && !g.x5Fw.sealed() && g.posted==n && !g.x5Start.command());
+    }
+    assert(!x5::pspStop(0,1,1) && !x5::pspStop(0x800000,1,1));
+    assert(!x5::pspStop(1,0,1) && !x5::pspStop(1,21,1) && !x5::pspStop(1,1,0));
+    assert(x5::pspFailure(x5::pspStop(0x7fffff,20,UINT32_MAX),0x7fffff,20)==UINT32_MAX);
+    puts("20 bound PSP rejections and 20 missing fences without a status");
     puts("25 blocked starts and 7 refused TMR sizes, no physical device");
 }

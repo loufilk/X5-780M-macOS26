@@ -2,6 +2,16 @@
 #include "X5Layout.h"
 #include "X5Payloads.hpp"
 namespace x5 {
+// A read-only diagnostic on the original service, independent of the
+// scalar outputs of failed Mach calls. One attempt per wake generation.
+// Omit it if any field cannot fit into a nonnegative CFNumber.
+inline uint64_t pspStop(uint64_t epoch, unsigned ordinal, uint32_t status) {
+    if (!epoch || epoch>0x7fffffu || !ordinal || ordinal>20 || !status) return 0;
+    return (epoch<<40) | (uint64_t(ordinal)<<32) | status;
+}
+inline uint32_t pspFailure(uint64_t record, uint64_t epoch, unsigned ordinal) {
+    return record && record==pspStop(epoch,ordinal,uint32_t(record)) ? uint32_t(record) : 0;
+}
 inline bool pspWords(const uint64_t *in,uint32_t count,uint32_t *out) {
     if(!in || !out || count!=7)return false;
     for(unsigned i=0;i<7;i++)if(in[i]>UINT32_MAX)return false;
@@ -21,6 +31,7 @@ class Startup {
     uint32_t online{0};
 public:
     enum class Step { Toc,Reserve,Load,Autoload,Enable,Ready,Failed };
+    unsigned command() const {return !broken && index<20 ? index+1 : 0;}
     Step step() const {
         if(broken)return Step::Failed;
         if(!index)return Step::Toc;
