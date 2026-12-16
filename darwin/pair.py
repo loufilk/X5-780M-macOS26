@@ -66,6 +66,7 @@ def pair(runtime,work):
             symbols=set(output('llvm-nm','-ju',file).splitlines())
             check(key in raw and '_IORegistryEntryGetParentEntry' in symbols and
                   '_IORegistryEntryGetRegistryEntryID' in symbols,'startup identity '+name)
+            if name=='X5Boot':check(b'--idle-check' in raw,'missing CP sampler')
             writable=any(s.startswith(('_IOConnect','_IOServiceOpen','_IORegistryEntrySet')) for s in symbols)
             check(writable==(name!='X5Preflight'),'startup access '+name)
             startup[name]=dict(sha256=digest(file),pages=pages)

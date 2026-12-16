@@ -52,6 +52,7 @@ def test(runtime):
         status.write_text(json.dumps(run), encoding='utf8')
         (directory/'unrelated.stdout').write_text('bad', encoding='utf8')
         refuse(lambda: collect(runtime, directory))
+        (directory/'unrelated.stdout').unlink()
         (directory/'probe.stdout').write_bytes(b' ' * 65537)
         refuse(lambda: inspect(runtime/'pair.json', directory))
     print('Synthetic collector checked', len(FILES), 'binaries and rejected', n, 'invalid inputs')

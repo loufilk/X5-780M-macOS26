@@ -333,3 +333,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R292](docs/R292.md) Require disjoint hardware doorbells at both kernel queue adoptions
 * [R293](docs/R293.md) Check the full MES packets in the kernel before publishing their write shadow
 * [R294](docs/R294.md) Observe queue fences and command processor activity in the same locked sample
+* [R295](docs/R295.md) Carry volume and idle evidence through a linked twenty-step session

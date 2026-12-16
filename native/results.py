@@ -64,14 +64,14 @@ def identity(pair):
     return result
 
 
-def verify(pair, capture, stdout, previous=0):
+def verify(pair, capture, stdout, previous=0, routes=ROUTES):
     exact(capture, dict(schema=2, target=TARGET, system='macOS 26 x86_64',
-                        hashes=identity(pair), exit={mode: 0 for _, mode, _, _ in ROUTES}))
-    exact(capture['exit'], {mode: 0 for _, mode, _, _ in ROUTES})
+                        hashes=identity(pair), exit={mode: 0 for _, mode, _, _ in routes}))
+    exact(capture['exit'], {mode: 0 for _, mode, _, _ in routes})
     check(type(previous) is int and 0 <= previous < 2**64-1, 'invalid previous ticket')
     epoch = operations = 0
     bound = None
-    for role, mode, gfx, comp in ROUTES:
+    for role, mode, gfx, comp in routes:
         rows = [decode(line) for line in stdout(mode).splitlines()]
         check(len(rows) == (4 if role == 'probe' else 1), 'incomplete or extra output for '+mode)
         summary = rows[-1]
@@ -93,6 +93,8 @@ def verify(pair, capture, stdout, previous=0):
         check(dg >= gfx and dc >= comp and (comp or not dc), 'wrong queue')
         if role == 'queue':
             exact(summary, dict(counters, backend=BACKEND, words=(gfx+comp)*8192))
+        elif role == 'volume':
+            exact(summary, dict(counters, backend=BACKEND, planes=4, payload=4437, preserved=61099))
         elif role == 'render':
             exact(summary, dict(counters, backend=BACKEND, dedicated=bool(comp), submissions=35,
                                 draw_pixels=PIXELS, clear_pixels=PIXELS, compute_records=3*8192, cache_imports=1, raster_pixels=240687, guard_bytes=1196032, roundtrip_pixels=1179648))
@@ -109,7 +111,7 @@ def verify(pair, capture, stdout, previous=0):
                                 precompiled=mode == 'precompiled'))
         previous = end
         operations += gfx+comp
-    return dict(consistent=True, binding=bound, epoch=epoch, routes=len(ROUTES), minimum_submissions=operations,
+    return dict(consistent=True, binding=bound, epoch=epoch, routes=len(routes), minimum_submissions=operations,
                 last_retired=previous, hardware_attested=False, probes_launched=False)
 
 
