@@ -212,3 +212,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R174](docs/R174.md) Enable warnings as errors for the complete Windows RADV test build
 * [R175](docs/R175.md) Qualify paired Darwin and Windows builds with an explicit physical control
 * [R176](docs/R176.md) Carry retired and per-engine progress across every native probe sample
+* [R177](docs/R177.md) Verify ordered Vulkan and Metal probe transcripts offline

@@ -1,0 +1,118 @@
+"""Offline consistency check for seven ordered R176+ macOS probe logs. Never executes a probe.
+The pair manifest and logs must come from a trusted operator. No hardware attestation.
+"""
+import argparse
+import json
+from pathlib import Path
+import re
+
+TARGET = 'X5HP4NAG'
+BACKEND = 'Darwin RADV'
+# All commands are separate processes. A fresh client's start can be zero,
+# even when other clients have already advanced the global submission sequence.
+ROUTES = [
+    ('queue', 'native-submit', 2, 0),
+    ('queue', 'dual-queue', 1, 1),
+    ('queue', 'dual-soak', 129, 129),
+    ('render', 'native-render', 35, 0),
+    ('render', 'native-compute', 32, 3),
+    ('probe', 'native', 33, 0),
+    ('probe', 'precompiled', 33, 0),
+]
+COUNTERS = ('epoch', 'start', 'submitted', 'retired', 'graphics', 'compute')
+PIXELS = 16 * 256 * 144
+
+
+def check(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def unique(pairs):
+    fields = {}
+    for key, value in pairs:
+        check(key not in fields, 'duplicate field')
+        fields[key] = value
+    return fields
+
+
+def decode(line):
+    value = json.loads(line, object_pairs_hook=unique)
+    check(type(value) is dict, 'object required')
+    return value
+
+
+def load(path):
+    check(path.is_file() and not path.is_symlink(), 'missing or linked input')
+    with path.open('rb') as f:
+        data = f.read(65537)
+    check(len(data) <= 65536, 'oversized input')
+    return data.decode('utf-8')
+
+
+def exact(row, spec):
+    check(row.keys() == spec.keys() and all(type(row[k]) is type(v) and row[k] == v
+          for k, v in spec.items()), 'unexpected output fields, types or values')
+
+
+def identity(pair):
+    result = {name: pair[name]['sha256'] for name in ('driver', 'plugin', 'queue', 'render', 'probe')}
+    result['metallib'] = pair['msl']['library']
+    check(all(type(h) is str and re.fullmatch('[a-f0-9]{64}', h) for h in result.values()), 'pair digests')
+    check(pair['queue']['icd'] == pair['render']['icd'] == result['driver'], 'provider pair')
+    return result
+
+
+def verify(pair, capture, stdout):
+    exact(capture, dict(schema=1, target=TARGET, system='macOS 26 x86_64',
+                        hashes=identity(pair), exit={mode: 0 for _, mode, _, _ in ROUTES}))
+    exact(capture['exit'], {mode: 0 for _, mode, _, _ in ROUTES})
+    epoch = previous = operations = 0
+    for role, mode, gfx, comp in ROUTES:
+        rows = [decode(line) for line in stdout(mode).splitlines()]
+        check(len(rows) == (4 if role == 'probe' else 1), 'incomplete or extra output for '+mode)
+        summary = rows[-1]
+        counters = {k: summary[k] for k in COUNTERS}
+        check(all(type(v) is int and 0 <= v < 2**64 for v in counters.values()), 'invalid uint64')
+        epoch = epoch or counters['epoch']
+        start, end = counters['start'], counters['submitted']
+        dg, dc = counters['graphics'], counters['compute']
+        check(epoch and counters['epoch'] == epoch, 'startup epoch changed')
+        check(not start or start >= previous, 'stale starting sequence')
+        check(end == counters['retired'] and end >= max(start, previous) + dg + dc,
+              'lost, stale or incomplete submission')
+        check(dg >= gfx and dc >= comp and (comp or not dc), 'wrong queue')
+        if role == 'queue':
+            exact(summary, dict(counters, backend=BACKEND, words=(gfx+comp)*8192))
+        elif role == 'render':
+            exact(summary, dict(counters, backend=BACKEND, dedicated=bool(comp), submissions=35,
+                                draw_pixels=PIXELS, clear_pixels=PIXELS, compute_records=3*8192, cache_imports=1))
+        else:
+            width = rows[0]['metal_simd']
+            check(type(width) is int and width in (32, 64), 'invalid Metal thread width')
+            exact(rows[0], dict(metal_compute=8192, metal_simd=width))
+            exact(rows[1], dict(target=TARGET, metal_clear_blit=16, pixels_checked=PIXELS))
+            exact(rows[2], dict(target=TARGET, metal_draw=16, pixels_checked=PIXELS))
+            exact(summary, dict(counters, target=TARGET, paired_radv=True, verified_buffers=33,
+                                precompiled=mode == 'precompiled'))
+        previous = end
+        operations += gfx+comp
+    return dict(consistent=True, epoch=epoch, routes=len(ROUTES), minimum_submissions=operations,
+                last_retired=previous, hardware_attested=False, probes_launched=False)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('pair', type=Path)
+    p.add_argument('logs', type=Path)
+    args = p.parse_args()
+    try:
+        result = verify(decode(load(args.pair)), decode(load(args.logs/'capture.json')),
+                        lambda mode: load(args.logs/(mode+'.stdout')))
+    except (KeyError, ValueError, OSError, RecursionError, TypeError) as exc:
+        p.error('rejected logs: '+str(exc))
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == '__main__':
+    main()
