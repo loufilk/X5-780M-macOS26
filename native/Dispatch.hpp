@@ -89,6 +89,31 @@ struct Direct {
         vkCreateInstance=(PFN_vkCreateInstance)entry(nullptr,"vkCreateInstance");
         require(vkCreateInstance,"vkCreateInstance");
     }
+#elif defined(__APPLE__)
+    x5probe::Provider image{};
+    x5probe::Progress snapshot{};
+    uint64_t previous[X5_PROGRESS_LEN]{};
+    unsigned verified{};
+    void open(int argc,char **argv){
+        require(argc==2 && !strcmp(argv[1],"--native-render"),"explicit native render required");
+        require(image.load(),"sibling ICD");
+        entry=(PFN_vkGetInstanceProcAddr)image.symbol("vk_icdGetInstanceProcAddr");
+        snapshot=(x5probe::Progress)image.symbol("x5_radv_progress_v1");
+        require(entry && snapshot,"required provider functions");
+        vkCreateInstance=(PFN_vkCreateInstance)entry(nullptr,"vkCreateInstance");
+        require(vkCreateInstance,"vkCreateInstance");
+    }
+    void before(VkDevice d){
+        uint64_t a[X5_PROGRESS_LEN]{};
+        require(!snapshot(d,a,X5_PROGRESS_LEN) && x5_progress_valid(a),"initial GPU counters");
+        require(!verified || a[X5_P_EPOCH]==previous[X5_P_EPOCH],"session changed");
+        memcpy(previous,a,sizeof a);
+    }
+    void after(VkDevice d){
+        uint64_t a[X5_PROGRESS_LEN]{};
+        require(!snapshot(d,a,X5_PROGRESS_LEN) && x5_progress_proves(previous,a,2),"unconfirmed graphics queue");
+        ++verified;
+    }
 #endif
     void bind_instance(VkInstance i){
         vkCreateDevice=(PFN_vkCreateDevice)entry(i,"vkCreateDevice"); require(vkCreateDevice,"vkCreateDevice");

@@ -296,7 +296,13 @@ struct Trial {
         vkCmdPipelineBarrier(cb,src,VK_PIPELINE_STAGE_HOST_BIT,0,1,&mb,0,nullptr,0,nullptr);
         OK(vkEndCommandBuffer(cb));VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount=1;submit.pCommandBuffers=&cb;
+#if defined(X5_DIRECT) && defined(__APPLE__)
+        before(d);
+#endif
         OK(vkQueueSubmit(queue,1,&submit,fence));OK(vkWaitForFences(d,1,&fence,VK_TRUE,3000000000ull));
+#if defined(X5_DIRECT) && defined(__APPLE__)
+        after(d);
+#endif
     }
     unsigned compute(unsigned wave){
         const uint32_t local[]={128,1,1};
@@ -335,12 +341,14 @@ struct Trial {
 };
 #ifdef X5_MOCK
 int wmain(int argc,wchar_t **argv){
+#elif defined(X5_DIRECT)
+int main(int argc,char **argv){
 #else
 int main(){
 #endif
     try{
         Trial t;
-#ifdef X5_MOCK
+#ifdef X5_DIRECT
         t.open(argc,argv);
 #endif
         t.init();t.prepare();
@@ -349,6 +357,13 @@ int main(){
 #ifdef X5_MOCK
         require(t.recorded==35 && b==32 && c==64,"record count");
         std::printf("{\"hardware\":false,\"submissions\":35,\"dispatches\":3,\"clears\":16,\"draws\":16,\"untouched\":true}\n");
+        return 0;
+#endif
+#if defined(X5_DIRECT) && defined(__APPLE__)
+        require(t.verified==35 && a==32 && b==32 && c==32,"incomplete native render");
+        std::printf("{\"backend\":\"Darwin RADV\",\"submissions\":%u,\"epoch\":%llu,"
+                    "\"draw_pixels\":%u,\"clear_pixels\":%u,\"compute_records\":%u,\"cache_imports\":1}\n",
+                    t.verified,t.previous[X5_P_EPOCH],t.width*t.height*16,t.width*t.height*16,t.words*3);
         return 0;
 #endif
         if(Trial::translated){
