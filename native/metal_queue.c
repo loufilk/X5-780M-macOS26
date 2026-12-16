@@ -26,7 +26,8 @@ static _Atomic int g_state=1;
 static _Atomic long g_slow_submit_ms;
 static _Atomic uint64_t g_submit_wait_ns,g_submit_waits;
 static unsigned g_peak_sets,g_peak_fbs,g_ndescPools,g_timestamp_bits=64;
-static uint64_t g_pt_seq,g_pre_fail,g_pre_subs,g_pre_copies,g_pre_fills,g_pre_bytes,g_cmd_submitted;
+static uint64_t g_pt_seq,g_pre_fail,g_pre_subs,g_pre_copies,g_pre_fills,g_pre_bytes;
+static _Atomic uint64_t g_cmd_submitted,g_cmd_abandoned;
 static _Thread_local int g_perf_kind;
 static _Thread_local nvmtl_prologue *g_pre_cur;
 static pthread_mutex_t nvmtl_submit_mutex=PTHREAD_MUTEX_INITIALIZER;
@@ -174,7 +175,7 @@ int main(void){
     pvkCmdPipelineBarrier=barrier;pvkQueueSubmit=send_work;pvkWaitForFences=finish;
     nvmtl_pre_submit_hook=stage;nvmtl_pre_release_hook=drop;
     for(int i=0;i<=NO_WITNESS;i++)exercise((enum Fault)i);
-    assert(g_cmd_submitted==6 && g_pre_fail==1);
+    assert(g_cmd_submitted==5 && g_pre_fail==1);
     async_case(OK);async_case(LOST);async_case(STALL);
     auxiliary();
     allocation_cases();
@@ -184,6 +185,13 @@ int main(void){
 #else
 #include "command_pool.h"
 // Host fixture only. One sequential owner. The production plugin uses a single family.
+#include "X5Provider.h"
+static X5Commands latest;
+static X5Commands counts(void){
+    X5Commands a={0};
+    nvmtl_vk_cmd_counts(&a.begun,&a.submitted,&a.abandoned);
+    return a;
+}
 static nvk_cmdbuf enc;
 static unsigned allocated,reuses,drained;
 static void drain(void){
@@ -219,9 +227,12 @@ int x5_plugin_close(void){
 int x5_plugin_submit(VkQueue queue,VkCommandBuffer command){
     if(!command || enc.cb!=command || !enc.pool || g_queue!=queue || g_state!=1)return -1;
     nvmtl_inflight f;
+    X5Commands before=counts();
+    if(!x5_commands_follow(latest,before))return -1;
     int result=nvmtl_vk_submit_begin_at(&enc,&f,"X5 graphics fixture");
     if(!result)result=nvmtl_vk_submit_finish(&f);
-    if(result || g_cmd_submitted!=retired || g_submit_waits!=retired)return -1;
+    latest=counts();
+    if(result || !x5_one_submit(before,latest) || latest.submitted!=retired || g_submit_waits!=retired)return -1;
     fprintf(stderr,"X5 NVMTL queue %u\n",retired);
     return 0;
 }

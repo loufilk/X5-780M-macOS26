@@ -10,6 +10,7 @@
 #include "X5MesOwner.hpp"
 #include "X5Budget.h"
 #include <initializer_list>
+#include "X5Provider.h"
 int main(){
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
@@ -147,6 +148,20 @@ int main(){
         a[2]=a[3]=UINT64_MAX-1;a[4]=UINT64_MAX-2;a[5]=1;
         b[4]=UINT64_MAX-1;b[5]=1;
         assert(x5_progress_proves(a,b,2) && !x5_progress_proves(a,b,1));
+    }
+    {
+        X5Commands a{10,6,3},b{10,7,3};
+        assert(x5_one_submit(a,b) && !x5_one_submit(b,a) && !x5_one_submit(a,a));
+        assert(!x5_one_submit({11,7,4},{12,8,4}));
+        assert(!x5_one_submit(a,{12,8,3}) && !x5_one_submit(a,{12,7,4}));
+        assert(!x5_commands_follow(a,{9,6,3}) && !x5_commands_follow(a,{20,5,3}));
+        assert(!x5_commands_follow(a,{10,7,2}) && !x5_commands_valid({0,0,1}));
+        assert(!x5_commands_valid({UINT64_MAX,UINT64_MAX,1}));
+        assert(x5_one_submit({UINT64_MAX,UINT64_MAX-1,0},{UINT64_MAX,UINT64_MAX,0}));
+        for(uint64_t n=0;n<16;n++)for(uint64_t s=0;s<20;s++)for(uint64_t d=0;d<20;d++){
+            assert(!!x5_commands_valid({n,s,d})==(s+d<=n));
+            assert(!!x5_one_submit({n,s,d},{n,s+1,d})==(s+d<n));
+        }
     }
     puts("X5 host checks passed");
 }

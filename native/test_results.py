@@ -19,7 +19,7 @@ def fixtures(pair):
             data[mode] = [dict(metal_compute=8192, metal_simd=32),
                           dict(target=TARGET, metal_clear_blit=16, pixels_checked=PIXELS),
                           dict(target=TARGET, metal_draw=16, pixels_checked=PIXELS),
-                          dict(last, target=TARGET, paired_radv=True, verified_buffers=33,
+                          dict(last, target=TARGET, paired_radv=True, verified_buffers=33, plugin_submissions=33,
                                precompiled=mode == 'precompiled')]
         elif role == 'render':
             data[mode] = [dict(last, backend=BACKEND, dedicated=bool(comp), submissions=35,
@@ -72,6 +72,10 @@ def tests(pair):
             bad = deepcopy(rows)
             bad[-1].update(fields)
             refuse(lambda: run(cap, {**logs, mode: bad}))
+    for number in (32, 34):
+        altered = deepcopy(logs)
+        altered['precompiled'][-1]['plugin_submissions'] = number
+        refuse(lambda: run(cap, altered))
     mixed = deepcopy(logs)
     mixed['native-compute'][0]['compute'] = 2
     refuse(lambda: run(cap, mixed))

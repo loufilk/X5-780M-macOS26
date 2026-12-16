@@ -33,7 +33,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('darwin/transport',[darwin/'mesa',base],['134 checks, 0 failures','8192 timeline','3300 sequence',
                                                       '20 split interruption','257 split sizes'])
         run('darwin/test_pair',[runtime,darwin,base],['rejected 243'])
-        run('native/test_results',[runtime/'pair.json'],['rejected 703 malformed transcripts'])
+        run('native/test_results',[runtime/'pair.json'],['rejected 719 malformed transcripts'])
         run('darwin/test_icd',[darwin],['rejected 15'])
         run('darwin/test_air',markers=['rejected 16'])
         pair=json.loads((runtime/'pair.json').read_text())

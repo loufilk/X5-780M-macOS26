@@ -27,7 +27,7 @@ def prepare_queue(base,tmp):
              for key in ['x5_queue_issue','nvmtl_gpu_wait_budget_ms','nvmtl_pre_drop','nvmtl_vk_submit_begin_at','nvmtl_vk_submit_finish']]
     setup=[one(r'^(?:static )?(?:int|void|VkResult|VkCommandPool) '+key+r'\([^;{]*\)\s*\{.*?^\}')
            for key in ['nvmtl_opaque_AllocateCommandBuffers','nvmtl_keep_pool_pop','nvmtl_keep_pool_push',
-                       'nvmtl_cmd_refused','nvmtl_vk_cmd_begin','x5_command_release']]
+                       'nvmtl_cmd_refused','nvmtl_vk_cmd_counts','nvmtl_vk_cmd_begin','x5_command_release']]
     (tmp/'CommandPool.inc').write_text('\n'.join(setup)+'\n',encoding='utf8')
     extra=[one(r'^static int '+name+r'\([^;{]*\)\s*\{.*?^\}')
            for name in ['nvmtl_vk_zero_dummies','nvmtl_vk_sparse_bind']]

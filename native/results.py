@@ -1,4 +1,4 @@
-"""Offline consistency check for seven ordered R176+ macOS probe logs. Never executes a probe.
+"""Offline consistency check for seven ordered R179+ macOS probe logs. Never executes a probe.
 The pair manifest and logs must come from a trusted operator. No hardware attestation.
 """
 import argparse
@@ -93,7 +93,10 @@ def verify(pair, capture, stdout):
             exact(rows[0], dict(metal_compute=8192, metal_simd=width))
             exact(rows[1], dict(target=TARGET, metal_clear_blit=16, pixels_checked=PIXELS))
             exact(rows[2], dict(target=TARGET, metal_draw=16, pixels_checked=PIXELS))
+            accepted = summary['plugin_submissions']
+            check(type(accepted) is int and 33 <= accepted <= dg, 'invalid NVMTL submit tally')
             exact(summary, dict(counters, target=TARGET, paired_radv=True, verified_buffers=33,
+                                plugin_submissions=accepted,
                                 precompiled=mode == 'precompiled'))
         previous = end
         operations += gfx+comp

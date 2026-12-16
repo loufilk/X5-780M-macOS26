@@ -194,6 +194,15 @@ static id<MTLRenderPipelineState> x5Pipeline(id<MTLDevice> gpu){
     return [gpu newRenderPipelineStateWithDescriptor:p error:&err];
 }
 #include "X5Progress.h"
+#include "X5Provider.h"
+typedef void (*X5ReadCommands)(uint64_t *,uint64_t *,uint64_t *);
+static X5ReadCommands x5Read;
+static X5Commands x5Origin,x5Recent;
+static X5Commands x5Sample(X5ReadCommands fn){
+    X5Commands a={0};
+    fn(&a.begun,&a.submitted,&a.abandoned);
+    return a;
+}
 typedef int (*X5Meter)(uint64_t *,uint32_t);
 static X5Meter x5Meter;
 static uint64_t x5First[X5_PROGRESS_LEN],x5Last[X5_PROGRESS_LEN];
@@ -204,12 +213,20 @@ static int x5Complete(id<MTLCommandBuffer> cb){
     if(!done)return 8;
     [cb addCompletedHandler:^(id<MTLCommandBuffer> completed){dispatch_semaphore_signal(done);}];
     uint64_t start[X5_PROGRESS_LEN]={0},end[X5_PROGRESS_LEN]={0};
-    if(x5Meter && (x5Meter(start,X5_PROGRESS_LEN) || !x5_progress_follows(x5Last,start)))return 22;
+    X5Commands before={0};
+    if(x5Meter){
+        if(!x5Read || x5Meter(start,X5_PROGRESS_LEN) || !x5_progress_follows(x5Last,start))return 22;
+        before=x5Sample(x5Read);
+        if(!x5_commands_follow(x5Recent,before))return 24;
+    }
     [cb commit];
     if(dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC)))return 9;
     if(cb.status!=MTLCommandBufferStatusCompleted || cb.error)return 10;
     if(x5Meter){
+        X5Commands after=x5Sample(x5Read);
+        if(!x5_one_submit(before,after))return 24;
         if(x5Meter(end,X5_PROGRESS_LEN) || !x5_progress_proves(start,end,2))return 23;
+        x5Recent=after;
         memcpy(x5Last,end,sizeof x5Last);
         ++x5Verified;
     }
@@ -245,7 +262,6 @@ static int x5Compute(id<MTLDevice> gpu){
 #include <dlfcn.h>
 #include <limits.h>
 #include <objc/runtime.h>
-#include "X5Provider.h"
 // A standalone syntax-check build has no associated images and cannot qualify
 // an arbitrary installed provider. The assembly step supplies both digests.
 #ifndef X5_PLUGIN_SHA
@@ -298,6 +314,18 @@ static void *x5Attach(id<MTLDevice> gpu){
         dlclose(handle);
         return NULL;
     }
+    void *account=dlsym(handle,"nvmtl_vk_cmd_counts");
+    if(!account || !dladdr(account,&info) || !info.dli_fname || !realpath(info.dli_fname,resolved) ||
+       strcmp(path,resolved)){
+        dlclose(handle);
+        return NULL;
+    }
+    x5Origin=x5Recent=x5Sample((X5ReadCommands)account);
+    if(!x5_commands_valid(x5Origin)){
+        dlclose(handle);
+        return NULL;
+    }
+    x5Read=(X5ReadCommands)account;
     x5Meter=(X5Meter)symbol;
     memcpy(x5First,a,sizeof x5First);memcpy(x5Last,a,sizeof x5Last);x5Verified=0;
     return handle;
@@ -322,16 +350,18 @@ static int graphics(X5ModeProbe mode){
     int rc=x5Compute(gpu);
     if(!rc)rc=x5Render(gpu,false);
     if(!rc)rc=x5Render(gpu,true);
-    x5Meter=NULL;
+    x5Meter=NULL;x5Read=NULL;
     dlclose(handle);
     if(rc)return rc;
     if(!x5Provider(gpu) || x5Verified!=33)return 21;
+    uint64_t accepted=x5Recent.submitted-x5Origin.submitted;
+    if(accepted<x5Verified || accepted>x5Last[X5_P_GFX]-x5First[X5_P_GFX])return 24;
     printf("{\"target\":\"X5HP4NAG\",\"paired_radv\":true,\"verified_buffers\":%u,"
            "\"epoch\":%llu,\"start\":%llu,\"submitted\":%llu,\"retired\":%llu,"
-           "\"graphics\":%llu,\"compute\":%llu,\"precompiled\":%s}\n",
+           "\"graphics\":%llu,\"compute\":%llu,\"plugin_submissions\":%llu,\"precompiled\":%s}\n",
            x5Verified,x5Last[X5_P_EPOCH],x5First[X5_P_SUBMIT],x5Last[X5_P_SUBMIT],x5Last[X5_P_RETIRED],
            x5Last[X5_P_GFX]-x5First[X5_P_GFX],x5Last[X5_P_COMPUTE]-x5First[X5_P_COMPUTE],
-           x5Precompiled?"true":"false");
+           accepted,x5Precompiled?"true":"false");
     return 0;
 }
 static int x5Render(id<MTLDevice> gpu,bool draw){

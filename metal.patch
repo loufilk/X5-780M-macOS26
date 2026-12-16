@@ -679,9 +679,10 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
 +    result=x5_queue_issue(&si,NULL,fence);
 +    // Publish device loss before another host thread can submit to this queue.
 +    if(result!=VK_SUCCESS)g_state=-1;
++    else g_cmd_submitted++;
      pthread_mutex_unlock(&nvmtl_submit_mutex);
      pt[4] = nvmtl_perf_now();
-     g_cmd_submitted++;
+-    g_cmd_submitted++;
      if (result != VK_SUCCESS) {
 -        g_state = -1;
          nvlog("vk: queue submit -> %d; disabling backend and retaining uncertain in-flight resources", result);
