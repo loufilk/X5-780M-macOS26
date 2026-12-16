@@ -108,3 +108,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R70](docs/R70.md) Rebuild with warnings as errors and ad hoc code pages
 * [R71](docs/R71.md) Verify every linked SHA256 code page
 * [R72](docs/R72.md) Replace build-host paths with a relocatable Vulkan manifest
+* [R73](docs/R73.md) Stage the new driver atomically outside the system
