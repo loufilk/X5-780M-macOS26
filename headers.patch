@@ -1,7 +1,15 @@
 Base-SHA256: 69d0e5855da3029f5baf5b90f63ee87bca9d3515c8689fc5697c429e2b7c1dc4
 --- a/NVMTLObjects.h
 +++ b/NVMTLObjects.h
-@@ -75,7 +75,7 @@
+@@ -5,6 +5,7 @@
+  */
+ 
+ #pragma once
++#include "../../X5Group.h"
+ #import <Foundation/Foundation.h>
+ #import <Metal/Metal.h>
+ #import <IOSurface/IOSurface.h>
+@@ -75,7 +76,7 @@
  @interface NVMTLPointerType : NVMTLType { @public MTLDataType _elem; MTLBindingAccess _access; NSUInteger _align, _size; BOOL _isArgBuf; NVMTLStructType *_elemStruct; } @end
  @interface NVMTLStructMember : NSObject { @public NSString *_name; NSUInteger _offset; MTLDataType _dataType; NSUInteger _argIndex;
    NVMTLStructType *_struct; NVMTLTextureReferenceType *_texRef; NVMTLPointerType *_ptr; } @end
@@ -10,7 +18,7 @@ Base-SHA256: 69d0e5855da3029f5baf5b90f63ee87bca9d3515c8689fc5697c429e2b7c1dc4
    NSUInteger _arrayLength, _bufAlign, _bufSize; MTLDataType _bufDataType; NVMTLStructType *_bufStruct; NVMTLPointerType *_bufPtr;
    MTLTextureType _texType; MTLDataType _texDataType; BOOL _depth; } @end
  @interface NVMTLRenderPipelineReflection : NSObject { @public NSArray *_v, *_f, *_o, *_m; } @end
-@@ -133,10 +133,16 @@
+@@ -133,10 +134,16 @@
    id _reservation;
    NSCondition *_completionCondition;
    dispatch_group_t _callbackGroup, _scheduledGroup;
@@ -27,7 +35,7 @@ Base-SHA256: 69d0e5855da3029f5baf5b90f63ee87bca9d3515c8689fc5697c429e2b7c1dc4
  - (void)nvmtlReserveQueue;
  - (void)nvmtlReleaseReservation;
  - (void)nvmtlRecordWait:(id)event value:(uint64_t)value;
-@@ -144,8 +150,6 @@
+@@ -144,8 +151,6 @@
  - (void)nvmtlSubmitWithEvents;
  - (BOOL)nvmtlAdvancePart;
  - (BOOL)nvmtlSubmitAhead;
@@ -36,7 +44,7 @@ Base-SHA256: 69d0e5855da3029f5baf5b90f63ee87bca9d3515c8689fc5697c429e2b7c1dc4
  - (void)nvmtlFinishCallbacks;
  @end
  @interface NVMTLDepthStencilState : NSObject <MTLDepthStencilState> { @public int _write; int _compare;
-@@ -170,13 +174,13 @@
+@@ -170,13 +175,14 @@
    @public id _ps; NSMutableArray *_vbufs; NSMutableArray *_fbufs;
    MTLPrimitiveType _type; NSUInteger _start, _count, _instances, _baseInstance;
    id _ibuf; NSUInteger _ioff; MTLIndexType _itype; NSInteger _baseVertex;
@@ -49,6 +57,7 @@ Base-SHA256: 69d0e5855da3029f5baf5b90f63ee87bca9d3515c8689fc5697c429e2b7c1dc4
    id _ds; float _bias, _slope, _clamp; BOOL _hasBias;
 -  id _cps; NSMutableArray *_kbufs; MTLSize _grid, _tg; BOOL _isCompute;
 +  id _cps; NSMutableArray *_kbufs; MTLSize _grid, _tg; BOOL _isCompute, _x5ExactThreads;
++  X5Group _x5Dynamic;
  } @end
  @interface NVMTLIndirectCommandBuffer : NSObject <MTLIndirectCommandBuffer> {
    @public NSMutableArray<NVMTLIndirectCommand *> *_cmds; id<MTLDevice> _dev; NSString *_label;

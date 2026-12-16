@@ -16,6 +16,9 @@ def run(base):
     code = ''
     for fn in ('Threads','Threadgroups'):
         code += 'void '+fn+'(MTLSize grid,MTLSize tg)'+body('concurrentDispatch'+fn)+'\n'
+    code += 'void memory(uint64_t len,uint64_t i)'+body('setThreadgroupMemoryLength')+'\n'
+    for snippet in ('_x5Dynamic=o->_x5Dynamic;', '_x5Dynamic=(X5Group){0};'):
+        check(text.count(snippet)==1, 'ICB copy or reset')
     build = ROOT/'build'
     build.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=build) as d:
