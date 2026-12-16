@@ -62,10 +62,18 @@ struct MesHost {
         assert(index==probes && packets==3+index && next==(index?968:8) && read64(v,wb+16)==next);
         assert(v.at(start)==0xc0017900 && v.at(start+4)==0x40+index && v.at(start+8)==0xdeadbeef);
         assert(v.at(start+12)==0xc0033700 && v.at(start+16)==0x00100500);
-        assert(read64(v,start+20)==gpu.fbMcBase+dest && v.at(start+28)==(index?0x6f7a6f7au:0xfeedf00du));
+        const auto va=read64(v,start+20);
+        assert(va==X5_GART_VA+dest && v.at(start+28)==(index?0x6f7a6f7au:0xfeedf00du));
+        const auto pt=read64(regs,(0x1260+0x16f3)*4);
+        assert((pt&4095)==1 && (pt&~4095ull)==gpu.fbPhys+X5_GART_PT);
+        const auto idx=(va-X5_GART_VA)>>12;
+        assert(idx<X5_GART_ENTRIES);
+        const auto pte=read64(v,(pt&~4095ull)-gpu.fbPhys+8*idx);
+        const uint64_t translated=((pte&~4095ull)|(va&4095))-gpu.fbPhys;
+        assert((pte&4095)==0x71 && translated==uint64_t(dest));
         assert(!v.at(dest) && regs.at(scratch*4)==0xcafedead);
         gpu.scratch[index]=regs.at(scratch*4)=v.at(start+8);
-        v.at(dest)=v.at(start+28);++probes;
+        v.at(translated)=v.at(start+28);++probes;
         if(fault==12+probes)v.at(dest)=0;
         if(fault==14+probes)regs.at(scratch*4)=0;
     }
