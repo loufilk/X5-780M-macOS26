@@ -9,7 +9,7 @@ from pins import images
 from mes_replay import compile_mes
 from metal_queue import compile_queue
 
-def bridge(work,include,base,archive,views=False,model=False,edges=False):
+def bridge(work,include,base,archive,views=False,model=False,edges=False,relay=False):
     views=views or model
     dll=work/'b/src/amd/vulkan/vulkan_radeon.dll'
     check(os.name=='nt' and dll.resolve().is_relative_to(work) and digest(dll)==(work/'mock.sha256').read_text().strip(),
@@ -56,6 +56,11 @@ def bridge(work,include,base,archive,views=False,model=False,edges=False):
             if views:
                 check(re.findall(r'X5 pinned grids (\d+)',log)==['2','1']*((gfx+compute)//2),
                       'command and program coverage')
+            if exe.stem=='relay_trial':
+                order=[1,0] if 'X5_RELAY_REVERSE' in options else [0,1]
+                check([e[1] for e in events]==order*6 and all(e[2]==2 for e in events),'producer/consumer order')
+                check(all(any(t==n and end==n for t,end in waits) for n in range(2,13,2)),'missing consumer completion')
+                check('"untouched":true' in log and '"hardware":false' in log,'relay fixture must not execute')
             if exe.stem=='edge_trial':
                 faults=[int(v) for v in re.findall(r'X5 edge rejected (\d+)',log)]
                 check(faults==[528,288,28,140,216,336],'edge fault coverage')
@@ -91,6 +96,16 @@ def bridge(work,include,base,archive,views=False,model=False,edges=False):
             env.update(X5_TRANSFER_VIEWS='1')
         inspect=['-DX5_TRANSFER_INSPECT','-lbcrypt'] if views else []
         if model:inspect+=['-DX5_TRANSFER_MODEL']
+        if relay:
+            check(not views and not edges,'choose a single bridge case')
+            from shaderpack import pack
+            proof=pack(tmp,True)
+            shader=build(ROOT/'native/relay_trial.cpp',['-DX5_DIRECT','-DX5_MOCK'])
+            expected='"relays":6,"indirect":24'
+            forward=case(shader,{'X5_TEST_COMPUTE':'1'},6,6,expected)
+            reverse=case(shader,{'X5_TEST_COMPUTE':'1','X5_RELAY_REVERSE':'1'},6,6,expected)
+            return dict(hardware=False,untouched=True,edge=proof['edge'],relay=proof['relay'],
+                        submits=24,indirect=48,results=dict(graphics=forward,compute=reverse))
         if edges:
             check(not views,'choose a single bridge case')
             env['X5_TRANSFER_VIEWS']='1'
@@ -122,6 +137,6 @@ def bridge(work,include,base,archive,views=False,model=False,edges=False):
         return dict(hardware=False,plugin_submits=70,
                 plugin_pools=dict(allocated_buffers=70,pool_reuses=67,pools_destroyed=3),transport='RADV to replayed client and queues',results=result)
 if __name__=='__main__':
-    check(len(sys.argv)>=5 and sys.argv[5:] in ([],['--views'],['--model'],['--edges']),'invalid bridge arguments')
+    check(len(sys.argv)>=5 and sys.argv[5:] in ([],['--views'],['--model'],['--edges'],['--relay']),'invalid bridge arguments')
     print(json.dumps(bridge(*(Path(x).resolve() for x in sys.argv[1:5]),
-                            views=sys.argv[5:]==['--views'],model=sys.argv[5:]==['--model'],edges=sys.argv[5:]==['--edges'])))
+                            views=sys.argv[5:]==['--views'],model=sys.argv[5:]==['--model'],edges=sys.argv[5:]==['--edges'],relay=sys.argv[5:]==['--relay'])))

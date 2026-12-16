@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: MIT
-// Windows proprietary Vulkan, offscreen. No hardware-specific command packets.
+// Windows proprietary Vulkan or in-process RADV test harness, offscreen. No hardware-specific command packets.
 #define X5_TRIAL_LIBRARY
 #define X5_EDGES
 #define X5_AIR
+#ifndef X5_MOCK
 #define X5_EDGE_PROOF
+#endif
 #include "../gpu26.cpp"
 #include "RelayTrial.hpp"
+#ifdef X5_MOCK
+int wmain(int argc,wchar_t **argv){
+    try{
+        RelayTrial t;t.open(argc,argv);t.setup();t.link();
+        bool compute=getenv("X5_RELAY_REVERSE")!=nullptr;
+        for(unsigned i=0;i<X5_EDGE_N;i++)t.relay(i,compute);
+        require(t.recorded==6 && t.produced==6 && t.made==24 && t.commands==24,"incomplete mock relay");
+        std::printf("{\"hardware\":false,\"untouched\":true,\"relays\":6,\"indirect\":24}\n");
+#else
 int main(int argc,char **argv){
     try{
         const bool compute=argc==2 && !strcmp(argv[1],"--compute-first");
@@ -25,6 +36,7 @@ int main(int argc,char **argv){
         require(t.produced==6,"incomplete producer test");
         std::printf("{\"engine\":\"%s\",\"records\":48,\"bytes\":%u}\n",
                     t.dedicated()?"compute":"graphics",t.total*t.produced);
+#endif
         return 0;
     }catch(const std::exception &e){std::fprintf(stderr,"%s\n",e.what());return 1;}
 }

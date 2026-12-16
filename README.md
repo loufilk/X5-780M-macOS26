@@ -436,3 +436,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R387](docs/R387.md) Read back GPU-written dispatch arguments on both Phoenix engines
 * [R388](docs/R388.md) Consume Metal-generated indirect dimensions across both physical Vulkan queues
 * [R389](docs/R389.md) Pin dual-engine indirect dispatch in the Darwin render probe
+* [R390](docs/R390.md) Replay ordered producer and consumer submissions through RADV and both kernel rings

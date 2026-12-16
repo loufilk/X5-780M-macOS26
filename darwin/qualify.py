@@ -98,6 +98,15 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
             row=grids['results'][route]
             check((row['graphics'],row['compute'])==commands and row['user_fences']==6 and row['ibs']==12 and
                   row['waits']>=6 and row['pages']>=12 and row['writes']==622,'edge coverage '+route)
+        relay=run('darwin/bridge',[fixture,include,base,archive,'--relay'],structured=True)
+        check(not relay['hardware'] and relay['untouched'] and relay['edge']==grids['edge'] and
+              relay['relay']==edge['proof']['relay']==pair['translation']['relay'] and
+              edge['proof']['relay_source']==pair['translation']['relay_source'] and
+              relay['submits']==24 and relay['indirect']==48,'indirect relay identity')
+        for direction in ('graphics','compute'):
+            row=relay['results'][direction]
+            check(row['graphics']==row['compute']==6 and row['user_fences']==12 and row['ibs']==24 and
+                  row['waits']>=6 and row['pages']>=24 and row['writes']==622,'relay coverage '+direction)
         reference=None
         if hardware:
             run('darwin/reference',['--run-vulkan',include,'--plugin-base',base],['Windows NVMTL C paths matched','verified 2113536 words','Four image cases, 4437 payload bytes, 61099 unchanged bytes'])
@@ -114,10 +123,16 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
             for name,count in [('direct',24),('plugin',78)]:
                 check(physical[name]==[dict(grids=6,variants=24,dispatches=count,positions=9641,
                       bytes=3326976,dedicated=d,grid_sha256=list(digests())) for d in (False,True)],'edge readback '+name)
-            reference=dict(driver='Windows Vulkan',edges=physical,planes=dict(cases=4,bytes=4437,preserved=61099,nvmtl_uploads=12,nvmtl_readbacks=12),plugin_regions=capture['plugin_regions'],plugin_pools=capture['plugin_pools'],plugin_submits=70,soak_words=2113536,per_mode=capture['result'])
+            crossed=run('darwin/relay_run',['--run-vulkan',include],structured=True)
+            check(crossed['module']==relay['relay'] and not crossed['macos_executed'] and
+                  crossed['backend']=='Windows AMD Vulkan' and
+                  crossed['producer']==[dict(engine=e,records=48,bytes=3326976) for e in ('graphics','compute')] and
+                  crossed['crossed']==[dict(producer=e,indirect=24,bytes=3326976,grid_sha256=list(digests()))
+                                       for e in ('graphics','compute')],'indirect relay readback')
+            reference=dict(driver='Windows Vulkan',edges=physical,relay=crossed,planes=dict(cases=4,bytes=4437,preserved=61099,nvmtl_uploads=12,nvmtl_readbacks=12),plugin_regions=capture['plugin_regions'],plugin_pools=capture['plugin_pools'],plugin_submits=70,soak_words=2113536,per_mode=capture['result'])
         return dict(schema=2,macos_executed=False,metal_tools=tools,isa=isa,driver=driver['sha256'],plugin=pair['plugin']['sha256'],
                     exports=driver['exports'],metal_entries=sum(pair['dispatch']['by_scope'].values()),
-                    mock=dict(edges=grids,transfer=transfer,model=model,totals=totals,routes=routes,plugin_pools=bridge['plugin_pools'],plugin_submits=70,aco_records=len(shader['aco']),
+                    mock=dict(edges=grids,relay=relay,transfer=transfer,model=model,totals=totals,routes=routes,plugin_pools=bridge['plugin_pools'],plugin_submits=70,aco_records=len(shader['aco']),
                               fixture_cases=len(vk['passed'])),physical_reference=reference,completed=completed)
 
 if __name__=='__main__':
