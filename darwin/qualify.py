@@ -26,6 +26,8 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
             if structured:return json.loads(result.stdout.strip().splitlines()[-1])
         run('darwin/transport_lock',[darwin,fixture],['2 swaps and 12 wrong symbol classes'])
         run('native/test',markers=['X5 host checks passed','14 cache transactions','8224 threadgroup length','Six 3D reference grids','256 competing cache writes','65536 Metal plane byte faults rejected','352 corruptions rejected','131072 PCI command and 23 BAR layout','704 device binding bit flips','Three stable checkpoints','432 Metal compute argument boundaries','6561 scissor bounds','1836 volume copy shapes','28224 compressed block rectangles','12870 complete slice layouts'])
+        edge=run('darwin/edge',structured=True)
+        check(edge['dispatched'] is False and len(edge['spv'])==64,'offline edge compilation')
         run('native/icb_replay',[base],['540 indirect dispatch shapes','32 indirect memory slots'])
         run('native/firmware',[archive],['60 failures blocked'])
         run('native/startup',[archive,base],['36 negative','909 faults','1789 firmware stops matched, 7156 context mismatches rejected'])

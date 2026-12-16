@@ -454,7 +454,43 @@ static int x5BlitTrial(id<MTLDevice> gpu){
         payload,4*X5_BLIT_LENGTH-payload);
     return 0;
 }
-typedef enum { X5Clear,X5Draw,X5Compute,X5Native,X5Volumes } X5ModeProbe;
+#include "native/X5Edge.h"
+static int x5Edges(id<MTLDevice> gpu){
+    NSError *err=nil;
+    NSString *program=[NSString stringWithUTF8String:x5_edge_source];
+    id<MTLLibrary> lib=[gpu newLibraryWithSource:program options:nil error:&err];
+    if(!lib || err)return 17;
+    id<MTLFunction> fn=[lib newFunctionWithName:@"x5edge"];
+    if(!fn)return 17;
+    id<MTLComputePipelineState> state=[gpu newComputePipelineStateWithFunction:fn error:&err];
+    if(!state || err || state.maxTotalThreadsPerThreadgroup<90)return 18;
+    id<MTLCommandQueue> queue=[gpu newCommandQueue];
+    if(!queue)return 7;
+    unsigned positions=0;
+    for(unsigned i=0;i<X5_EDGE_N;i++)@autoreleasepool {
+        const X5EdgeShape *s=&x5_edge_shapes[i];
+        id<MTLBuffer> data=[gpu newBufferWithLength:X5_EDGE_BYTES options:MTLResourceStorageModeShared];
+        if(!data || !data.contents || data.length<X5_EDGE_BYTES)return 7;
+        memset(data.contents,0xa5,X5_EDGE_BYTES);
+        id<MTLCommandBuffer> cb=[queue commandBuffer];
+        id<MTLComputeCommandEncoder> enc=[cb computeCommandEncoder];
+        if(!enc)return 8;
+        [enc setComputePipelineState:state];
+        [enc setBuffer:data offset:0 atIndex:0];
+        [enc dispatchThreads:MTLSizeMake(s->grid[0],s->grid[1],s->grid[2])
+                threadsPerThreadgroup:MTLSizeMake(s->local[0],s->local[1],s->local[2])];
+        [enc endEncoding];
+        int rc=x5Complete(cb);
+        if(rc)return rc;
+        if(!x5_edge_match(data.contents,X5_EDGE_BYTES,i))return 29;
+        positions+=s->grid[0]*s->grid[1]*s->grid[2];
+    }
+    if(positions!=9641)return 29;
+    printf("{\"metal_3d_grids\":%u,\"positions\":%u,\"checked_bytes\":%u}\n",
+           X5_EDGE_N,positions,X5_EDGE_N*X5_EDGE_BYTES);
+    return 0;
+}
+typedef enum { X5Clear,X5Draw,X5Compute,X5Native,X5Volumes,X5Edges } X5ModeProbe;
 static int graphics(X5ModeProbe mode){
     id<MTLDevice> gpu=nil;
     for(id<MTLDevice> dev in MTLCopyAllDevices()){
@@ -464,16 +500,17 @@ static int graphics(X5ModeProbe mode){
     }
     if(!gpu)return 6;
     if(mode==X5Compute)return x5Compute(gpu);
-    if(mode!=X5Native && mode!=X5Volumes)return x5Render(gpu,mode==X5Draw);
+    if(mode!=X5Native && mode!=X5Volumes && mode!=X5Edges)return x5Render(gpu,mode==X5Draw);
     // Check the already loaded sibling before and after using the same device.
     id<MTLCommandQueue> bootstrap=[gpu newCommandQueue];
     if(!bootstrap || !x5Provider(gpu))return 21;
     void *handle=x5Attach(gpu);
     if(!handle)return 22;
     const bool volume=mode==X5Volumes;
-    int rc=volume?x5BlitTrial(gpu):x5Compute(gpu);
-    if(!rc && !volume)rc=x5Render(gpu,false);
-    if(!rc && !volume)rc=x5Render(gpu,true);
+    const bool edges=mode==X5Edges;
+    int rc=edges?x5Edges(gpu):volume?x5BlitTrial(gpu):x5Compute(gpu);
+    if(!rc && mode==X5Native)rc=x5Render(gpu,false);
+    if(!rc && mode==X5Native)rc=x5Render(gpu,true);
     if(!x5NoRefusals(x5Failures) && !rc)rc=25;
     uint64_t current[X5_BIND_LEN]={0};
     if(!rc && (!x5Identity || x5Identity(current,X5_BIND_LEN) || !x5_binding_same(x5Pinned,current) ||
@@ -481,7 +518,7 @@ static int graphics(X5ModeProbe mode){
     x5Meter=NULL;x5Read=NULL;x5Failures=NULL;x5Identity=NULL;
     dlclose(handle);
     if(rc)return rc;
-    if(!x5Provider(gpu) || x5Verified!=(volume?4u:33u))return 21;
+    if(!x5Provider(gpu) || x5Verified!=(edges?X5_EDGE_N:volume?4u:33u))return 21;
     uint64_t accepted=x5Recent.submitted-x5Origin.submitted;
     if(accepted<x5Verified || accepted>x5Last[X5_P_GFX]-x5First[X5_P_GFX])return 24;
     printf("{\"target\":\"X5HP4NAG\",\"paired_radv\":true,\"verified_buffers\":%u,"
@@ -719,6 +756,7 @@ int main(int argc,const char **argv){
         x5Precompiled=true;
         return graphics(X5Native);
     }}
+    if(argc==2 && !strcmp(argv[1],"--metal-edges")){@autoreleasepool{return graphics(X5Edges);}}
     if(argc==2 && !strcmp(argv[1],"--metal-volume")){@autoreleasepool{return graphics(X5Volumes);}}
     if(argc==2 && !strcmp(argv[1],"--native")){@autoreleasepool{return graphics(X5Native);}}
     if(argc==2 && !strcmp(argv[1],"--panel-clock"))return primarySchedule();
