@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-TOOLS = {'X5Power': ['Foundation','IOKit'], 'X5Peer': [], 'X5Sound': ['Foundation','CoreAudio','AVFoundation']}
+TOOLS = {'X5Power': ['Foundation','IOKit'], 'X5Peer': [], 'X5VideoCaps': ['VideoToolbox','CoreMedia','CoreFoundation'], 'X5Sound': ['Foundation','CoreAudio','AVFoundation']}
 
 
 def build(sdk, output, name):
