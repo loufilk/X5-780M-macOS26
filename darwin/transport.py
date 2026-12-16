@@ -22,6 +22,7 @@ def run(tree,nullarc):
         core=d/'ac_darwin_kext.c'
         test(HERE/'engines.c',d/'ac_darwin_sync.c')
         test(HERE/'payloads.c',d/'ac_darwin_sync.c')
+        test(HERE/'thread_sync.c',d/'ac_darwin_sync.c')
         test(d/'test/acd_budget_test.c')
         test(d/'test/acd_kext_test.c',core)
         test(nullarc/'tests/test_mesa_phx_topology.c',core)
