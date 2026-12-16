@@ -134,7 +134,7 @@ struct PhxBringup {
     uint32_t versionReply=1;
     uint32_t reject=0,drop=0,enableReply=1,queries=0;
     uint32_t rejection=0x104;
-    uint64_t pspStop=0;
+    uint64_t pspStop=0,tmrStop=0;
     unsigned ringControlWrites=0;
     bool createTimeout=false;
     uint32_t control=PHX_MBOX_TOS_READY;
@@ -151,6 +151,11 @@ struct PhxBringup {
     unsigned bootProperty=0,mesProperty=0;
     bool registryOnline=true;
     void setProperty(const char *name,uint64_t value,unsigned width){
+        if(!strcmp(name,"phx-x5-tmr-stop")){
+            assert(width==64 && value && !tmrStop);
+            tmrStop=value;
+            return;
+        }
         if(!strcmp(name,"phx-x5-psp-stop")){
             assert(width==64 && value && !pspStop);
             pspStop=value;

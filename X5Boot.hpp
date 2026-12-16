@@ -12,6 +12,16 @@ inline uint64_t pspStop(uint64_t epoch, unsigned ordinal, uint32_t status) {
 inline uint32_t pspFailure(uint64_t record, uint64_t epoch, unsigned ordinal) {
     return record && record==pspStop(epoch,ordinal,uint32_t(record)) ? uint32_t(record) : 0;
 }
+// Record a completed TOC size disagreement separately from a PSP error.
+// Zero bytes is meaningful, so the nonzero wake is the validity marker.
+inline uint64_t tmrStop(uint64_t epoch, uint32_t bytes) {
+    return epoch && epoch<=0x7fffffffu && bytes!=X5_TMR_LEN ? (epoch<<32)|bytes : 0;
+}
+inline bool tmrMismatch(uint64_t record,uint64_t epoch,uint32_t &bytes) {
+    if(!record || record!=tmrStop(epoch,uint32_t(record)))return false;
+    bytes=uint32_t(record);
+    return true;
+}
 inline bool pspWords(const uint64_t *in,uint32_t count,uint32_t *out) {
     if(!in || !out || count!=7)return false;
     for(unsigned i=0;i<7;i++)if(in[i]>UINT32_MAX)return false;

@@ -82,8 +82,13 @@ int main(){
         assert(!BootClient(c,r).start(set));
         assert(r.last==PHXN_SEL_DBG_PSP_RAW && r.loads==0 && r.chunks==1);
         assert(!g.pspStop && g.posted==1 && !g.tmrSetUp && !g.tmrSize && !g.x5Start.ready());
+        uint32_t bytes=123;
+        assert(!x5::tmrMismatch(g.tmrStop,g.x5Epoch()+1,bytes) && bytes==123);
+        assert(x5::tmrMismatch(g.tmrStop,g.x5Epoch(),bytes) && bytes==size);
         assert(g.x5Start.step()==x5::Startup::Step::Failed && !g.x5Fw.sealed());
     }
+    assert(!x5::tmrStop(0,0) && !x5::tmrStop(1,X5_TMR_LEN) && !x5::tmrStop(0x80000000ull,2));
+    assert(x5::tmrStop(0x7fffffffu,UINT32_MAX)==INT64_MAX);
     for (unsigned i = 0; i <= 25; ++i) {
         PhxBringup g(aperture);
         Receipt r{};
@@ -97,7 +102,7 @@ int main(){
         if (i == 25) g.enableReply = 0;
         const bool ok = BootClient(channel, r).start(set,g.x5Epoch());
         assert(channel.calls == r.calls && channel.client.routed==r.calls && !g.mailbox.held);
-        assert(g.x5Fw.sealed() == ok);
+        assert(g.x5Fw.sealed() == ok && !g.tmrStop);
         if(ok)assert(g.bootProperty==X5_COMPLETE);
         if(i>=4 && i<=23){
             const auto stop=g.pspStop, epoch=g.x5Epoch();
@@ -144,7 +149,7 @@ int main(){
         g.reject=n;
         assert(!BootClient(c,r).start(set));
         assert(r.command==n && r.transport==kIOReturnTimeout);
-        assert(!g.pspStop && !g.x5Fw.sealed() && g.posted==n && !g.x5Start.command());
+        assert(!g.pspStop && !g.tmrStop && !g.x5Fw.sealed() && g.posted==n && !g.x5Start.command());
     }
     assert(!x5::pspStop(0,1,1) && !x5::pspStop(0x800000,1,1));
     assert(!x5::pspStop(1,0,1) && !x5::pspStop(1,21,1) && !x5::pspStop(1,1,0));
