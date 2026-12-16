@@ -11,7 +11,10 @@ static uint64_t reply[4];
 static unsigned length=4;
 static int call(void *opaque,uint32_t sel,const uint64_t *si,uint32_t ns,const void *in,size_t bytes,
                 uint64_t *so,uint32_t *nout,void *out,size_t *os){
-    assert(sel==ACD_SEL_BO_CREATE && in && bytes==sizeof(struct n48n_gem_create_in));
+    if(sel==ACD_SEL_BO_IMPORT_HOST) {
+        assert(ns==4 && si[0]==0x100000000ull && si[1]==8192 && !si[2] && !si[3]);
+        assert(!bytes && !in);
+    } else assert(sel==ACD_SEL_BO_CREATE && in && bytes==sizeof(struct n48n_gem_create_in));
     assert(*nout==4);
     memcpy(so,reply,sizeof(reply));*nout=length;
     return 0;
@@ -48,10 +51,33 @@ static void allocations(struct acd_kext *k){
     assert(acd_kext_bo_create(k,&in,&out)==-EINVAL);
     printf("%u malformed allocation fields, 4 truncated responses and 2 invalid sizes rejected\n",rejected);
 }
+static void imports(struct acd_kext *k){
+    struct acd_bo_imported out={0};
+    void *host=(void *)(uintptr_t)0x100000000ull;
+    const uint64_t expected[]={1,8192,0,0};
+    memcpy(reply,expected,sizeof(reply));
+    assert(!acd_kext_bo_import_host(k,host,8192,&out));
+    reply[3]=N48N_PLACED_HOST_IMPORT;
+    assert(!acd_kext_bo_import_host(k,host,8192,&out));
+    assert(out.handle==1 && out.size==8192 && out.bits==N48N_PLACED_HOST_IMPORT);
+    for(unsigned i=0;i<4;++i){
+        memcpy(reply,expected,sizeof(reply));
+        reply[i]|=1ull<<40;
+        assert(acd_kext_bo_import_host(k,host,8192,&out)==-EIO);
+        assert(out.handle==1 && out.size==8192 && !out.gpu_va && out.bits==N48N_PLACED_HOST_IMPORT);
+    }
+    assert(acd_kext_bo_import_host(k,NULL,8192,&out)==-EINVAL);
+    assert(acd_kext_bo_import_host(k,host,0,&out)==-EINVAL);
+    assert(acd_kext_bo_import_host(k,(char *)host+1,8192,&out)==-EINVAL);
+    assert(acd_kext_bo_import_host(k,host,8193,&out)==-EINVAL);
+    assert(acd_kext_bo_import_host(k,(void *)(UINTPTR_MAX-4095),8192,&out)==-EINVAL);
+    puts("Validated pinned and generic host import responses, rejected nine inconsistencies");
+}
 int main(void){
     const struct acd_kext_ops ops={.call=call};
     struct acd_kext *k=acd_kext_create(&ops,NULL);
     assert(k);
     allocations(k);
+    imports(k);
     acd_kext_destroy(k);
 }

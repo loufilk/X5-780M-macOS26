@@ -1,0 +1,24 @@
+SPDX-License-Identifier: MIT
+Downstream X5 compatibility delta. Keep source notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -344,6 +344,9 @@
+ int
+ acd_kext_bo_import_host(struct acd_kext *k, void *host, uint64_t size, struct acd_bo_imported *out)
+ {
++   const uintptr_t start = (uintptr_t)host;
++   if (!k || !host || !size || !out || ((start | size) & 4095) || size > UINTPTR_MAX - start)
++      return -EINVAL;
+    /* [0] host va [1] size [2] flags 0 [3] GPU VA 0: no map at import (GemVa MAP does it, at the VA RADV's manager chose) */
+    const uint64_t sin[4] = {(uint64_t)(uintptr_t)host, size, 0, 0};
+    uint64_t sout[4] = {0};
+@@ -353,6 +356,9 @@
+    if (r)
+       return r;
+    if (nout != 4 || sout[0] == 0 || sout[0] >= N48N_MAX_BOS)
++      return -EIO;
++   /* Phoenix returns zero here, the generic ABI marks host imports. */
++   if (sout[1] != size || sout[2] != 0 || (sout[3] && sout[3] != N48N_PLACED_HOST_IMPORT))
+       return -EIO;
+    out->handle = (uint32_t)sout[0];
+    out->size = sout[1];

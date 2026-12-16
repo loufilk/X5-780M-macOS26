@@ -255,3 +255,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R214](docs/R214.md) Build a fixed scheduler executable alongside the Darwin clients
 * [R215](docs/R215.md) Record a bounded scheduler handoff receipt after both probes
 * [R216](docs/R216.md) Check the exact Darwin allocation before publishing a BO
+* [R217](docs/R217.md) Validate host-memory imports before exposing the RADV view
