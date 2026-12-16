@@ -16,7 +16,7 @@ typedef uint32_t mach_port_t;
 #include "MetalTypes.inc"
 #define NVMTL_WSEQ_BLIND 0xffffffffu
 #define F(name) static PFN_vk##name pvk##name
-F(QueueSubmit);F(EndCommandBuffer);F(CreateFence);F(DestroyFence);F(WaitForFences);
+F(QueueBindSparse);F(QueueSubmit);F(EndCommandBuffer);F(CreateFence);F(DestroyFence);F(WaitForFences);
 F(CmdWriteTimestamp);F(CmdPipelineBarrier);F(GetQueryPoolResults);F(DestroyQueryPool);
 #undef F
 static VkDevice g_dev;
@@ -166,7 +166,7 @@ int x5_plugin_submit(VkDevice dev,VkQueue queue,VkCommandBuffer command,PFN_vkGe
     if(!dev || !queue || !command || !gdpa || g_state!=1)return -1;
     g_dev=dev;g_queue=queue;
 #define BIND(name) do { pvk##name=(PFN_vk##name)gdpa(dev,"vk" #name); if(!pvk##name)return -1; } while(0)
-    BIND(QueueSubmit);BIND(EndCommandBuffer);BIND(CreateFence);BIND(DestroyFence);
+    BIND(QueueBindSparse);BIND(QueueSubmit);BIND(EndCommandBuffer);BIND(CreateFence);BIND(DestroyFence);
     BIND(WaitForFences);BIND(CmdPipelineBarrier);BIND(CmdWriteTimestamp);
     BIND(GetQueryPoolResults);BIND(DestroyQueryPool);
 #undef BIND
