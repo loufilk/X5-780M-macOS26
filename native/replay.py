@@ -14,8 +14,9 @@ PORT+=['rawFence', 'queueFence', 'adoptQueue']
 
 PORT+=['ringPut', 'gpuSubmit', 'gpuRetired', 'gpuRetiredLocked']
 
+PORT+=['mesState']
 CLIENT=['ibCovered','doSubmit','retireFences','doWaitSeq']
-def method(text,key,owner='PhxBringup'):
+def method(text,key,owner="PhxBringup"):
     pattern=r'^(?:IOReturn|void|bool|uint32_t|uint64_t) '+owner+'::'+key+r'\([^;{]*?\)(?: const)? \{.*?^\}'
     matches=re.findall(pattern,text,re.M|re.S)
     check(len(matches)==1,'kernel method '+key)

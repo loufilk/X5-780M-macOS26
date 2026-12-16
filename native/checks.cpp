@@ -7,6 +7,7 @@
 #include "X5Progress.h"
 #include "X5Gart.h"
 #include "X5Mes.h"
+#include "X5MesOwner.hpp"
 int main(){
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
@@ -91,6 +92,15 @@ int main(){
         assert(!x5_mes_room(UINT32_MAX,UINT64_MAX,256,8));
         assert(x5_mes_done(1,1,1) && !x5_mes_done(1,0x100000001ull,1) &&
                !x5_mes_done(1,1,0x100000001ull) && !x5_mes_done(1,1,2));
+    }
+    {
+        int a=0,b=0;
+        x5::MesOwner session;
+        assert(!session.begin(nullptr) && session.begin(&a) && !session.begin(&b));
+        session.release(&a);session.finish();
+        assert(session.state()==X5_INTERRUPTED && !session.begin(&b));
+        session.reset();assert(session.begin(&b));session.finish();session.release(&b);
+        assert(session.state()==X5_COMPLETE && !session.begin(&a));
     }
     puts("X5 host checks passed");
 }

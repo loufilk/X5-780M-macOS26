@@ -12,6 +12,7 @@
 #include "PhxNativeABI.h"
 #include "PhxRange.h"
 #include "X5Boot.hpp"
+#include "X5MesOwner.hpp"
 #include "X5Queues.hpp"
 #include "PhxGpuQueue.h"
 #include "X5Phoenix.hpp"
@@ -76,6 +77,7 @@ struct PhxBringup {
     uint32_t reject=0,drop=0,enableReply=1,queries=0;
     bool createTimeout=false;
     uint32_t control=PHX_MBOX_TOS_READY;
+    x5::MesOwner x5Mes;
     x5::Startup x5Start;
     x5::Queues x5Queues;
     bool x5Current(X5Layout &v)const{
@@ -253,9 +255,20 @@ int main(){
     for(unsigned i=0;i<2;i++){
         PhxBringup g(aperture);
         if(i){g.queries=127;g.fbPhys+=0x200000000ull;g.fbMcBase+=0x100000000ull;}
+        uint64_t state[X5_MES_WORDS]{};
+        assert(g.mesState(&g,1,state)==kIOReturnNotReady);
         assert(boot(g,input,i)==kIOReturnSuccess);
+        assert(!g.mesState(&g,0,state) && x5_mes_state(state,1,X5_IDLE,0));
+        assert(g.mesState(&g,2,state)==kIOReturnNotReady);
+        assert(!g.mesState(&g,1,state) && x5_mes_state(state,1,X5_RESERVED,0));
+        assert(g.mesState(&input,1,state)==kIOReturnExclusiveAccess);
+        g.x5Mes.release(&input);
+        assert(g.x5Mes.held(&g));
         assert(!g.mailbox.held);
         queues(g,i);
+        g.x5Mes.release(&g);
+        assert(!g.mesState(&g,0,state) && x5_mes_state(state,1,X5_COMPLETE,3));
+        assert(g.mesState(&g,1,state)==kIOReturnNotReady);
         clientTest(g,i);
     }
     puts("Posted and inspected both kernel PM4 routes, wrap and out-of-order retirement");
