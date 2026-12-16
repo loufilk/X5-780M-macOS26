@@ -5,9 +5,13 @@
 #include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
-struct core { pthread_mutex_t bo_lock; struct acd_kext *kext; };
-typedef struct device { bool host_bo; struct core *core; } *acd_device_handle;
-typedef struct buffer { uint32_t handle, cpu_refs; size_t cpu_size; uint64_t size; void *cpu; } *amdgpu_bo_handle;
+#include <stdlib.h>
+struct core { pthread_mutex_t bo_lock; struct acd_kext *kext; struct amdgpu_bo *bos[N48N_MAX_BOS]; };
+typedef struct acd_device { bool host_bo; struct core *core; } *acd_device_handle;
+typedef struct amdgpu_bo { bool userptr; uint32_t handle, cpu_refs; size_t cpu_size; uint64_t size; void *cpu; } *amdgpu_bo_handle;
+static struct core *live;
+static struct amdgpu_bo *replacement;
+static unsigned released;
 static size_t span=4096;
 static unsigned opened,closed;
 static char memory[16384];
@@ -18,13 +22,27 @@ int acd_kext_bo_map(struct acd_kext *k,uint32_t handle,void **addr,size_t *n) {
 }
 int acd_kext_bo_unmap(struct acd_kext *k,uint32_t handle,void *addr) {
    assert(handle==3 && addr==memory);
+   if (live) {
+      assert(!pthread_mutex_trylock(&live->bo_lock));
+      assert(!live->bos[3]);
+      pthread_mutex_unlock(&live->bo_lock);
+   }
    closed++;return 0;
+}
+int acd_kext_bo_free(struct acd_kext *k, uint32_t handle) {
+   assert(handle==3 && live && !pthread_mutex_trylock(&live->bo_lock));
+   assert(!live->bos[3]);
+   live->bos[3]=replacement;
+   pthread_mutex_unlock(&live->bo_lock);
+   released++;
+   return 0;
 }
 #include "cpumap.inc"
 int main(void) {
    struct core c={.bo_lock=PTHREAD_MUTEX_INITIALIZER};
-   struct device dev={.core=&c};
-   struct buffer bo={.handle=3,.size=8192};
+   struct acd_device dev={.core=&c};
+   struct amdgpu_bo bo={.handle=3,.size=8192};
+   c.bos[3]=&bo;
    void *p=&bo;
    for(span=4096;span<=16384;span*=4){
       assert(acd_bo_cpu_map(&dev,&bo,&p)==-EIO);
@@ -39,6 +57,23 @@ int main(void) {
    assert(!bo.cpu_refs && opened==3 && closed==2 && bo.cpu==memory);
    bo.cpu_refs=UINT32_MAX;p=NULL;
    assert(acd_bo_cpu_map(&dev,&bo,&p)==-EOVERFLOW && !p && bo.cpu_refs==UINT32_MAX);
+   live=&c;replacement=&bo;
+   for (unsigned i=0;i<2048;i++) {
+      struct amdgpu_bo *dying=calloc(1,sizeof(*dying));
+      assert(dying);
+      *dying=bo;
+      dying->cpu_refs=1;
+      dying->userptr=!!(i&1);
+      c.bos[3]=dying;
+      p=NULL;
+      assert(acd_bo_cpu_map(&dev,&bo,&p)==-EINVAL && !p);
+      assert(acd_bo_cpu_unmap(&dev,&bo)==-EINVAL && bo.cpu_refs==UINT32_MAX);
+      assert(acd_bo_free(&dev,&bo)==-EINVAL && released==i);
+      assert(!acd_bo_free(&dev,dying));
+      assert(c.bos[3]==&bo && released==i+1 && closed==2+(i+2)/2);
+   }
+   live=NULL;
    assert(!pthread_mutex_destroy(&c.bo_lock));
+   puts("2048 immediate BO replacements; native and host-import releases separated");
    puts("CPU cache balanced two size mismatches, shared one map and refused counter overflow");
 }

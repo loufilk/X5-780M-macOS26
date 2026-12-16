@@ -1,0 +1,57 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG Darwin transport. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -979,18 +979,21 @@
+       free(bo);
+       return 0;
+    }
+-   int r = 0;
+-   /* the CPU mapping goes first (contract 3.4); the kext then frees the BO.  A userptr BO's cpu is the caller's own pointer: nothing to unmap. */
+-   if (bo->cpu && !bo->userptr) {
+-      r = acd_kext_bo_unmap(dev->core->kext, bo->handle, bo->cpu);
+-      bo->cpu = NULL;
+-   }
++   /* Detach the exact wrapper under the same lock used by CPU mapping
++    * and metadata. The native client may recycle the number inside BoFree.
++    * Never forward an obsolete handle or hold bo_lock across BoFree. */
+    pthread_mutex_lock(&dev->core->bo_lock);
+-   if (bo->handle < N48N_MAX_BOS && dev->core->bos[bo->handle] == bo)
+-      dev->core->bos[bo->handle] = NULL;
++   const uint32_t handle = bo->handle;
++   if (bo_lookup_locked(dev, handle) != bo) {
++      pthread_mutex_unlock(&dev->core->bo_lock);
++      return -EINVAL;
++   }
++   dev->core->bos[handle] = NULL;
++   void *mapping = bo->userptr ? NULL : bo->cpu;
++   bo->cpu = NULL;
+    pthread_mutex_unlock(&dev->core->bo_lock);
+-   /* The handle may be reused synchronously when the kernel releases it. */
+-   int r2 = acd_kext_bo_free(dev->core->kext, bo->handle);
++   int r = mapping ? acd_kext_bo_unmap(dev->core->kext, handle, mapping) : 0;
++   int r2 = acd_kext_bo_free(dev->core->kext, handle);
+    free(bo);
+    return r2 ? r2 : r;
+ }
+@@ -1004,7 +1007,8 @@
+    }
+    /* Map once per BO, cache pointer and size, reference-count map/unmap (contract 3.4). */
+    pthread_mutex_lock(&dev->core->bo_lock);
+-   int r = bo->cpu_refs == UINT32_MAX ? -EOVERFLOW : 0;
++   int r = bo_lookup_locked(dev, bo->handle) != bo ? -EINVAL :
++           bo->cpu_refs == UINT32_MAX ? -EOVERFLOW : 0;
+    if (!r && !bo->cpu) {
+       void *addr = NULL;
+       size_t size = 0;
+@@ -1033,6 +1037,10 @@
+       return 0;
+    /* The mapping stays cached until BoFree (acd_bo_free unmaps it first). */
+    pthread_mutex_lock(&dev->core->bo_lock);
++   if (bo_lookup_locked(dev, bo->handle) != bo) {
++      pthread_mutex_unlock(&dev->core->bo_lock);
++      return -EINVAL;
++   }
+    if (bo->cpu_refs)
+       bo->cpu_refs--;
+    pthread_mutex_unlock(&dev->core->bo_lock);

@@ -30,9 +30,10 @@ def run(tree,nullarc):
         end=text.index('static int\nacd_cmd_ctx(',start)
         (tmp/'transaction.inc').write_text(text[start:end])
         test(HERE/'transaction.c',core,d/'ac_darwin_sync.c')
-        start=text.index('int\nacd_bo_cpu_map(')
+        lookup=text[text.index('static struct amdgpu_bo *\nbo_lookup_locked('):text.index('/* ---- DRM_AMDGPU_')]
+        start=text.index('int\nacd_bo_free(')
         end=text.index('/* has_userptr',start)
-        (tmp/'cpumap.inc').write_text(text[start:end])
+        (tmp/'cpumap.inc').write_text(lookup+text[start:end])
         test(HERE/'cpumap.c')
         text=(d/'ac_darwin_iokit.c').read_text()
         start=text.index('static int\nx5_unique_service(')
