@@ -406,3 +406,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R357](docs/R357.md) Check every recorded PM4 grid for gaps and overlapping edge regions
 * [R358](docs/R358.md) Bind each edge pipeline to its actual mapped ACO program bytes
 * [R359](docs/R359.md) Test PM4 geometry and shader identity without relying on the outer digest
+* [R360](docs/R360.md) Qualify the same 3D kernel through translation, packet replay and hardware readback

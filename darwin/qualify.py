@@ -84,6 +84,17 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
               all(entry['writes']==622 for entry in routes.values()),'unexpected bridge coverage')
         check(all(pair['translation'][key]==shader['translation'][key] for key in ('source','vert','frag','comp')),
               'fixture shader identity')
+        grids=run('darwin/bridge',[fixture,include,base,archive,'--edges'],structured=True)
+        check(not grids['hardware'] and grids['untouched'] and
+              grids['edge']==edge['proof']['edge']==pair['translation']['edge'] and
+              edge['proof']['table']==pair['translation']['table'] and
+              edge['proof']['edge_source']==pair['translation']['edge_source'] and
+              grids['submits']==12 and grids['dispatches']==156 and grids['programs']==21 and
+              grids['bindings']==48 and grids['positions']==19282 and grids['rejected']==3072,'edge bridge')
+        for route,commands in [('common',(6,0)),('dedicated',(0,6))]:
+            row=grids['results'][route]
+            check((row['graphics'],row['compute'])==commands and row['user_fences']==6 and row['ibs']==12 and
+                  row['waits']>=6 and row['pages']>=12 and row['writes']==622,'edge coverage '+route)
         reference=None
         if hardware:
             run('darwin/reference',['--run-vulkan',include,'--plugin-base',base],['Windows NVMTL C paths matched','verified 2113536 words','Four image cases, 4437 payload bytes, 61099 unchanged bytes'])
@@ -92,10 +103,16 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
                   capture['direct_control'] and all(capture['translation'][k]==pair['translation'][k]
                   for k in ('source','vert','frag','comp')),'hardware/reference mismatch')
             check(capture['plugin_pools']==bridge['plugin_pools'],'reference pool coverage')
-            reference=dict(driver='Windows Vulkan',planes=dict(cases=4,bytes=4437,preserved=61099,nvmtl_uploads=12,nvmtl_readbacks=12),plugin_regions=capture['plugin_regions'],plugin_pools=capture['plugin_pools'],plugin_submits=70,soak_words=2113536,per_mode=capture['result'])
+            physical=run('darwin/edge_run',['--run-vulkan',include,'--plugin-base',base],structured=True)
+            check(physical['spv']==grids['edge'] and not physical['macos_executed'] and
+                  physical['backend']=='Windows Vulkan','edge profile')
+            for name,count in [('direct',24),('plugin',78)]:
+                check(physical[name]==[dict(grids=6,variants=24,dispatches=count,positions=9641,
+                      bytes=3326976,dedicated=d) for d in (False,True)],'edge readback '+name)
+            reference=dict(driver='Windows Vulkan',edges=physical,planes=dict(cases=4,bytes=4437,preserved=61099,nvmtl_uploads=12,nvmtl_readbacks=12),plugin_regions=capture['plugin_regions'],plugin_pools=capture['plugin_pools'],plugin_submits=70,soak_words=2113536,per_mode=capture['result'])
         return dict(schema=2,macos_executed=False,metal_tools=tools,isa=isa,driver=driver['sha256'],plugin=pair['plugin']['sha256'],
                     exports=driver['exports'],metal_entries=sum(pair['dispatch']['by_scope'].values()),
-                    mock=dict(transfer=transfer,model=model,totals=totals,routes=routes,plugin_pools=bridge['plugin_pools'],plugin_submits=70,aco_records=len(shader['aco']),
+                    mock=dict(edges=grids,transfer=transfer,model=model,totals=totals,routes=routes,plugin_pools=bridge['plugin_pools'],plugin_submits=70,aco_records=len(shader['aco']),
                               fixture_cases=len(vk['passed'])),physical_reference=reference,completed=completed)
 
 if __name__=='__main__':
