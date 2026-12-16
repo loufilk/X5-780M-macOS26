@@ -15,4 +15,7 @@ def run():
         exe=Path(d)/('checks.exe' if os.name=='nt' else 'checks')
         subprocess.run([*cmd,HERE/'checks.cpp','-o',exe],cwd=d,env=env,timeout=100,check=True)
         subprocess.run([exe],cwd=d,env=env,timeout=60,check=True)
+        cache=Path(d)/('store.exe' if os.name=='nt' else 'store')
+        subprocess.run([*cmd,HERE/'store_files.cpp','-o',cache],cwd=d,env=env,timeout=100,check=True)
+        subprocess.run([cache],cwd=d,env=env,timeout=60,check=True)
 if __name__=='__main__':run()

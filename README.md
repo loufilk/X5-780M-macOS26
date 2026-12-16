@@ -378,3 +378,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R329](docs/R329.md) Exercise cloned RADV providers with two concurrent threads
 * [R330](docs/R330.md) Pin both rebuilt RADV transports and verify linked implementations
 * [R331](docs/R331.md) Publish Metal translation entries with same-directory atomic replacement
+* [R332](docs/R332.md) Use one store path for AIR and Metal shader cache variants
