@@ -37,7 +37,9 @@ struct PhxBringup:IOService {
 };
 #include "Service.inc"
 static unsigned rejected,accepted;
-static void attempt(IOPCIDevice &dev,bool allow=false,IOService *other=nullptr){
+static void attempt(IOPCIDevice &dev,bool allow=false,IOService *other=nullptr,unsigned writes=0){
+    const auto before=dev.cmd;
+    dev.props.clear();
     PhxBringup driver;
     auto *provider=other?other:&dev;
     assert(driver.start(provider)==allow);
@@ -46,10 +48,13 @@ static void attempt(IOPCIDevice &dev,bool allow=false,IOService *other=nullptr){
         assert(driver.props.at("phx-x5-layout")==X5_LAYOUT_V1);
         assert(driver.props.at("phx-x5-plan")==X5_PLAN_VERSION);
         assert(!driver.props.at("phx-x5-queues-ready") && !driver.props.at("phx-x5-startup"));
-        assert(driver.hdpFlushDword==0x400);
+        assert(driver.hdpFlushDword==0x400 && dev.props.at("VRAM,totalMB")==256);
+        assert(sim.configWrites==((before&4)?0u:1u));
+        assert(driver.props.at("phx-pci-cmd-before")==before && driver.props.at("phx-pci-cmd-after")==dev.cmd);
         driver.stop(provider);driver.stop(provider);++accepted;
     }else{
-        assert(!sim.published && !sim.events && !sim.configWrites);
+        assert(!sim.published && !sim.events && sim.configWrites==writes);
+        assert(dev.cmd==before && !dev.props.count("model") && !dev.props.count("VRAM,totalMB"));
         ++rejected;
     }
     driver.free();dev.balanced();
@@ -87,5 +92,11 @@ int main(){
     }
     // All three snapshots must agree before changing the PCI command word.
     for(unsigned i=1;i<=9;i++){sim.badRead=i;attempt(d);}
+    sim.noTimer=true;attempt(d);
+    sim.blackout=true;attempt(d,false,nullptr,1);
+    for(unsigned i=10;i<=12;i++){sim.badRead=i;attempt(d,false,nullptr,2);}
+    sim.badPm=true;attempt(d,false,nullptr,2);
+    d.cmd=6;sim.badPm=true;attempt(d);
+    d.cmd=2;
     printf("%u PCI service starts, %u rejected, balanced mappings and locks, hardware writes 0\n",accepted,rejected);
 }
