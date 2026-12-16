@@ -6,7 +6,7 @@ extern "C" int x5_mes_entry(int,char **);
 struct MesHost {
     PhxBringup &gpu;
     Memory regs{0x10000*4};
-    unsigned fault=0;
+    unsigned fault=0,bursts=0;
     unsigned packets=0,probes=0,adoptions=0,writes=0,closed=0;
     explicit MesHost(PhxBringup &g):gpu(g){}
     void scheduler(uint64_t next){
@@ -76,6 +76,7 @@ struct MesHost {
             else if(in[0]==0x1260+0x16ab+17)regs.at((0x1260+0x16bd+17)*4)=1;
             out[0]=regs.at(in[0]*4)=fault==4 && in[0]==0xc807?0:uint32_t(in[1]);++writes;return 0;
         case 109:
+            assert(false && "unexpected single dword upload");
             assert(n==2 && in[0]>=X5_GART_PT && in[0]<0x2590000 && in[1]<=UINT32_MAX);
             g.fbAper->at(in[0])=uint32_t(in[1]);++writes;return 0;
         case 110:
@@ -107,8 +108,17 @@ extern "C" int IOConnectCallScalarMethod(unsigned conn,unsigned sel,const uint64
     return activeHost->scalar(sel,in,n,out,size);
 }
 extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in,unsigned n,
-                                   const void *,size_t,uint64_t *,unsigned *,void *out,size_t *size){
+                                   const void *data,size_t length,uint64_t *,unsigned *,void *out,size_t *size){
     assert(activeHost && conn==1 && activeHost->gpu.x5Mes.held(activeHost));
+    if(sel==X5_SEL_MES_DATA){
+        assert(n==2 && in[0]==X5_MES_V1 && length>0 && length<=1024 && !out && !size);
+        auto &h=*activeHost;
+        auto r=h.gpu.mesUpload(&h,in[1],data,uint32_t(length));
+        if(r)fprintf(stderr,"MES write rejected offset %llu size %u\\n",
+                     (unsigned long long)in[1],unsigned(length));
+        ++h.bursts;h.writes+=unsigned(length/4);
+        return r;
+    }
     assert((sel==2 && n==3) || (sel==102 && n==2));
     assert(*size==in[1]*4 && *size<=16);
     if(sel==2)memcpy(out,&activeHost->regs.at(in[0]*4),*size);

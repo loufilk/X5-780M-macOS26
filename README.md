@@ -194,3 +194,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R156](docs/R156.md) Fail at the first missing MES proof under sixteen isolated faults
 * [R157](docs/R157.md) Serialize setup writes and queue adoption against the reserved client
 * [R158](docs/R158.md) Add a bounded upload channel for contiguous MES initialization data
+* [R159](docs/R159.md) Coalesce consecutive setup writes without crossing any observation point

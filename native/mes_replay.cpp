@@ -30,5 +30,6 @@ int main(int argc,char **argv){
     assert(startMes(test)==0);
     test.verify();
     submission(g);
-    printf("MES verified %u scalar writes, 32768 PTEs, 4 packets, 2 queues\n",test.writes);
+    assert(test.writes==77731 && test.bursts>256 && test.bursts<600);
+    printf("MES verified %u words, %u uploads, 32768 PTEs, 4 packets, 2 queues\n",test.writes,test.bursts);
 }
