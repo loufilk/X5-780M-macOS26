@@ -129,3 +129,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R91](docs/R91.md) Validate both words from every Metal compute thread
 * [R92](docs/R92.md) Link a native Metal compute readback mode
 * [R93](docs/R93.md) Check the loaded RADV image around a native Metal trial
+* [R94](docs/R94.md) Compare precompiled and runtime Metal library paths

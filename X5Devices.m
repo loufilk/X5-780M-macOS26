@@ -140,7 +140,27 @@ static int schedule(void){
         d.ns,d.ticks,d.timer,d.service,d.late_us);
     return d.ticks?0:14;
 }
+#include <CommonCrypto/CommonDigest.h>
+static bool x5Precompiled=false;
+static id<MTLLibrary> x5Prebuilt(id<MTLDevice> gpu){
+    NSString *root=NSBundle.mainBundle.executablePath.stringByDeletingLastPathComponent;
+    if(!root)return nil;
+    NSString *path=[root stringByAppendingPathComponent:@"probe.metallib"];
+    NSData *data=[NSData dataWithContentsOfFile:path];
+    if(data.length!=10459)return nil;
+    const uint8_t expected[CC_SHA256_DIGEST_LENGTH]={
+        0xae,0x0f,0xa0,0x12,0xa5,0xb0,0x91,0x7e,0xbc,0xfe,0xe1,0x7a,0x5c,0x5d,0x46,0x7e,
+        0x94,0xc8,0xf0,0xde,0xa7,0xc6,0x2d,0x45,0xc5,0x8e,0x03,0x3a,0xbc,0x6e,0xab,0x58
+    };
+    unsigned char result[CC_SHA256_DIGEST_LENGTH];
+    if(!CC_SHA256(data.bytes,(CC_LONG)data.length,result) || memcmp(expected,result,sizeof result))return nil;
+    dispatch_data_t copy=dispatch_data_create(data.bytes,data.length,NULL,DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    if(!copy)return nil;
+    NSError *err=nil;
+    return [gpu newLibraryWithData:copy error:&err];
+}
 static id<MTLLibrary> x5Library(id<MTLDevice> gpu){
+    if(x5Precompiled)return x5Prebuilt(gpu);
     NSString *msl=@"#include <metal_stdlib>\n"
         "using namespace metal;\n"
         "struct X5Varying { float4 position [[position]]; uint frame [[flat]]; };\n"
@@ -386,6 +406,10 @@ int main(int argc,const char **argv){
     if(argc==2 && !strcmp(argv[1],"--graphics")){@autoreleasepool{return graphics(X5Clear);}}
     if(argc==2 && !strcmp(argv[1],"--compute")){@autoreleasepool{return graphics(X5Compute);}}
     if(argc==2 && !strcmp(argv[1],"--draw")){@autoreleasepool{return graphics(X5Draw);}}
+    if(argc==2 && !strcmp(argv[1],"--precompiled")){@autoreleasepool{
+        x5Precompiled=true;
+        return graphics(X5Native);
+    }}
     if(argc==2 && !strcmp(argv[1],"--native")){@autoreleasepool{return graphics(X5Native);}}
     if(argc==2 && !strcmp(argv[1],"--timing"))return schedule();
     if(argc>2 || (argc==2 && strcmp(argv[1],"--watch")))return 2;
