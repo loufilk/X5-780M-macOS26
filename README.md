@@ -109,3 +109,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R71](docs/R71.md) Verify every linked SHA256 code page
 * [R72](docs/R72.md) Replace build-host paths with a relocatable Vulkan manifest
 * [R73](docs/R73.md) Stage the new driver atomically outside the system
+* [R74](docs/R74.md) Reject 15 malformed ICD packages and symbol bindings
