@@ -1,5 +1,30 @@
 // SPDX-License-Identifier: MIT
 // Simulated MES proof. No hardware mapping or MMIO in the replay.
+// Exercise the real MES validation stages. Supply only the hardware responses.
+static void scheduleThrough(PhxBringup &g,unsigned count){
+    auto &v=*g.fbAper;
+    using S=x5::Schedule;
+    auto upload=[&](uint64_t off,const uint32_t *data,uint32_t n){
+        assert(!g.mesUpload(&g,off,reinterpret_cast<const uint8_t *>(data),n));
+    };
+    uint32_t zeros[256]{};
+    if(count==3){
+        for(unsigned i=0;i<4;++i)upload(S::ring+1024*i,zeros,1024);
+        upload(S::wb,zeros,128);
+    }
+    for(unsigned i=count==3?0:3;i<count;++i){
+        uint32_t cmd[128]{};
+        S::request(cmd,g.fbMcBase,i);
+        upload(S::wb+64,zeros,16);
+        upload(S::ring+i*512,cmd,512);
+        uint32_t ptr[]={(i+1)*128,0};
+        upload(S::wb+16,ptr,8);
+        assert(!g.x5Mes.schedule.acknowledged(
+            reinterpret_cast<const volatile uint32_t *>(v.getVirtualAddress()),i+1));
+        v.at(S::wb+32)=i+1;
+        v.at(S::wb+64)=1;
+    }
+}
 static void adopt(PhxBringup &g,unsigned which,bool noCsb=false){
     const uint64_t test[2][6]={{0x2540000,1024,0x2541000,24,8,0x2550000},
                               {0x2570000,2048,0x2574000,0x458,noCsb?8u:968u,0x2580001}};
@@ -7,6 +32,8 @@ static void adopt(PhxBringup &g,unsigned which,bool noCsb=false){
     auto &v=*g.fbAper;
     auto &magic=v.at(0x2520000+0x40*which);
     const unsigned initial=g.x5Queues.bits();
+    assert(which==initial);
+    scheduleThrough(g,3+which);
     const unsigned flushed=g.flushes;
     if(!initial)for(unsigned i=0;i<X5_CP_COUNT;++i)g.cp[i]=x5_cp[i].value;
     assert(!g.gpuReady());
@@ -51,6 +78,20 @@ static void adopt(PhxBringup &g,unsigned which,bool noCsb=false){
                g.flushes==flushed && !g.queuePublished);
     }
     if(g.x5Mes.held(&g))assert(g.adoptQueue(desc,&v)==kIOReturnNotPermitted);
+    for(unsigned off:{16,20,32,36,64,68}){
+        auto &word=v.at(x5::Schedule::wb+off);
+        for(unsigned b=0;b<32;b++){
+            word^=1u<<b;
+            assert(g.adoptQueue(desc,&g)==kIOReturnNotReady);
+            assert(!g.gpuLock->held && !g.gq[which].ready && g.x5Queues.bits()==initial);
+            word^=1u<<b;
+        }
+    }
+    auto &stage=g.x5Mes.schedule.stage;
+    const auto now=stage;
+    for(stage=0;stage<=18;stage++)if(stage!=now)assert(g.adoptQueue(desc,&g)==kIOReturnNotReady);
+    stage=now;
+    assert(g.flushes==flushed);
     assert(g.adoptQueue(desc,&g)==kIOReturnSuccess);
     assert(!g.gpuLock->held && g.flushes==flushed+1 && g.x5DmaSeen);
     assert(g.gq[which].ready && g.gq[which].wptr==desc[4] && g.gq[which].gfx==bool(which));
@@ -154,8 +195,10 @@ static void submission(PhxBringup &g){
 }
 static void queues(PhxBringup &g,unsigned index){
     if(index)g.gSeq=UINT32_MAX-16u;
-    adopt(g,index,index==1);
-    adopt(g,!index);
+    const uint64_t gfxFirst[]={0x2570000,2048,0x2574000,0x458,968,0x2580001};
+    assert(g.adoptQueue(gfxFirst,&g)==kIOReturnNotReady && !g.x5Queues.bits());
+    adopt(g,0);
+    adopt(g,1,index==1);
     assert(g.gpuReady() && g.x5Topology.enabled_rb_pipes_mask==13);
     assert(g.vmidAlloc()==1);
     badBuffers(g,true);badBuffers(g,false);

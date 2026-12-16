@@ -582,7 +582,7 @@ int main(){
     puts("Both watchdog loss paths rejected delayed completion and retained VM ownership");
     puts("Posted and inspected both kernel PM4 routes, wrap and out-of-order retirement");
     puts("192 CP bit mutations rejected for each queue at adoption");
-    puts("Both queue adoption orders passed, 60 invalid proof, packet, PTE and topology cases rejected");
+    puts("GFX-first rejected, per queue 192 bad scheduler bits and 18 bad stages rejected");
     puts("Two complete PSP and SMU replays passed in memory");
     return 0;
 }

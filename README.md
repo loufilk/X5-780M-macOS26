@@ -361,3 +361,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R312](docs/R312.md) Stop on split compute or GFX probe results
 * [R313](docs/R313.md) Bound scheduler and probe replies by elapsed time
 * [R314](docs/R314.md) Protect the previous MES reply before clearing status
+* [R315](docs/R315.md) Bind kernel queue adoption to its MES command and phase
