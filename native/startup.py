@@ -19,7 +19,7 @@ def host(archive, base):
             flags.extend(["-fsanitize=address,undefined", "-fno-sanitize-recover=all"])
         libs = ["-lbcrypt"] if os.name == "nt" else ([] if sys.platform == "darwin" else ["-lcrypto"])
         flags.append("-I"+str(stage_abi(base,Path(d))))
-        for source in ["test_images", "test_startup"]:
+        for source in ["test_images", "test_startup", "test_pattern"]:
             exe = Path(d) / (source + (".exe" if os.name == "nt" else ""))
             subprocess.run([env.get("CXX", "clang++"), *flags, HERE/(source+".cpp"),
                             *libs, "-o", exe], cwd=d, env=env, check=True, timeout=100)

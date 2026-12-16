@@ -246,3 +246,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R205](docs/R205.md) Sample the kernel progress selector across every RADV request
 * [R206](docs/R206.md) Keep application command data out of the kernel log
 * [R207](docs/R207.md) Allocate and release RADV contexts through the production handler
+* [R208](docs/R208.md) Add fixed indirect-buffer patterns with full arena verification
