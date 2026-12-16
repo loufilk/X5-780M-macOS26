@@ -411,3 +411,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R362](docs/R362.md) Skip fence sampling when no client can retire
 * [R363](docs/R363.md) Do not repoll a queue after the suspend drain budget expires
 * [R364](docs/R364.md) Revalidate the PCI window on every resumed drain sample
+* [R365](docs/R365.md) Require consistent aperture and flush samples across wake

@@ -28,7 +28,7 @@ struct Scenario {
     unsigned live{},nlock{},badLock{},reads{},badRead{},configWrites{},published{},events{},pm{};
     uint64_t now=0,readyAt=0,pauseExtra=0,fenceDelay=0;
     uint32_t flush=0x1000;
-    unsigned loss=0;
+    unsigned loss=0,loseOnRead=0,flushMoveAt=0;
     unsigned fenceReads=0,cancels=0,waits=0;
     int badMap=-1,badVirtual=-1,badResource=-1;
 };

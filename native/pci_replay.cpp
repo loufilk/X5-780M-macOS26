@@ -62,6 +62,8 @@ struct PhxBringup:IOService {
         assert(mmio && fbAper && doorbellMap && pci && !pci->isInactive() && (pci->cmd&2));
         assert((k+1ull)*4<=mmio->getLength());
         if(++sim.reads==sim.badRead)return UINT32_MAX;
+        if(sim.reads==sim.loseOnRead)sim.now=1;
+        if(sim.reads==sim.flushMoveAt)sim.flush=0x2000;
         switch(k){
         case PHX_MMMC_VM_FB_LOCATION_BASE:return 0x800;
         case PHX_MMMC_VM_FB_LOCATION_TOP:return 0x80f;
@@ -176,6 +178,26 @@ static void sleep_case(unsigned mode){
     d.stop(&dev);d.free();dev.balanced();assert(!sim.live && !sim.pm);
     sim={};
 }
+static void wake_samples(){
+    for(unsigned n=0;n<18;n++){
+        IOPCIDevice dev;PhxBringup d;assert(d.start(&dev));
+        assert(!d.setPowerState(0,&dev) && !*d.hangCall);
+        unsigned base=sim.reads;
+        if(n<12){sim.loss=n%6+1;sim.loseOnRead=base+(n<6?5:10);}
+        else if(n<17)sim.badRead=base+6+n-12;
+        else sim.flushMoveAt=base+6;
+        assert(!d.setPowerState(1,&dev));
+        assert(!*d.hangCall && !d.x5Queues.current(2) && d.isSleeping);
+        assert(d.props.at("phx-x5-wake-held") && !d.props.at("phx-x5-online"));
+        assert(!d.vmFaulted && d.hdpFlushDword==0x400);
+        if(n<12)assert(sim.reads-base==(n<6?5u:10u));
+        sim.loss=sim.loseOnRead=sim.flushMoveAt=sim.badRead=0;
+        assert(!d.setPowerState(1,&dev));
+        assert(!d.isSleeping && !d.x5Queues.bits() && d.x5Queues.current(2));
+        assert(d.hdpFlushDword==(n==17?0x800u:0x400u) && *d.hangCall);
+        d.stop(&dev);d.free();dev.balanced();sim={};
+    }
+}
 static void mapping_loss(){
     for(unsigned loss=1;loss<=6;loss++)for(unsigned during=0;during<2;during++){
         IOPCIDevice dev;PhxBringup d;assert(d.start(&dev));
@@ -264,6 +286,8 @@ static void tick_case(){
     sim={};
 }
 int main(){
+    wake_samples();
+    puts("Eighteen unstable wake snapshots held, then stable retries allowed");
     mapping_loss();
     puts("Twelve losses of the PCI window stopped drain and preserved queues");
     deadlines();
