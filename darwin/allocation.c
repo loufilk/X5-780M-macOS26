@@ -11,7 +11,9 @@ static uint64_t reply[4];
 static unsigned length=4;
 static int call(void *opaque,uint32_t sel,const uint64_t *si,uint32_t ns,const void *in,size_t bytes,
                 uint64_t *so,uint32_t *nout,void *out,size_t *os){
-    if(sel==ACD_SEL_BO_IMPORT_HOST) {
+    if(sel==ACD_SEL_HELLO) {
+        assert(ns==2 && si[0]==1 && si[1]==N48N_HELLO_F_MINOR && !bytes);
+    } else if(sel==ACD_SEL_BO_IMPORT_HOST) {
         assert(ns==4 && si[0]==0x100000000ull && si[1]==8192 && !si[2] && !si[3]);
         assert(!bytes && !in);
     } else assert(sel==ACD_SEL_BO_CREATE && in && bytes==sizeof(struct n48n_gem_create_in));
@@ -100,6 +102,28 @@ static void maps(struct acd_kext *k){
     assert(acd_kext_bo_map(k,7,&p,NULL)==-EINVAL);
     puts("Five failed mapping outcomes preserve caller storage and balance accepted maps");
 }
+static void hello(struct acd_kext *k){
+    const uint64_t good[4]={12u<<16|1u,34,64,8};
+    struct acd_hello out;
+    length=4;
+    memcpy(reply,good,sizeof(good));
+    assert(!acd_kext_hello(k,&out) && out.vmid==8 && out.minor==12);
+    for(unsigned i=0;i<4;i++){
+        for(unsigned j=32;j<=63;j+=31){
+            memset(&out,0xa5,sizeof(out));
+            struct acd_hello before;
+            memcpy(&before,&out,sizeof(out));
+            reply[i]|=1ull<<j;
+            assert(acd_kext_hello(k,&out)==-EIO && !memcmp(&before,&out,sizeof(out)));
+            reply[i]=good[i];
+        }
+    }
+    reply[3]=16;
+    assert(acd_kext_hello(k,&out)==-EIO);
+    reply[3]=8;reply[2]=0;
+    assert(acd_kext_hello(k,&out)==-EIO);
+    puts("Hello refused 8 narrowing collisions, an invalid VMID and an empty IB limit");
+}
 int main(void){
     const struct acd_kext_ops ops={.call=call,.map=map,.unmap=unmap};
     struct acd_kext *k=acd_kext_create(&ops,NULL);
@@ -107,5 +131,6 @@ int main(void){
     allocations(k);
     imports(k);
     maps(k);
+    hello(k);
     acd_kext_destroy(k);
 }

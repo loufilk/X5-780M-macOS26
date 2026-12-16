@@ -1,0 +1,14 @@
+SPDX-License-Identifier: MIT
+Downstream X5 compatibility delta. Keep source notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -270,7 +270,8 @@
+          continue;
+       if (r)
+          return r;
+-      if (nout != 4)
++      if (nout != 4 || sout[0] > UINT32_MAX || sout[1] > UINT32_MAX ||
++          !sout[2] || sout[2] > UINT32_MAX || sout[3] > 15)
+          return -EIO;
+       out->abi = (uint32_t)(sout[0] & 0xffff);
+       out->minor = with_minor ? (uint32_t)(sout[0] >> 16) : 0;
