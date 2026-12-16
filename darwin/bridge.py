@@ -6,6 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'native'))
 from replay import prepare,slices
 from mes_replay import compile_mes
+from metal_queue import compile_queue
 
 def bridge(work,include,base,archive):
     dll=work/'b/src/amd/vulkan/vulkan_radeon.dll'
@@ -23,9 +24,9 @@ def bridge(work,include,base,archive):
                '-I'+str(include),'-I'+name,'-I'+str(ROOT),'-I'+str(tmp/'src'),'-I'+str(tmp/'src/phxbringup')]
         if os.getenv('X5_SANITIZE')=='1':flags+=['-fsanitize=address,undefined','-fno-sanitize-recover=all']
         obj=compile_mes(base,tmp,env,[f for f in flags if f.startswith(('-fsanitize','-fno-sanitize'))])
-        def build(src,extra=()):
+        def build(src,extra=(),objects=()):
             exe=tmp/(src.stem+'.exe')
-            subprocess.run(['clang++',*flags,*extra,'-municode',src,ROOT/'native/bridge.cpp',obj,'-o',exe],
+            subprocess.run(['clang++',*flags,*extra,'-municode',src,ROOT/'native/bridge.cpp',obj,*objects,'-pthread','-o',exe],
                            env=env,cwd=tmp,check=True,timeout=120)
             return exe
         def case(exe,options,gfx,compute,expected):
@@ -40,6 +41,9 @@ def bridge(work,include,base,archive):
             waits=[list(map(int,m)) for m in re.findall(r'X5 replay waited (\d+) of (\d+)',log)]
             check(waits and all(t<=e<=gfx+compute for t,e in waits),'wait did not reach the replay')
             check(all(e[3]==1 for e in events),'user fence not attached')
+            if exe.stem=='gpu26':
+                client=[int(x) for x in re.findall(r'X5 NVMTL queue (\d+)',log)]
+                check(client==list(range(1,36)),'missing plugin submissions')
             startup=re.findall(r'X5 kernel startup (\d+) dwords (\d+) uploads (\d+) registers',log)
             check(len(startup)==1,'missing or duplicated kernel startup')
             words,bursts,regs=map(int,startup[0])
@@ -54,8 +58,9 @@ def bridge(work,include,base,archive):
                 'dual':case(queue,{'X5_TEST_SOAK':'1'},129,129,'timeline 258 words 2113536')}
         from shaderpack import pack
         pack(tmp)
-        shader=build(ROOT/'gpu26.cpp',['-DX5_DIRECT','-DX5_MOCK'])
+        plugin=compile_queue(base,include,tmp,env,[f for f in flags if f.startswith(('-fsanitize','-fno-sanitize'))])
+        shader=build(ROOT/'gpu26.cpp',['-DX5_DIRECT','-DX5_MOCK','-DX5_PLUGIN_QUEUE'],[plugin])
         result['render']=case(shader,{},35,0,'"untouched":true')
         result['dedicated']=case(shader,{'X5_TEST_COMPUTE':'1'},32,3,'"untouched":true')
-        return dict(hardware=False,transport='RADV to replayed client and queues',results=result)
+        return dict(hardware=False,plugin_submits=70,transport='RADV to replayed client and queues',results=result)
 if __name__=='__main__':print(json.dumps(bridge(*(Path(x).resolve() for x in sys.argv[1:]))))

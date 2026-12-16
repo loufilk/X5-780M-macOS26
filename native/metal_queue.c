@@ -56,8 +56,16 @@ int nvmtl_vk_interval_seconds(const nvmtl_gpu_interval *t,double *a,double *b){
 #ifndef CLOCK_MONOTONIC_RAW
 #define CLOCK_MONOTONIC_RAW 1
 #endif
+#ifdef X5_UNIT
 static uint64_t now;
 static uint64_t clock_gettime_nsec_np(int which){(void)which;return now;}
+#else
+static uint64_t clock_gettime_nsec_np(int which){
+    (void)which;struct timespec t;
+    assert(!clock_gettime(CLOCK_MONOTONIC,&t));
+    return (uint64_t)t.tv_sec*1000000000ull+t.tv_nsec;
+}
+#endif
 #include "MetalSubmit.inc"
 #ifdef X5_UNIT
 enum Fault {OK,ENCODE,MAIN_END,CREATE,PRE_END,SUBMIT,LATE,STALL,LOST,NO_WITNESS};
@@ -133,5 +141,23 @@ int main(void){
     for(int i=0;i<=NO_WITNESS;i++)exercise((enum Fault)i);
     assert(g_cmd_submitted==6 && g_pre_fail==1);
     puts("Ten Metal queue outcomes checked with simulated Vulkan responses");
+}
+#else
+// One serial test client per executable. Vulkan owns the actual handles.
+int x5_plugin_submit(VkDevice dev,VkQueue queue,VkCommandBuffer command,PFN_vkGetDeviceProcAddr gdpa){
+    if(!dev || !queue || !command || !gdpa || g_state!=1)return -1;
+    g_dev=dev;g_queue=queue;
+#define BIND(name) do { pvk##name=(PFN_vk##name)gdpa(dev,"vk" #name); if(!pvk##name)return -1; } while(0)
+    BIND(QueueSubmit);BIND(EndCommandBuffer);BIND(CreateFence);BIND(DestroyFence);
+    BIND(WaitForFences);BIND(CmdPipelineBarrier);BIND(CmdWriteTimestamp);
+    BIND(GetQueryPoolResults);BIND(DestroyQueryPool);
+#undef BIND
+    nvk_cmdbuf c={0};c.cb=command;
+    nvmtl_inflight f;
+    int result=nvmtl_vk_submit_begin_at(&c,&f,"X5 graphics fixture");
+    if(!result)result=nvmtl_vk_submit_finish(&f);
+    if(result || g_cmd_submitted!=retired || g_submit_waits!=retired)return -1;
+    fprintf(stderr,"X5 NVMTL queue %u\n",retired);
+    return 0;
 }
 #endif

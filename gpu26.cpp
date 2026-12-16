@@ -4,6 +4,9 @@
 #define X5_AIR
 #endif
 #include <vulkan/vulkan.h>
+#ifdef X5_PLUGIN_QUEUE
+extern "C" int x5_plugin_submit(VkDevice,VkQueue,VkCommandBuffer,PFN_vkGetDeviceProcAddr);
+#endif
 #include <array>
 #include <utility>
 #include <cstdlib>
@@ -335,12 +338,16 @@ struct Trial {
     void finish(VkPipelineStageFlags src,VkAccessFlags access){
         VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};mb.srcAccessMask=access;mb.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
         vkCmdPipelineBarrier(cb,src,VK_PIPELINE_STAGE_HOST_BIT,0,1,&mb,0,nullptr,0,nullptr);
+#ifdef X5_PLUGIN_QUEUE
+        require(!x5_plugin_submit(d,queue,cb,vkGetDeviceProcAddr),"plugin queue");
+#else
         OK(vkEndCommandBuffer(cb));VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount=1;submit.pCommandBuffers=&cb;
 #if defined(X5_DIRECT) && defined(__APPLE__)
         before(d);
 #endif
         OK(vkQueueSubmit(queue,1,&submit,fence));OK(vkWaitForFences(d,1,&fence,VK_TRUE,3000000000ull));
+#endif
 #if defined(X5_DIRECT) && defined(__APPLE__)
         after(d,(dedicated() && src==VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT)?1:2);
 #endif
