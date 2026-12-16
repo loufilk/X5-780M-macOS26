@@ -77,14 +77,24 @@ static void auxiliary(void){
                 assert(!cleared);
         }
     }
-    for(unsigned i=0;i<5;i++){
-        const enum Fault cases[]={OK,CREATE,SUBMIT,LOST,STALL};
+    for(unsigned i=0;i<7;i++){
+        const enum Fault cases[]={OK,CREATE,SUBMIT,LOST,STALL,FENCE_LOST,FENCE_EMPTY};
         fault=cases[i];g_state=1;destroyed=bound=waits=0;
         int result=nvmtl_vk_sparse_bind((VkBuffer)(uintptr_t)8,1,(VkDeviceMemory)(uintptr_t)9,65536);
-        assert(bound==(unsigned)(fault!=CREATE));
+        assert(bound==(unsigned)(fault!=CREATE && fault!=FENCE_EMPTY && fault!=FENCE_LOST));
+        if(!bound)assert(!waits);
         if(fault==OK)assert(!result && destroyed==1 && g_state==1);
-        else if(fault==CREATE)assert(result==-1 && !destroyed && g_state==1);
+        else if(fault==CREATE || fault==FENCE_EMPTY)assert(result==-1 && !destroyed && g_state==1);
         else assert(result==-2 && g_state==-1 && !destroyed);
     }
-    puts("Fifteen fallback image and five sparse binding cases passed");
+    fault=OK;g_state=1;bound=destroyed=waits=0;
+    VkBuffer b=(VkBuffer)(uintptr_t)8;
+    VkDeviceMemory m=(VkDeviceMemory)(uintptr_t)9;
+    assert(nvmtl_vk_sparse_bind(b,0,NULL,65536)==-1);
+    assert(nvmtl_vk_sparse_bind(NULL,1,m,65536)==-1);
+    assert(nvmtl_vk_sparse_bind(b,1,m,0)==-1);
+    g_state=-1;
+    assert(nvmtl_vk_sparse_bind(b,1,m,65536)==-2 && !bound && !waits && !destroyed);
+    g_state=1;
+    puts("Fifteen fallback image and eleven sparse binding cases passed");
 }

@@ -33,7 +33,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('native/ring_replay',[base,archive],['260 direct submissions','1064960 dwords','all 78 dispatch','20 malformed allocations','3 descriptor faults rolled back','768 Phoenix BO releases','128 matched host prepares','13 descriptor lookups'])
         run('native/ring_replay',[base,archive,darwin/'mesa'],['260 IBs, 1064960 dwords, 919 calls','Mesa allocator and mapping lifecycle balanced','hardware=false'])
         run('native/metal_queue',[base,include],['65536 concurrent Metal refusals','Twelve Metal allocation cases','Eighteen Metal queue outcomes','16 contested completions','Async upload lifetime checks',
-                                                 'Fifteen fallback image and five sparse binding cases'])
+                                                 'Fifteen fallback image and eleven sparse binding cases'])
         run('darwin/transport',[darwin/'mesa',base],['134 checks, 0 failures','8192 timeline','3300 sequence',
                                                       '25 split interruption','257 split sizes','20 malformed allocation fields',
                                                       '64 context IDs accepted','CPU cache balanced','Hello refused 8','30 direct and proxy'])
