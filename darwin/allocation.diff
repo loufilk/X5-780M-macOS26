@@ -1,0 +1,27 @@
+SPDX-License-Identifier: MIT
+Downstream X5 compatibility delta. Keep source notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -309,12 +309,22 @@
+ int
+ acd_kext_bo_create(struct acd_kext *k, const struct n48n_gem_create_in *in, struct acd_bo_created *out)
+ {
++   if (!k || !in || !out || !in->bo_size || in->bo_size > UINT64_MAX - 4095)
++      return -EINVAL;
++   const uint64_t rounded = (in->bo_size + 4095) & ~UINT64_C(4095);
+    uint64_t sout[4] = {0};
+    uint32_t nout = 4;
+    int r = kcall(k, ACD_SEL_BO_CREATE, NULL, 0, in, sizeof(*in), sout, &nout, NULL, NULL);
+    if (r)
+       return r;
+    if (nout != 4 || sout[0] == 0 || sout[0] >= N48N_MAX_BOS)
++      return -EIO;
++   /* Do not publish a truncated or inconsistent allocation. A malformed
++    * handle cannot be safely freed, it may alias an existing BO. */
++   const bool gtt = sout[2] == 2 && sout[3] == N48N_PLACED_ZEROED;
++   const bool vram = sout[2] == 4 &&
++      (sout[3] == (N48N_PLACED_CPU_MAPPABLE | N48N_PLACED_ZEROED) || sout[3] == N48N_PLACED_HI_POOL);
++   if (sout[1] != rounded || !(in->domains & sout[2]) || (!gtt && !vram))
+       return -EIO;
+    out->handle = (uint32_t)sout[0];
+    out->size = sout[1];

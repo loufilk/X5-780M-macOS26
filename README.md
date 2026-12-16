@@ -254,3 +254,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R213](docs/R213.md) Reject inconsistent BO mapping, ticket, engine and data replies
 * [R214](docs/R214.md) Build a fixed scheduler executable alongside the Darwin clients
 * [R215](docs/R215.md) Record a bounded scheduler handoff receipt after both probes
+* [R216](docs/R216.md) Check the exact Darwin allocation before publishing a BO
