@@ -134,3 +134,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R96](docs/R96.md) Build the complete graphics pair in one isolated directory
 * [R97](docs/R97.md) Resolve mandatory Metal lookup names to actual Mesa implementations
 * [R98](docs/R98.md) Add optional pinned AIR resources and an Apple compiled shader library
+* [R99](docs/R99.md) Reject missing dispatch implementations and changed shader interfaces
