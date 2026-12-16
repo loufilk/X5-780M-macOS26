@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <memory>
 // Only this process's memory is exposed to the methods compiled from the overlay.
 #include <cassert>
 #include <cstdint>
@@ -171,6 +172,8 @@ struct PhxBringup {
     unsigned ringControlWrites=0;
     bool createTimeout=false;
     uint32_t control=PHX_MBOX_TOS_READY;
+    uint64_t controlCost=0,smuCost=0;
+    mutable unsigned controlReads=0,smuReads=0;
     x5::MesOwner x5Mes;
     x5::BootSession x5Fw;
     x5::Startup x5Start;
@@ -235,9 +238,9 @@ struct PhxBringup {
         }
         assert(smuLock->held);
         switch(reg){
-        case PHX_PSP_C2PMSG_64:return control;
+        case PHX_PSP_C2PMSG_64:++controlReads;fakeTime+=controlCost;return control;
         case PHX_PSP_C2PMSG_67:return tail;
-        case PHX_SMU_RESP_REG:return resp;
+        case PHX_SMU_RESP_REG:++smuReads;fakeTime+=smuCost;return resp;
         case PHX_SMU_ARG_REG:++parameterReads;return arg;
         default:assert(false);return 0;
         }
@@ -375,6 +378,40 @@ static IOReturn boot(PhxBringup &g,Inputs &input,bool raw){
     assert(g.pspRing(2,0,out)==kIOReturnNotPermitted);
     return kIOReturnSuccess;
 }
+static void deadlines(Memory &memory){
+    uint64_t out[4]{};
+    for(int delta:{-1,0,1}){
+        auto one=std::make_unique<PhxBringup>(memory);
+        auto &t=*one;
+        IOLockLock(t.smuLock);
+        t.controlCost=t.smuCost=uint64_t(2000000000ll+delta);
+        assert(t.pspWaitTos(2000)==(delta<0) && t.controlReads==1);
+        t.resp=1;
+        assert(t.smuPoll()==unsigned(delta<0) && t.smuReads==1);
+        t.control=UINT32_MAX;t.controlCost=0;
+        assert(!t.pspWaitTos(2000) && t.controlReads==2);
+        t.smuCost=0;t.resp=0;
+        preempt=2000000000ull;
+        assert(!t.smuPoll() && t.smuReads==2);
+        preempt=0;
+        IOLockUnlock(t.smuLock);
+        auto two=std::make_unique<PhxBringup>(memory);
+        auto &delayed=*two;
+        delayed.drop=delayed.queries=1;
+        assert(!delayed.pspRing(1,X5_RING_OFF,out));
+        onDelay=&memory.at(delayed.fenceOff);delayedSeq=1;
+        preempt=uint64_t(5000000000ll+delta-25000);
+        auto r=delayed.pspSubmit(0x50,out);
+        preempt=0;
+        assert(!onDelay && delayed.posted==1 && !delayed.mailbox.held);
+        if(delta<0)assert(!r && out[0]==0 && out[2]==0xdecafbad);
+        else {
+            assert(r==kIOReturnTimeout && out[0]==UINT32_MAX && !out[2] && !out[3]);
+            assert(delayed.x5Start.step()==x5::Startup::Step::Failed && !delayed.pspStop);
+        }
+    }
+    puts("PSP, SMU and GPCOM deadlines checked at -1, 0 and +1 ns");
+}
 static void failures(Memory &memory,Inputs &input){
     using Step=x5::Startup::Step;
     uint64_t out[4]{};
@@ -445,6 +482,7 @@ static void failures(Memory &memory,Inputs &input){
         }
     }
     puts("Five SMU response classes and two blocked follow-ups");
+    deadlines(memory);
     {
         PhxBringup delayed(memory);
         delayed.drop=1;
