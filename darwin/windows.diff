@@ -1,0 +1,375 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/meson.build
++++ b/meson.build
+@@ -304,7 +304,7 @@
+ with_amd_vk = _vulkan_drivers.contains('amd')
+ # RADV on macOS: no libdrm and no kernel DRM node.  The ac_drm layer gets a
+ # Darwin backend (src/amd/common/darwin), see docs of that directory.
+-with_amdgpu_darwin = with_amd_vk and host_machine.system() == 'darwin'
++with_amdgpu_darwin = with_amd_vk and host_machine.system() == 'windows'
+ if with_amdgpu_darwin
+   # addrlib's addrtypes.h takes an Apple-only header (addrExtDef.h) on
+   # __APPLE__ unless HAVE_TSERVER is defined.
+--- a/src/amd/vulkan/meson.build
++++ b/src/amd/vulkan/meson.build
+@@ -307,7 +307,7 @@
+     ld_args_build_id, ld_args_bsymbolic, ld_args_gc_sections, vulkan_icd_link_args,
+     # macOS: the weak entrypoint layers (annotate/wsi/ctx_roll) are undefined by
+     # design; same flag as KosmicKrisp.
+-    with_amdgpu_darwin ? ['-Wl,-undefined,dynamic_lookup', '-framework', 'IOKit', '-framework', 'CoreFoundation'] : [],
++    ['-lpthread'],
+   ],
+   link_depends : vulkan_icd_link_depends,
+   gnu_symbol_visibility : 'hidden',
+--- a/src/amd/vulkan/radv_device.c
++++ b/src/amd/vulkan/radv_device.c
+@@ -32,7 +32,7 @@
+ #include "vk_common_entrypoints.h"
+ #include "vk_pipeline_cache.h"
+ #include "vk_util.h"
+-#ifndef _WIN32
++#ifdef HAVE_AMDGPU_DARWIN
+ #include "winsys/amdgpu/radv_amdgpu_winsys_public.h"
+ #endif
+ #include "util/mesa-blake3.h"
+@@ -1335,8 +1335,13 @@
+ static VkResult
+ radv_create_winsys(struct radv_device *device)
+ {
+-#ifdef _WIN32
+-   return VK_ERROR_INCOMPATIBLE_DRIVER;
++#if defined(_WIN32) && defined(HAVE_AMDGPU_DARWIN)
++   const struct radv_physical_device *pdev = radv_device_physical(device);
++   const struct radv_instance *instance = radv_physical_device_instance(pdev);
++   if (getenv("X5_TEST_FAILURE"))
++      return VK_ERROR_INCOMPATIBLE_DRIVER;
++   return radv_amdgpu_winsys_create(-1, &pdev->info, instance->debug_flags, instance->perftest_flags, false,
++                                    &device->ws);
+ #else
+    const struct radv_physical_device *pdev = radv_device_physical(device);
+    const struct radv_instance *instance = radv_physical_device_instance(pdev);
+--- a/src/amd/vulkan/radv_physical_device.c
++++ b/src/amd/vulkan/radv_physical_device.c
+@@ -34,7 +34,7 @@
+ #include "radv_video.h"
+ #include "radv_wsi.h"
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) && !defined(HAVE_AMDGPU_DARWIN)
+ typedef void *drmDevicePtr;
+ #else
+ #include "drm-uapi/amdgpu_drm.h"
+@@ -2594,7 +2594,7 @@
+ radv_physical_device_try_create(struct radv_instance *instance, drmDevicePtr drm_device,
+                                 struct radv_physical_device **pdev_out)
+ {
+-#ifdef _WIN32
++#if defined(_WIN32) && !defined(HAVE_AMDGPU_DARWIN)
+    assert(drm_device == NULL);
+    return VK_ERROR_INCOMPATIBLE_DRIVER;
+ #else
+@@ -2871,6 +2871,7 @@
+    radv_physical_device_get_supported_extensions(pdev, &pdev->vk.supported_extensions);
+    radv_physical_device_get_features(pdev, &pdev->vk.supported_features);
+ 
++#ifndef _WIN32
+    struct stat primary_stat = {0}, render_stat = {0};
+ 
+    pdev->available_nodes = drm_device->available_nodes;
+@@ -2891,6 +2892,7 @@
+       goto fail;
+    }
+    pdev->render_devid = render_stat.st_rdev;
++#endif
+ 
+    if (radv_device_get_cache_uuid(pdev, pdev->cache_uuid)) {
+       result = vk_errorf(instance, VK_ERROR_INITIALIZATION_FAILED, "cannot generate UUID");
+@@ -3271,15 +3273,6 @@
+ }
+ 
+ #ifdef _WIN32
+-struct radeon_winsys_heap_info {
+-   uint64_t allocated_vram;
+-   uint64_t vram_usage;
+-   uint64_t allocated_vram_vis;
+-   uint64_t vram_vis_usage;
+-   uint64_t allocated_gtt;
+-   uint64_t gtt_usage;
+-};
+-
+ static void
+ radv_query_heap_info(struct radv_physical_device *pdev, struct radeon_winsys_heap_info *heap_info)
+ {
+--- a/src/amd/common/ac_gpu_info.c
++++ b/src/amd/common/ac_gpu_info.c
+@@ -31,7 +31,7 @@
+ #define ASICREV_IS_MI200(r)      ASICREV_IS(r, MI200)
+ #define ASICREV_IS_GFX940(r)     ASICREV_IS(r, GFX940)
+ 
+-#ifdef _WIN32
++#ifdef X5_WSI_WIN32
+ static int drmGetCap(int fd, uint64_t capability, uint64_t *value)
+ {
+    return -EINVAL;
+@@ -55,6 +55,7 @@
+ #else
+ #include <xf86drm.h>
+ #include <unistd.h>
++static intptr_t readlink(const char *path, char *buf, size_t n){errno=ENOSYS;return -1;}
+ #endif
+ 
+ #define CIK_TILE_MODE_COLOR_2D 14
+--- a/src/amd/common/ac_linux_drm.h
++++ b/src/amd/common/ac_linux_drm.h
+@@ -9,7 +9,7 @@
+ #include <stdbool.h>
+ #include <stdint.h>
+ 
+-#if !defined(_WIN32)
++#if !defined(X5_WSI_WIN32)
+ #include "drm-uapi/amdgpu_drm.h"
+ #include "amdgpu.h"
+ #else
+@@ -318,14 +318,14 @@
+ struct amdgpu_va;
+ typedef struct amdgpu_va *amdgpu_va_handle;
+ 
+-#endif /* !defined(_WIN32) */
++#endif /* !defined(X5_WSI_WIN32) */
+ 
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+ 
+ /* All functions are static inline stubs on Windows. */
+-#ifdef _WIN32
++#ifdef X5_WSI_WIN32
+ #define __U_STUB__
+ #endif
+ #include "util/u_stub.h"
+@@ -336,7 +336,7 @@
+ struct radeon_info;
+ 
+ typedef union ac_drm_bo {
+-#ifdef _WIN32
++#ifdef X5_WSI_WIN32
+    void *abo;
+ #else
+    amdgpu_bo_handle abo;
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -13,6 +13,8 @@
+ #include <pthread.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <malloc.h>
++static int x5_align(void **p, size_t a, size_t n) { *p = _aligned_malloc(n, a);return *p?0:ENOMEM; }
+ #include <string.h>
+ 
+ #include "common/amd_family.h"
+@@ -873,7 +875,7 @@
+    if (dev->host_bo) {
+       uint64_t align = req->phys_alignment > 4096 ? req->phys_alignment : 4096;
+       uint64_t size = align64(req->alloc_size, 4096);
+-      if (posix_memalign(&b->cpu, align, size)) {
++      if (x5_align(&b->cpu, align, size)) {
+          free(b);
+          return -ENOMEM;
+       }
+@@ -936,7 +938,7 @@
+ acd_bo_free(acd_device_handle dev, amdgpu_bo_handle bo)
+ {
+    if (dev->host_bo) {
+-      free(bo->cpu);
++      _aligned_free(bo->cpu);
+       free(bo);
+       return 0;
+    }
+--- a/src/amd/common/darwin/ac_darwin_mock.c
++++ b/src/amd/common/darwin/ac_darwin_mock.c
+@@ -21,6 +21,8 @@
+ #include <pthread.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <malloc.h>
++static int x5_align(void **p, size_t a, size_t n) { *p = _aligned_malloc(n, a);return *p?0:ENOMEM; }
+ #include <string.h>
+ #include <time.h>
+ #include <unistd.h>
+@@ -168,7 +170,7 @@
+       return ACD_KR_NO_RESOURCES;
+ 
+    void *mem = NULL;
+-   if (posix_memalign(&mem, align < sizeof(void *) ? sizeof(void *) : align, size)) {
++   if (x5_align(&mem, align < sizeof(void *) ? sizeof(void *) : align, size)) {
+       return ACD_KR_NO_MEMORY;
+    }
+    memset(mem, 0, size);
+@@ -201,7 +203,7 @@
+       m->hi_used -= b->size;
+    else
+       m->vis_used -= b->size;
+-   free(b->mem);
++   _aligned_free(b->mem);
+    memset(b, 0, sizeof(*b));
+    return ACD_KR_SUCCESS;
+ }
+@@ -784,7 +786,7 @@
+    struct mock *m = ctx;
+    for (uint32_t h = 1; h < N48N_MAX_BOS; h++)
+       if (m->bo[h].used)
+-         free(m->bo[h].mem);
++         _aligned_free(m->bo[h].mem);
+    fprintf(stderr, "radv-darwin: mock client closed: %llu submits, %llu seqs\n",
+            (unsigned long long)m->submits, (unsigned long long)m->emitted);
+    pthread_mutex_destroy(&m->lock);
+--- a/src/util/os_drm.h
++++ b/src/util/os_drm.h
+@@ -10,7 +10,7 @@
+ #ifndef OS_DRM_H
+ #define OS_DRM_H
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) && !defined(__MINGW32__)
+ #error "Windows shouldn't include this."
+ #endif
+ 
+--- a/src/vulkan/runtime/vk_instance.c
++++ b/src/vulkan/runtime/vk_instance.c
+@@ -331,7 +331,7 @@
+       return (PFN_vkVoidFunction)vk_icdNegotiateLoaderICDInterfaceVersion;
+    if (strcmp(name, "vk_icdGetPhysicalDeviceProcAddr") == 0)
+       return (PFN_vkVoidFunction)vk_icdGetPhysicalDeviceProcAddr;
+-#ifdef _WIN32
++#ifdef VK_USE_PLATFORM_WIN32_KHR
+    if (strcmp(name, "vk_icdEnumerateAdapterPhysicalDevices") == 0)
+       return (PFN_vkVoidFunction)vk_icdEnumerateAdapterPhysicalDevices;
+ #endif
+@@ -500,7 +500,7 @@
+    return vk_outarray_status(&out);
+ }
+ 
+-#ifdef _WIN32
++#ifdef VK_USE_PLATFORM_WIN32_KHR
+ /* Note: This entrypoint is not exported from ICD DLLs, and is only exposed via
+  * vk_icdGetInstanceProcAddr for loaders with interface v7. This is to avoid
+  * a design flaw in the original loader implementation, which prevented enumeration
+--- a/src/vulkan/runtime/vk_semaphore.c
++++ b/src/vulkan/runtime/vk_semaphore.c
+@@ -26,7 +26,7 @@
+ #include "util/os_time.h"
+ #include "util/perf/cpu_trace.h"
+ 
+-#ifdef _WIN32
++#ifdef VK_USE_PLATFORM_WIN32_KHR
+ #include <windows.h>
+ #else
+ #include <unistd.h>
+@@ -199,7 +199,7 @@
+       return result;
+    }
+ 
+-#ifdef _WIN32
++#ifdef VK_USE_PLATFORM_WIN32_KHR
+    const VkExportSemaphoreWin32HandleInfoKHR *export_win32 =
+       vk_find_struct_const(pCreateInfo->pNext, EXPORT_SEMAPHORE_WIN32_HANDLE_INFO_KHR);
+    if (export_win32) {
+@@ -416,7 +416,7 @@
+    return VK_SUCCESS;
+ }
+ 
+-#ifdef _WIN32
++#ifdef VK_USE_PLATFORM_WIN32_KHR
+ 
+ VKAPI_ATTR VkResult VKAPI_CALL
+ vk_common_ImportSemaphoreWin32HandleKHR(VkDevice _device,
+--- a/src/vulkan/wsi/wsi_common.c
++++ b/src/vulkan/wsi/wsi_common.c
+@@ -417,11 +417,7 @@
+    }
+ #endif
+ #ifdef _WIN32
+-   case WSI_IMAGE_TYPE_DXGI: {
+-      const struct wsi_dxgi_image_params *dxgi_params =
+-         container_of(params, const struct wsi_dxgi_image_params, base);
+-      return wsi_dxgi_image_needs_blit(wsi, dxgi_params, device);
+-   }
++   case WSI_IMAGE_TYPE_DXGI: return false;
+ #endif
+ #if defined(VK_USE_PLATFORM_METAL_EXT)
+    case WSI_IMAGE_TYPE_METAL: {
+@@ -466,11 +462,7 @@
+    }
+ #endif
+ #ifdef _WIN32
+-   case WSI_IMAGE_TYPE_DXGI: {
+-      const struct wsi_dxgi_image_params *dxgi_params =
+-         container_of(params, const struct wsi_dxgi_image_params, base);
+-      return wsi_dxgi_configure_image(chain, pCreateInfo, dxgi_params, info);
+-   }
++   case WSI_IMAGE_TYPE_DXGI: return VK_ERROR_FEATURE_NOT_PRESENT;
+ #endif
+ #if defined(VK_USE_PLATFORM_METAL_EXT)
+    case WSI_IMAGE_TYPE_METAL: {
+--- /dev/null
++++ b/include/sys/ioccom.h
+@@ -0,0 +1 @@
++/* Mock transport only. */
+--- /dev/null
++++ b/include/sys/ioctl.h
+@@ -0,0 +1,10 @@
++#pragma once
++#include <errno.h>
++#define IOC_VOID 0
++#define IOC_IN 1
++#define IOC_OUT 2
++#define _IOC(dir, group, nr, size) ((unsigned)(nr) | ((unsigned)(dir)<<16))
++static inline int ioctl(int fd, unsigned request, void *arg) {errno=ENOSYS;return -1;}
++#define _IOWR(t,n,u) (n)
++#define _IOR(t,n,u) (n)
++#define _IOW(t,n,u) (n)
+--- /dev/null
++++ b/include/sys/mman.h
+@@ -0,0 +1,13 @@
++#pragma once
++#include <stdint.h>
++#include <errno.h>
++#define MAP_SHARED 1
++#define MAP_FIXED 2
++#define MAP_PRIVATE 4
++#define MAP_ANONYMOUS 8
++#define PROT_NONE 0
++#define PROT_READ 1
++#define PROT_WRITE 2
++#define MAP_FAILED ((void*)-1)
++static inline int munmap(void *addr,size_t len){errno=ENOSYS;return -1;}
++static inline void *mmap(void *addr,size_t len,int prot,int flags,int fd,int64_t off){errno=ENOSYS;return MAP_FAILED;}
+--- /dev/null
++++ b/include/poll.h
+@@ -0,0 +1,7 @@
++#pragma once
++#include <errno.h>
++#define POLLIN 1
++#define POLLERR 2
++#define POLLNVAL 4
++struct pollfd {int fd, events, revents;};
++static inline int poll(struct pollfd *a, int n,int m){errno=ENOSYS;return -1;}
+--- a/src/amd/common/meson.build
++++ b/src/amd/common/meson.build
+@@ -231,7 +231,7 @@
+     'amdgpu_devices.c',
+     'darwin/ac_darwin_drm.c',
+     'darwin/ac_darwin_drm.h',
+-    'darwin/ac_darwin_iokit.c',
++    'darwin/ac_darwin_test_only.c',
+     'darwin/ac_darwin_kext.c',
+     'darwin/ac_darwin_kext.h',
+     'darwin/ac_darwin_mock.c',
+--- /dev/null
++++ b/src/amd/common/darwin/ac_darwin_test_only.c
+@@ -0,0 +1,4 @@
++// Test-only build. No real transport can be opened here.
++#include "ac_darwin_kext.h"
++#include <errno.h>
++int acd_kext_open_iokit(struct acd_kext **out){*out=NULL;return -ENODEV;}

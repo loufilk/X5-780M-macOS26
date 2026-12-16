@@ -146,3 +146,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R108](docs/R108.md) Invalidate stale mappings and remove synthetic completion from the native client
 * [R109](docs/R109.md) Recheck MES compute and graphics proof writes at handoff
 * [R110](docs/R110.md) Expose connection-local engine counts with the retired sequence watermark
+* [R111](docs/R111.md) Build the complete RADV user-mode path as an isolated Windows fixture
