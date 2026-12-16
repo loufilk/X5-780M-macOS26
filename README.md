@@ -300,3 +300,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R259](docs/R259.md) Preserve a possible PSP owner across timeout and stop
 * [R260](docs/R260.md) Exercise sleep, retry and stale PCI state in the actual PM callback
 * [R261](docs/R261.md) Distinguish firmware completion, scheduler ownership and held devices
+* [R262](docs/R262.md) Link a read-only Darwin PCI and GPU readiness diagnostic

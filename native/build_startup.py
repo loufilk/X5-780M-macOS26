@@ -54,6 +54,13 @@ def link(base, sdk, dest, name):
                   "_IOConnectCallMethod","_IOConnectCallScalarMethod"}
             if b"sdmasys" in exe.read_bytes() or b"MESBOOT_MC" in exe.read_bytes():
                 raise ValueError("development dispatcher present in paired tool")
+        elif name=="X5Preflight":
+            need={"_IOServiceGetMatchingServices","_IOIteratorIsValid","_IORegistryEntryGetParentEntry",
+                  "_IORegistryEntryGetRegistryEntryID","_IORegistryEntryCreateCFProperty","_IOObjectRelease"}
+            forbidden=("_IOServiceOpen","_IOConnect","_IORegistryEntrySet","_IOServiceRequestProbe",
+                       "_IOServiceAuthorize","_IOServiceWait","_IOServiceClose","_open","_write","_ioctl")
+            if any(s.startswith(forbidden) for s in imports):
+                raise ValueError("unexpected writable registry tool dependency")
         elif name=="X5Boot":
             need.update({"_CC_SHA256","_openat"})
         elif name=="X5Ring":
@@ -68,7 +75,7 @@ def link(base, sdk, dest, name):
     print("Linked",name,"x86_64 macOS 26, verified imports")
 
 def build(base, sdk, dest):
-    for name in ("X5Boot","X5Mes","X5Ring"):
+    for name in ("X5Preflight","X5Boot","X5Mes","X5Ring"):
         link(base,sdk,dest,name)
 
 if __name__ == "__main__":
