@@ -29,6 +29,8 @@ def main():
         subprocess.run(['git','-c','core.autocrlf=false','apply','--whitespace=nowarn','-'],
                        cwd=tree,input=(HERE/(patch+'.diff')).read_bytes().replace(b'\r\n',b'\n'),
                        env=dict(os.environ,GIT_CEILING_DIRECTORIES=str(out)),check=True)
+    from transport_lock import verify
+    verify(tree, 'windows')
     b=out/'b'
     args=[v for v in OPTIONS if not v.startswith('-Dcpp_link_args')]
     subprocess.run(['meson','setup',b,tree,*args],cwd=out,check=True)

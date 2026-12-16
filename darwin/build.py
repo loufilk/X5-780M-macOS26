@@ -16,6 +16,8 @@ def extra(tree):
         subprocess.run(['git','-c','core.autocrlf=false','apply','--whitespace=nowarn','-'],
             cwd=tree,input=delta.read_bytes().replace(b'\r\n',b'\n'),
             env=dict(os.environ,GIT_CEILING_DIRECTORIES=str(tree.parent)),check=True)
+    from transport_lock import verify
+    verify(tree, 'darwin')
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for arg in ['archive','cobalt','phoenix','sdk','work']:parser.add_argument(arg,type=Path)

@@ -1,0 +1,24 @@
+{
+  "darwin": {
+    "ac_darwin_drm.c": "141c9dc5f58c9af44ea02d712f9d2e0dc972a4c4d9b106cda12a472e77516fa1",
+    "ac_darwin_drm.h": "19cd8021482667c3a78a67fe980457cbb889d14395108b9d07ca97bbd24e7fab",
+    "ac_darwin_sync.c": "7581841c96869e310d5f395ebefd5ddb92abf37f8eeed9b0d78777ec27aa6c00",
+    "ac_darwin_kext.c": "2ea7db2b16d2e6eda30c2db9f9af03b1c3969a2856491f28874f2ab5e545f881",
+    "ac_darwin_kext.h": "47aeef17cc397562b47548ddd2d42ac189693133caa667a29b560e572b163718",
+    "ac_darwin_iokit.c": "37e49e76984cba8caf6f400c480f3f36e093a82bc9fee4968d2a34460efaaba6",
+    "ac_darwin_mock.c": "26f4f49f647bc26544c19f0a61d4d2f4c894d82382d788be04ae66276fa30b2e",
+    "X5Progress.h": "1ce737e193c43b4ebf8e6acb09d044b1f545757a80103b24add2acab467580ff",
+    "X5Binding.h": "8f939173125ffa9cb2606de4f33bb587e7756a882b41353e3804056530bd677b"
+  },
+  "windows": {
+    "ac_darwin_drm.c": "246b6ab0e1cc974c10c83e0c4fd7130e1ed77f7247d73de6c9779c9c8bced57d",
+    "ac_darwin_drm.h": "19cd8021482667c3a78a67fe980457cbb889d14395108b9d07ca97bbd24e7fab",
+    "ac_darwin_sync.c": "7581841c96869e310d5f395ebefd5ddb92abf37f8eeed9b0d78777ec27aa6c00",
+    "ac_darwin_kext.c": "2ea7db2b16d2e6eda30c2db9f9af03b1c3969a2856491f28874f2ab5e545f881",
+    "ac_darwin_kext.h": "47aeef17cc397562b47548ddd2d42ac189693133caa667a29b560e572b163718",
+    "ac_darwin_iokit.c": "37e49e76984cba8caf6f400c480f3f36e093a82bc9fee4968d2a34460efaaba6",
+    "ac_darwin_mock.c": "6581a45cc9fe364cf336b031158e43d9928f05c47278b7dca3d45e41bccc9a64",
+    "X5Progress.h": "1ce737e193c43b4ebf8e6acb09d044b1f545757a80103b24add2acab467580ff",
+    "X5Binding.h": "8f939173125ffa9cb2606de4f33bb587e7756a882b41353e3804056530bd677b"
+  }
+}

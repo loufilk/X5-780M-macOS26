@@ -10,6 +10,8 @@ import reproduce_metal,metal_symbols
 
 def assemble(work,base,sdk,include,dest,archive=None,metal=False,translated=False):
     check(not dest.exists(),'refuse to overwrite output')
+    from transport_lock import compiled
+    compiled(work)
     dest.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         tmp=Path(tmp)

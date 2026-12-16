@@ -376,3 +376,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R327](docs/R327.md) Detach the exact buffer wrapper before unmap and handle reuse
 * [R328](docs/R328.md) Unmap remaining native CPU views before closing the RADV connection
 * [R329](docs/R329.md) Exercise cloned RADV providers with two concurrent threads
+* [R330](docs/R330.md) Pin both rebuilt RADV transports and verify linked implementations
