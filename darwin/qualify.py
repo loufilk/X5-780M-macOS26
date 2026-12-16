@@ -1,0 +1,75 @@
+"""Qualify trusted local builds on Windows. Never loads Darwin code or an installed kext.
+The translator reads the GPU profile. Only --run-vulkan submits physical reference work.
+"""
+import argparse,json,os,subprocess,sys,tempfile
+from pathlib import Path
+from source import check,digest
+ROOT=Path(__file__).resolve().parents[1]
+
+def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
+    check(os.name=='nt','requires Windows and the pinned translation tools')
+    build=ROOT/'build';build.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=build) as tmp:
+        env=dict(os.environ,TEMP=tmp,TMP=tmp,TMPDIR=tmp,PYTHONDONTWRITEBYTECODE='1',
+                 X5_VULKAN_INCLUDE=str(include),X5_SANITIZE='1',UBSAN_OPTIONS='halt_on_error=1')
+        env.pop('PYTHONPATH',None)
+        completed=[]
+        def run(name,args=(),markers=(),structured=False):
+            print('Checking',name,file=sys.stderr,flush=True)
+            result=subprocess.run([sys.executable,'-B',ROOT/(name+'.py'),*args],env=env,cwd=ROOT,
+                                  timeout=300,capture_output=True,text=True,encoding='utf8',errors='replace')
+            log=result.stdout+'\n'+result.stderr
+            check(not result.returncode and all(m in log for m in markers) and
+                  not any(x in log for x in ('ERROR: AddressSanitizer','runtime error:','UndefinedBehaviorSanitizer:')),
+                  (name,log[-2000:]))
+            completed.append(name)
+            if structured:return json.loads(result.stdout.strip().splitlines()[-1])
+        run('native/test',markers=['X5 host checks passed'])
+        run('native/firmware',[archive],['60 failures blocked'])
+        run('native/replay',[base,archive],['35 hardware writes 0','Eight VMIDs','42 command failures'])
+        run('native/mes_replay',[base,archive],['77731 words, 367 uploads','fault cases passed 16'])
+        run('native/metal_queue',[base,include],['Ten Metal queue outcomes','Async upload lifetime checks',
+                                                 'Seven fallback image and five sparse binding cases'])
+        run('darwin/transport',[darwin/'mesa',base],['134 checks, 0 failures','8192 timeline','3300 sequence',
+                                                      '20 split interruption','257 split sizes'])
+        run('darwin/test_pair',[runtime,darwin,base],['rejected 243'])
+        run('darwin/test_icd',[darwin],['rejected 15'])
+        run('darwin/test_air',markers=['rejected 16'])
+        pair=json.loads((runtime/'pair.json').read_text())
+        driver=pair['driver']
+        check(driver['exports']==22 and driver['strong_dynamic']==0 and
+              driver['sha256']==digest(darwin/'b/src/amd/vulkan/libvulkan_radeon.dylib')==
+              digest(runtime/'nvmtl/libvulkan_radeon.dylib'),'Darwin artifact mismatch')
+        vk=run('darwin/fixture',[fixture,include],structured=True)
+        shader=run('darwin/shader_trial',[fixture,include],structured=True)
+        bridge=run('darwin/bridge',[fixture,include,base,archive],structured=True)
+        check(len(vk['passed'])==13 and not vk['hardware'] and not bridge['hardware'] and
+              bridge['plugin_submits']==70 and len(shader['aco'])>=7,'fixture coverage')
+        routes=bridge['results']
+        totals={k:sum(entry[k] for entry in routes.values()) for k in
+                ('graphics','compute','ibs','user_fences','waits','maps','pages')}
+        check(totals['graphics']+totals['compute']==totals['user_fences']==330 and
+              totals['ibs']==660 and totals['waits']>=4 and totals['pages']>=660 and
+              all(entry['writes']==629 for entry in routes.values()),'unexpected bridge coverage')
+        check(all(pair['translation'][key]==shader['translation'][key] for key in ('source','vert','frag','comp')),
+              'fixture shader identity')
+        reference=None
+        if hardware:
+            run('darwin/reference',['--run-vulkan',include],['verified 2113536 words'])
+            capture=run('darwin/air_run',['--run-vulkan','--plugin-base',base],structured=True)
+            check(capture['plugin_submits']==70 and capture['result']==capture['dedicated'] and
+                  capture['direct_control'] and all(capture['translation'][k]==pair['translation'][k]
+                  for k in ('source','vert','frag','comp')),'hardware/reference mismatch')
+            reference=dict(driver='Windows Vulkan',plugin_submits=70,soak_words=2113536,per_mode=capture['result'])
+        return dict(schema=1,macos_executed=False,driver=driver['sha256'],plugin=pair['plugin']['sha256'],
+                    exports=driver['exports'],metal_entries=sum(pair['dispatch']['by_scope'].values()),
+                    mock=dict(totals=totals,routes=routes,plugin_submits=70,aco_records=len(shader['aco']),
+                              fixture_cases=len(vk['passed'])),physical_reference=reference,completed=completed)
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__)
+    for key in ('base','archive','include','darwin','fixture','runtime'):p.add_argument(key,type=Path)
+    p.add_argument('--run-vulkan',action='store_true',help='also run Windows 780M offscreen workloads')
+    args=p.parse_args()
+    print(json.dumps(qualify(*(getattr(args,k).resolve() for k in
+                               ('base','archive','include','darwin','fixture','runtime')),args.run_vulkan),indent=2))
