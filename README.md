@@ -386,3 +386,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R337](docs/R337.md) Carry indirect threadgroup memory into Metal compute specialization
 * [R338](docs/R338.md) Reject wrapped and overwide linearized compute groups
 * [R339](docs/R339.md) Prepare every nonuniform pipeline before recording compute work
+* [R340](docs/R340.md) Reserve ownership before creating a compute pipeline

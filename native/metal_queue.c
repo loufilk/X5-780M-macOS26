@@ -237,6 +237,7 @@ static void exercise(enum Fault mode){
 }
 #include "meter_cases.h"
 #include "compute_cases.h"
+#include "variant_cases.h"
 #include "transfer_cases.h"
 #include "queue_extra.h"
 #include "command_pool.h"
@@ -265,6 +266,7 @@ int main(void){
     async_case(OK);async_case(LOST);async_case(STALL);
     meter_cases();
     compute_cases();
+    variant_cases();
     transfer_cases();
     auxiliary();
     queue_race();

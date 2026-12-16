@@ -35,6 +35,7 @@ def prepare_queue(base,tmp):
     (tmp/'Meter.inc').write_text('\n'.join(meter)+'\n',encoding='utf8')
     compute=[one(r'^#define NVMTL_DISPATCH_PC_BYTES [0-9]+'),method('nvmtl_vk_tg_reject'),method('nvmtl_vk_cmd_dispatch_threads')]
     (tmp/'Compute.inc').write_text('\n'.join(compute)+'\n',encoding='utf8')
+    (tmp/'Variant.inc').write_text(method('nvmtl_compute_variant')+'\n',encoding='utf8')
     graphics=[method(key) for key in ('nvmtl_vk_cmd_set_viewport','nvmtl_vk_cmd_bind_pipeline','nvmtl_vk_cmd_set_scissor')]
     graphics.extend([one(r'^#define NVMTL_STENCIL_EMU_OFFSET[^\n]+'),
                      one(r'^#define NVMTL_SEMU_DRAW\(c, DRAW\).*?^\} while \(0\)')])
