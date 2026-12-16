@@ -53,6 +53,7 @@ static void nvlog(const char *fmt,...){(void)fmt;}
 static PFN_vkCmdBindPipeline pvkCmdBindPipeline;
 static PFN_vkCmdPushConstants pvkCmdPushConstants;
 static PFN_vkCmdDispatch pvkCmdDispatch;
+static PFN_vkCmdDispatchIndirect pvkCmdDispatchIndirect;
 static PFN_vkCmdBindDescriptorSets pvkCmdBindDescriptorSets;
 static VkDescriptorSet snapshots[2],g_heapSet;
 static uint32_t variant[3];
@@ -242,6 +243,7 @@ static void exercise(enum Fault mode){
 }
 #include "meter_cases.h"
 #include "compute_cases.h"
+#include "indirect_cases.h"
 #include "variant_cases.h"
 #include "transfer_cases.h"
 #include "queue_extra.h"
@@ -271,6 +273,7 @@ int main(void){
     async_case(OK);async_case(LOST);async_case(STALL);
     meter_cases();
     compute_cases();
+    indirect_cases();
     variant_cases();
     transfer_cases();
     auxiliary();

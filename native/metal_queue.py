@@ -33,7 +33,8 @@ def prepare_queue(base,tmp):
         return one(r'^(?:static )?(?:inline )?\w+\s+'+key+r'\([^;{]*?\)\s*\{[^;]*?;.*?^\}')
     meter=[method(key) for key in ('x5_metal_binding_v1','x5_metal_progress_v1')]
     (tmp/'Meter.inc').write_text('\n'.join(meter)+'\n',encoding='utf8')
-    compute=[one(r'^#define NVMTL_DISPATCH_PC_BYTES [0-9]+'),method('nvmtl_vk_tg_reject'),method('nvmtl_vk_cmd_dispatch_threads')]
+    compute=[one(r'^#define NVMTL_DISPATCH_PC_BYTES [0-9]+'),method('nvmtl_vk_tg_reject'),method('nvmtl_vk_cmd_dispatch_threads'),
+             method('nvmtl_vk_cmd_dispatch_indirect_tg'),method('nvmtl_vk_cmd_dispatch_indirect')]
     (tmp/'Compute.inc').write_text('\n'.join(compute)+'\n',encoding='utf8')
     (tmp/'Variant.inc').write_text(method('nvmtl_compute_variant')+'\n',encoding='utf8')
     graphics=[method(key) for key in ('nvmtl_vk_cmd_set_viewport','nvmtl_vk_cmd_bind_pipeline','nvmtl_vk_cmd_set_scissor')]
