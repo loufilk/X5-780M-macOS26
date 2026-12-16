@@ -21,6 +21,9 @@ def run():
             raise ValueError('invalid inventory report')
         if result.stdout.count('21 single close and provider rediscovery cases passed')!=1:
             raise ValueError('incomplete close coverage')
+        if result.stdout.count('Eight connection, identity and live layout cases')!=1:
+            raise ValueError('incomplete connection coverage')
+        print('Eight connection, identity and live layout cases')
         print('21 single close and provider rediscovery cases passed')
         print(result.stdout.splitlines()[-1])
 if __name__=='__main__':run()

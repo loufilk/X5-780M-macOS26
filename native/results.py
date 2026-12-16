@@ -64,11 +64,12 @@ def identity(pair):
     return result
 
 
-def verify(pair, capture, stdout):
+def verify(pair, capture, stdout, previous=0):
     exact(capture, dict(schema=2, target=TARGET, system='macOS 26 x86_64',
                         hashes=identity(pair), exit={mode: 0 for _, mode, _, _ in ROUTES}))
     exact(capture['exit'], {mode: 0 for _, mode, _, _ in ROUTES})
-    epoch = previous = operations = 0
+    check(type(previous) is int and 0 <= previous < 2**64-1, 'invalid previous ticket')
+    epoch = operations = 0
     bound = None
     for role, mode, gfx, comp in ROUTES:
         rows = [decode(line) for line in stdout(mode).splitlines()]
@@ -85,7 +86,7 @@ def verify(pair, capture, stdout):
         epoch = epoch or counters['epoch']
         start, end = counters['start'], counters['submitted']
         dg, dc = counters['graphics'], counters['compute']
-        check(epoch and counters['epoch'] == epoch, 'startup epoch changed')
+        check(0 < epoch < 2**64-1 and end < 2**64-1 and counters['epoch'] == epoch, 'startup epoch changed')
         check(not start or start >= previous, 'stale starting sequence')
         check(end == counters['retired'] and end >= max(start, previous) + dg + dc,
               'lost, stale or incomplete submission')

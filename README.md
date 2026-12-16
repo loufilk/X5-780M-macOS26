@@ -321,3 +321,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R280](docs/R280.md) Reject corrupted transfer IBs and mappings before any modeled store
 * [R281](docs/R281.md) Withhold scheduler receipts until close and final registry verification
 * [R282](docs/R282.md) Revalidate the unique provider after closing boot and direct ring clients
+* [R283](docs/R283.md) Bind an offline startup transcript to seven queue and Metal routes
