@@ -13,7 +13,8 @@ def inspect(file,dylib):
     check(pin.encode() in raw,'probe ABI pin')
     for word in (b'x5_radv_contract_v1',b'x5_radv_progress_v1',b'x5_radv_binding_v1',b'vk_icdGetInstanceProcAddr',
                  b'vkCmdDispatch',b'vkCmdDraw',b'vkCmdSetScissor',b'raster_pixels',b'guard_bytes',b'roundtrip_pixels',b'vkQueueSubmit',b'vkCmdCopyImageToBuffer',b'vkCmdCopyBufferToImage',
-                 b'vkCreateComputePipelines',b'vkCreateGraphicsPipelines',b'vkWaitForFences',b'--native-render',b'--native-compute'):
+                 b'vkCreateComputePipelines',b'vkCreateGraphicsPipelines',b'vkWaitForFences',b'--native-render',b'--native-compute',
+                 b'--edges-graphics',b'--edges-compute',b'edge_grids',b'checked_bytes'):
         check(word in raw,'missing queue entry '+word.decode())
     imports=set(output('llvm-nm','-ju',file).splitlines())
     check({'_dlopen','_dladdr','_dlsym','_CC_SHA256_Update','__NSGetExecutablePath'}<=imports,'probe identity')
@@ -25,10 +26,10 @@ def build(rt,sdk,include):
     dst=rt/'X5Render'
     check(not dst.exists(),'output already exists')
     with tempfile.TemporaryDirectory(dir=rt.parent) as tmp:
-        proof=pack(Path(tmp))
+        proof=pack(Path(tmp),True)
         env=dict(os.environ,TEMP=tmp,TMP=tmp,TMPDIR=tmp)
         def run(*args):subprocess.run(args,cwd=tmp,env=env,check=True,timeout=90)
-        run('clang++','-target','x86_64-apple-macos26.0','-isysroot',sdk,'-std=c++17','-DX5_DIRECT','-fno-rtti','-I'+str(tmp),
+        run('clang++','-target','x86_64-apple-macos26.0','-isysroot',sdk,'-std=c++17','-DX5_DIRECT','-DX5_EDGES','-fno-rtti','-I'+str(tmp),
             '-O2','-Werror','-Wall','-Wextra','-Wno-missing-field-initializers','-I'+str(include),'-I'+str(ROOT),
             '-DX5_DYLIB_SHA="'+pin+'"','-c',ROOT/'gpu26.cpp','-o','render.o')
         run(env.get('LD64','ld64.lld.exe' if os.name=='nt' else 'ld64.lld'),'-arch','x86_64',

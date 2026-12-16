@@ -506,6 +506,22 @@ int main(int argc,char **argv){
 int main(){
 #endif
     try{
+#if defined(X5_EDGES) && defined(X5_DIRECT) && defined(__APPLE__)
+        if(argc==2 && (!strcmp(argv[1],"--edges-graphics") || !strcmp(argv[1],"--edges-compute"))){
+            EdgeTrial e;e.open(argc,argv);e.start();
+            for(unsigned i=0;i<X5_EDGE_N;++i)e.grid(i);
+            require(e.verified==X5_EDGE_N && e.made==24 && e.commands==24,"incomplete native edges");
+            std::printf("{\"backend\":\"Darwin RADV\",\"edge_grids\":%u,\"dispatches\":%u,\"positions\":9641,"
+                        "\"checked_bytes\":%u,\"service\":%llu,\"parent\":%llu,\"cu\":%llu,\"rb\":%llu,"
+                        "\"epoch\":%llu,\"dedicated\":%s,\"start\":%llu,\"submitted\":%llu,\"retired\":%llu,"
+                        "\"graphics\":%llu,\"compute\":%llu}\n",
+                        e.verified,e.commands,e.total*X5_EDGE_N,e.snapshot.pin[X5_B_SERVICE],e.snapshot.pin[X5_B_PARENT],
+                        e.snapshot.pin[X5_B_CU],e.snapshot.pin[X5_B_RB],e.previous[X5_P_EPOCH],
+                        e.dedicated()?"true":"false",e.first[X5_P_SUBMIT],e.previous[X5_P_SUBMIT],e.previous[X5_P_RETIRED],
+                        e.previous[X5_P_GFX]-e.first[X5_P_GFX],e.previous[X5_P_COMPUTE]-e.first[X5_P_COMPUTE]);
+            return 0;
+        }
+#endif
         Trial t;
 #ifdef X5_DIRECT
         t.open(argc,argv);

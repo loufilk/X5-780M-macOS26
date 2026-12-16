@@ -99,7 +99,12 @@ struct Direct {
     unsigned verified{};
     void open(int argc,char **argv){
         wantCompute=argc==2 && !strcmp(argv[1],"--native-compute");
-        require(argc==2 && (wantCompute || !strcmp(argv[1],"--native-render")),"explicit native render required");
+        bool graphics=argc==2 && !strcmp(argv[1],"--native-render");
+#ifdef X5_EDGES
+        wantCompute=wantCompute || (argc==2 && !strcmp(argv[1],"--edges-compute"));
+        graphics=graphics || (argc==2 && !strcmp(argv[1],"--edges-graphics"));
+#endif
+        require(wantCompute || graphics,"explicit native render required");
         require(image.load(),"sibling ICD");
         entry=(PFN_vkGetInstanceProcAddr)image.symbol("vk_icdGetInstanceProcAddr");
         require(entry && snapshot.load(image),"required provider functions");
