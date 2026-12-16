@@ -30,3 +30,8 @@ static inline int x5_one_submit(X5Commands a,X5Commands b){
     return x5_commands_follow(a,b) && a.begun-a.abandoned>a.submitted &&
            b.submitted-a.submitted==1 && b.abandoned==a.abandoned;
 }
+
+// An isolated qualification process cannot have earlier allocation refusals.
+static inline int x5_no_refusals(const uint64_t *v,unsigned n){
+    return v && n==4 && !(v[0]|v[1]|v[2]|v[3]);
+}

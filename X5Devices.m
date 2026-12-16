@@ -204,7 +204,16 @@ static X5Commands x5Sample(X5ReadCommands fn){
     return a;
 }
 typedef int (*X5Meter)(uint64_t *,uint32_t);
-static X5Meter x5Meter;
+static X5Meter x5Meter,x5Failures;
+static bool x5NoRefusals(X5Meter fn){
+    uint64_t counters[4]={0};
+    if(!fn || fn(counters,4))return false;
+    if(x5_no_refusals(counters,4))return true;
+    for(unsigned i=0;i<4;i++)if(counters[i])
+        fprintf(stderr,"X5 command refusal class=%u count=%u last=%d\n",i+1,
+                (unsigned)(counters[i]>>32),(int32_t)counters[i]);
+    return false;
+}
 static uint64_t x5First[X5_PROGRESS_LEN],x5Last[X5_PROGRESS_LEN];
 static unsigned x5Verified;
 static int x5Complete(id<MTLCommandBuffer> cb){
@@ -215,6 +224,7 @@ static int x5Complete(id<MTLCommandBuffer> cb){
     uint64_t start[X5_PROGRESS_LEN]={0},end[X5_PROGRESS_LEN]={0};
     X5Commands before={0};
     if(x5Meter){
+        if(!x5NoRefusals(x5Failures))return 25;
         if(!x5Read || x5Meter(start,X5_PROGRESS_LEN) || !x5_progress_follows(x5Last,start))return 22;
         before=x5Sample(x5Read);
         if(!x5_commands_follow(x5Recent,before))return 24;
@@ -225,6 +235,7 @@ static int x5Complete(id<MTLCommandBuffer> cb){
     if(x5Meter){
         X5Commands after=x5Sample(x5Read);
         if(!x5_one_submit(before,after))return 24;
+        if(!x5NoRefusals(x5Failures))return 25;
         if(x5Meter(end,X5_PROGRESS_LEN) || !x5_progress_proves(start,end,2))return 23;
         x5Recent=after;
         memcpy(x5Last,end,sizeof x5Last);
@@ -320,12 +331,19 @@ static void *x5Attach(id<MTLDevice> gpu){
         dlclose(handle);
         return NULL;
     }
+    void *failures=dlsym(handle,"x5_metal_refusals_v1");
+    if(!failures || !dladdr(failures,&info) || !info.dli_fname || !realpath(info.dli_fname,resolved) ||
+       strcmp(path,resolved) || !x5NoRefusals((X5Meter)failures)){
+        dlclose(handle);
+        return NULL;
+    }
     x5Origin=x5Recent=x5Sample((X5ReadCommands)account);
     if(!x5_commands_valid(x5Origin)){
         dlclose(handle);
         return NULL;
     }
     x5Read=(X5ReadCommands)account;
+    x5Failures=(X5Meter)failures;
     x5Meter=(X5Meter)symbol;
     memcpy(x5First,a,sizeof x5First);memcpy(x5Last,a,sizeof x5Last);x5Verified=0;
     return handle;
@@ -350,7 +368,8 @@ static int graphics(X5ModeProbe mode){
     int rc=x5Compute(gpu);
     if(!rc)rc=x5Render(gpu,false);
     if(!rc)rc=x5Render(gpu,true);
-    x5Meter=NULL;x5Read=NULL;
+    if(!x5NoRefusals(x5Failures) && !rc)rc=25;
+    x5Meter=NULL;x5Read=NULL;x5Failures=NULL;
     dlclose(handle);
     if(rc)return rc;
     if(!x5Provider(gpu) || x5Verified!=33)return 21;
@@ -358,7 +377,7 @@ static int graphics(X5ModeProbe mode){
     if(accepted<x5Verified || accepted>x5Last[X5_P_GFX]-x5First[X5_P_GFX])return 24;
     printf("{\"target\":\"X5HP4NAG\",\"paired_radv\":true,\"verified_buffers\":%u,"
            "\"epoch\":%llu,\"start\":%llu,\"submitted\":%llu,\"retired\":%llu,"
-           "\"graphics\":%llu,\"compute\":%llu,\"plugin_submissions\":%llu,\"precompiled\":%s}\n",
+           "\"graphics\":%llu,\"compute\":%llu,\"plugin_submissions\":%llu,\"refusals\":0,\"precompiled\":%s}\n",
            x5Verified,x5Last[X5_P_EPOCH],x5First[X5_P_SUBMIT],x5Last[X5_P_SUBMIT],x5Last[X5_P_RETIRED],
            x5Last[X5_P_GFX]-x5First[X5_P_GFX],x5Last[X5_P_COMPUTE]-x5First[X5_P_COMPUTE],
            accepted,x5Precompiled?"true":"false");

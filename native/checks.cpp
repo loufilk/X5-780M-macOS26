@@ -200,5 +200,17 @@ int main(){
         l.mc=X5_GART_VA+X5_GART_ENTRIES*4096ull;
         assert(x5_aperture(l,&a));
     }
+    {
+        uint64_t counts[4]={};
+        assert(x5_no_refusals(counts,4) && !x5_no_refusals(nullptr,4));
+        assert(!x5_no_refusals(counts,3) && !x5_no_refusals(counts,5));
+        for(auto &counter:counts){
+            for(unsigned i=0;i<64;i++){
+                counter=uint64_t(1)<<i;
+                assert(!x5_no_refusals(counts,4));
+            }
+            counter=0;
+        }
+    }
     puts("X5 host checks passed");
 }
