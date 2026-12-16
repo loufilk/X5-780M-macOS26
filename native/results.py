@@ -1,4 +1,4 @@
-"""Offline consistency check for seven ordered R251+ macOS probe logs. Never executes a probe.
+"""Offline consistency check for seven ordered R273+ macOS probe logs. Never executes a probe.
 The pair manifest and logs must come from a trusted operator. No hardware attestation.
 """
 import argparse
@@ -19,7 +19,8 @@ ROUTES = [
     ('probe', 'native', 33, 0),
     ('probe', 'precompiled', 33, 0),
 ]
-COUNTERS = ('epoch', 'start', 'submitted', 'retired', 'graphics', 'compute')
+BINDING = ('service', 'parent', 'cu', 'rb')
+COUNTERS = BINDING + ('epoch', 'start', 'submitted', 'retired', 'graphics', 'compute')
 PIXELS = 16 * 256 * 144
 
 
@@ -64,16 +65,23 @@ def identity(pair):
 
 
 def verify(pair, capture, stdout):
-    exact(capture, dict(schema=1, target=TARGET, system='macOS 26 x86_64',
+    exact(capture, dict(schema=2, target=TARGET, system='macOS 26 x86_64',
                         hashes=identity(pair), exit={mode: 0 for _, mode, _, _ in ROUTES}))
     exact(capture['exit'], {mode: 0 for _, mode, _, _ in ROUTES})
     epoch = previous = operations = 0
+    bound = None
     for role, mode, gfx, comp in ROUTES:
         rows = [decode(line) for line in stdout(mode).splitlines()]
         check(len(rows) == (4 if role == 'probe' else 1), 'incomplete or extra output for '+mode)
         summary = rows[-1]
         counters = {k: summary[k] for k in COUNTERS}
         check(all(type(v) is int and 0 <= v < 2**64 for v in counters.values()), 'invalid uint64')
+        current = {k: counters[k] for k in BINDING}
+        check(0 < current['service'] < 2**64-1 and 0 < current['parent'] < 2**64-1 and
+              current['service'] != current['parent'] and current['cu']==12 and 1 <= current['rb'] <= 15,
+              'invalid board binding')
+        bound = bound or current
+        check(bound == current,'mixed device binding')
         epoch = epoch or counters['epoch']
         start, end = counters['start'], counters['submitted']
         dg, dc = counters['graphics'], counters['compute']
@@ -100,7 +108,7 @@ def verify(pair, capture, stdout):
                                 precompiled=mode == 'precompiled'))
         previous = end
         operations += gfx+comp
-    return dict(consistent=True, epoch=epoch, routes=len(ROUTES), minimum_submissions=operations,
+    return dict(consistent=True, binding=bound, epoch=epoch, routes=len(ROUTES), minimum_submissions=operations,
                 last_retired=previous, hardware_attested=False, probes_launched=False)
 
 

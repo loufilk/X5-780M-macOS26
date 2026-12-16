@@ -523,10 +523,11 @@ int main(){
         require(t.shaded==240687 && t.guards==1196032 && t.returned==1179648,"insufficient raster coverage");
 #if defined(X5_DIRECT) && defined(__APPLE__)
         require(t.verified==35 && a==32 && b==32 && c==32,"incomplete native render");
-        std::printf("{\"backend\":\"Darwin RADV\",\"submissions\":%u,\"epoch\":%llu,\"dedicated\":%s,"
+        std::printf("{\"backend\":\"Darwin RADV\",\"submissions\":%u,\"service\":%llu,\"parent\":%llu,\"cu\":%llu,\"rb\":%llu,\"epoch\":%llu,\"dedicated\":%s,"
                     "\"start\":%llu,\"submitted\":%llu,\"retired\":%llu,\"graphics\":%llu,\"compute\":%llu,"
                     "\"draw_pixels\":%u,\"clear_pixels\":%u,\"compute_records\":%u,\"cache_imports\":1,\"raster_pixels\":%u,\"guard_bytes\":%u,\"roundtrip_pixels\":%u}\n",
-                    t.verified,t.previous[X5_P_EPOCH],t.dedicated()?"true":"false",t.first[X5_P_SUBMIT],
+                    t.verified,t.snapshot.pin[X5_B_SERVICE],t.snapshot.pin[X5_B_PARENT],t.snapshot.pin[X5_B_CU],t.snapshot.pin[X5_B_RB],
+           t.previous[X5_P_EPOCH],t.dedicated()?"true":"false",t.first[X5_P_SUBMIT],
                     t.previous[X5_P_SUBMIT],t.previous[X5_P_RETIRED],t.previous[X5_P_GFX]-t.first[X5_P_GFX],
                     t.previous[X5_P_COMPUTE]-t.first[X5_P_COMPUTE],t.width*t.height*16,t.width*t.height*16,t.words*3,t.shaded,t.guards,t.returned);
         return 0;

@@ -257,8 +257,9 @@ int wmain(int n,wchar_t**args){
 #endif
 #ifdef __APPLE__
    if(!sourceOK || !executed || untouched)return 7;
-   printf("{\"backend\":\"Darwin RADV\",\"epoch\":%llu,\"start\":%llu,\"submitted\":%llu,"
-          "\"retired\":%llu,\"graphics\":%llu,\"compute\":%llu,\"words\":%u}\n",after[X5_P_EPOCH],before[X5_P_SUBMIT],
+   printf("{\"backend\":\"Darwin RADV\",\"service\":%llu,\"parent\":%llu,\"cu\":%llu,\"rb\":%llu,\"epoch\":%llu,\"start\":%llu,\"submitted\":%llu,"
+          "\"retired\":%llu,\"graphics\":%llu,\"compute\":%llu,\"words\":%u}\n",snapshot.pin[X5_B_SERVICE],snapshot.pin[X5_B_PARENT],snapshot.pin[X5_B_CU],snapshot.pin[X5_B_RB],
+           after[X5_P_EPOCH],before[X5_P_SUBMIT],
           after[X5_P_SUBMIT],after[X5_P_RETIRED],after[X5_P_GFX]-before[X5_P_GFX],after[X5_P_COMPUTE]-before[X5_P_COMPUTE],rounds*4*words);
 #elif defined(X5_REFERENCE)
    if(!sourceOK || !executed || untouched)return 7;

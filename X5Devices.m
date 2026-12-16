@@ -387,9 +387,10 @@ static int graphics(X5ModeProbe mode){
     uint64_t accepted=x5Recent.submitted-x5Origin.submitted;
     if(accepted<x5Verified || accepted>x5Last[X5_P_GFX]-x5First[X5_P_GFX])return 24;
     printf("{\"target\":\"X5HP4NAG\",\"paired_radv\":true,\"verified_buffers\":%u,"
-           "\"epoch\":%llu,\"start\":%llu,\"submitted\":%llu,\"retired\":%llu,"
+           "\"service\":%llu,\"parent\":%llu,\"cu\":%llu,\"rb\":%llu,\"epoch\":%llu,\"start\":%llu,\"submitted\":%llu,\"retired\":%llu,"
            "\"graphics\":%llu,\"compute\":%llu,\"plugin_submissions\":%llu,\"refusals\":0,\"precompiled\":%s}\n",
-           x5Verified,x5Last[X5_P_EPOCH],x5First[X5_P_SUBMIT],x5Last[X5_P_SUBMIT],x5Last[X5_P_RETIRED],
+           x5Verified,x5Pinned[X5_B_SERVICE],x5Pinned[X5_B_PARENT],x5Pinned[X5_B_CU],x5Pinned[X5_B_RB],
+           x5Last[X5_P_EPOCH],x5First[X5_P_SUBMIT],x5Last[X5_P_SUBMIT],x5Last[X5_P_RETIRED],
            x5Last[X5_P_GFX]-x5First[X5_P_GFX],x5Last[X5_P_COMPUTE]-x5First[X5_P_COMPUTE],
            accepted,x5Precompiled?"true":"false");
     return 0;

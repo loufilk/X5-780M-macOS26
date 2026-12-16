@@ -311,3 +311,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R270](docs/R270.md) Expose a verified device connection from the Darwin ICD
 * [R271](docs/R271.md) Check the live binding at every queue and render sample
 * [R272](docs/R272.md) Bind native Metal probes and the plugin to the same physical PCI parent
+* [R273](docs/R273.md) Reject mixed GPU identities across all seven Darwin receipts

@@ -7,14 +7,14 @@ from results import BACKEND, ROUTES, TARGET, PIXELS, check, decode, identity, ve
 
 
 def fixtures(pair):
-    capture = dict(schema=1, system='macOS 26 x86_64', target=TARGET, hashes=identity(pair),
+    capture = dict(schema=2, system='macOS 26 x86_64', target=TARGET, hashes=identity(pair),
                    exit={mode: 0 for _, mode, _, _ in ROUTES})
     data = {}
     seq = 0
     for i, (role, mode, gfx, comp) in enumerate(ROUTES):
         start = 0 if i % 2 == 0 else seq+2
         seq = max(seq, start) + gfx + comp + 7
-        last = dict(epoch=8, start=start, submitted=seq, retired=seq, graphics=gfx, compute=comp)
+        last = dict(service=1001, parent=1004, cu=12, rb=13, epoch=8, start=start, submitted=seq, retired=seq, graphics=gfx, compute=comp)
         if role == 'probe':
             data[mode] = [dict(metal_compute=8192, metal_simd=32),
                           dict(target=TARGET, metal_clear_blit=16, pixels_checked=PIXELS, guard_bytes=598016, roundtrip_pixels=589824),
@@ -67,7 +67,8 @@ def tests(pair):
                 for value in (None, -1, 2**64, 'yes', 1.0, not row[key]):
                     bad[index][key] = value
                     refuse(lambda: run(cap, {**logs, mode: bad}))
-        for fields in (dict(epoch=1), dict(submitted=1, retired=1), dict(retired=0),
+        for fields in (dict(service=0),dict(parent=0),dict(service=1004),dict(service=1003),
+                       dict(parent=1005),dict(cu=11),dict(rb=0),dict(rb=15),dict(epoch=1), dict(submitted=1, retired=1), dict(retired=0),
                        dict(graphics=0), dict(graphics=1, compute=0), dict(compute=2**63)):
             bad = deepcopy(rows)
             bad[-1].update(fields)
