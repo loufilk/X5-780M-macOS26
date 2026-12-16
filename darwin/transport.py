@@ -34,7 +34,7 @@ def run(tree,nullarc):
         end=text.index('int\nacd_kext_open_iokit(',start)
         (tmp/'services.inc').write_text(text[start:end])
         test(HERE/'services.c')
-        for fixture in ('session','waits','split','allocation'):
+        for fixture in ('session','waits','split','allocation','binding'):
             src=HERE/(fixture+'.c')
             if fixture=='session':
                 text=(d/'ac_darwin_drm.c').read_text()

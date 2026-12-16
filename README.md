@@ -308,3 +308,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R267](docs/R267.md) Select a live native provider attached to the accelerator PCI device
 * [R268](docs/R268.md) Expose the owning GPU and epoch on the live transport connection
 * [R269](docs/R269.md) Bind live RADV sessions to the real transport and topology
+* [R270](docs/R270.md) Expose a verified device connection from the Darwin ICD

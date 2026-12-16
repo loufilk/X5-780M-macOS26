@@ -39,7 +39,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
                                                  'Fifteen fallback image and eleven sparse binding cases'])
         run('darwin/transport',[darwin/'mesa',base],['134 checks, 0 failures','8192 timeline','3300 sequence',
                                                       '25 split interruption','257 split sizes','20 malformed allocation fields',
-                                                      '64 context IDs accepted','CPU cache balanced','Hello refused 8','30 direct and proxy'])
+                                                      '64 context IDs accepted','CPU cache balanced','Hello refused 8','30 direct and proxy','Mesa binding pin refused'])
         run('darwin/test_pair',[runtime,darwin,base],['rejected 243'])
         run('native/test_results',[runtime/'pair.json'],['rejected 847 malformed transcripts'])
         run('darwin/test_icd',[darwin],['rejected 15'])
@@ -49,7 +49,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         check(tools['metallib']==pair['msl']['library']==pair['translation']['library'] and
               tools['source']==pair['translation']['source'],'compiler or library mismatch')
         driver=pair['driver']
-        check(driver['exports']==22 and driver['strong_dynamic']==0 and
+        check(driver['exports']==23 and driver['strong_dynamic']==0 and
               driver['sha256']==digest(darwin/'b/src/amd/vulkan/libvulkan_radeon.dylib')==
               digest(runtime/'nvmtl/libvulkan_radeon.dylib'),'Darwin artifact mismatch')
         vk=run('darwin/fixture',[fixture,include],structured=True)

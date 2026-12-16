@@ -1,0 +1,63 @@
+SPDX-License-Identifier: MIT
+Downstream X5 compatibility delta. Keep source notices.
+--- a/src/amd/vulkan/winsys/amdgpu/radv_darwin_scanout.c
++++ b/src/amd/vulkan/winsys/amdgpu/radv_darwin_scanout.c
+@@ -11,6 +11,7 @@
+ 
+ #include "common/darwin/ac_darwin_kext.h"
+ #include "common/darwin/X5Progress.h"
++#include "common/darwin/X5Binding.h"
+ #include "radv_amdgpu_bo.h"
+ #include "radv_amdgpu_winsys.h"
+ #include "radv_device.h"
+@@ -177,24 +178,37 @@
+ }
+ 
+ API int x5_radv_progress_v1(VkDevice dev, uint64_t *out, uint32_t count);
++API int x5_radv_binding_v1(VkDevice dev, uint64_t *out, uint32_t count);
+ 
+ /* Only accepts a live dispatch handle produced by this ICD. Do not pass a
+  * loader-wrapped VkDevice. Never opens or borrows a separate connection. */
+-API int
+-x5_radv_progress_v1(VkDevice dev, uint64_t *out, uint32_t count)
+-{
+-   if (!out || count != X5_PROGRESS_LEN)
+-      return -EINVAL;
+-   for (uint32_t i = 0; i < count; i++)
+-      out[i] = 0;
++static struct acd_kext *
++x5_live_client(VkDevice dev)
++{
+    if (!dev || !x5_radv_contract_v1())
+-      return -ENODEV;
++      return NULL;
+    VK_FROM_HANDLE(radv_device, device, dev);
+    if (!device->ws)
+-      return -ENODEV;
++      return NULL;
+    uint32_t minor = 0;
+    struct acd_kext *k = ac_drm_darwin_kext(radv_amdgpu_winsys(device->ws)->dev, &minor);
+-   if (!k || minor < 12)
+-      return -ENODEV;
+-   return acd_kext_x5_progress(k, out);
+-}
++   return minor == 12 && acd_kext_x5_live(k) ? k : NULL;
++}
++
++API int
++x5_radv_progress_v1(VkDevice dev, uint64_t *out, uint32_t count)
++{
++   if (!out || count != X5_PROGRESS_LEN)
++      return -EINVAL;
++   memset(out, 0, count * sizeof(*out));
++   return acd_kext_x5_progress(x5_live_client(dev), out);
++}
++
++API int
++x5_radv_binding_v1(VkDevice dev, uint64_t *out, uint32_t count)
++{
++   if (!out || count != X5_BIND_LEN)
++      return -EINVAL;
++   memset(out, 0, count * sizeof(*out));
++   return acd_kext_x5_binding(x5_live_client(dev), out);
++}
