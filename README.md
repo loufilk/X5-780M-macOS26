@@ -137,3 +137,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R99](docs/R99.md) Reject missing dispatch implementations and changed shader interfaces
 * [R100](docs/R100.md) Isolate Phoenix display selectors and verify the complete Darwin graphics build
 * [R101](docs/R101.md) Check Phoenix command width and ring position before staging
+* [R102](docs/R102.md) Unwind failed RADV device creation before touching uninitialized pools

@@ -1,0 +1,60 @@
+SPDX-License-Identifier: MIT
+X5 downstream delta. Retain Mesa notices.
+--- a/src/amd/vulkan/radv_device.c
++++ b/src/amd/vulkan/radv_device.c
+@@ -1478,8 +1478,12 @@
+    }
+ 
+    result = radv_create_winsys(device);
+-   if (result != VK_SUCCESS)
+-      goto fail;
++   if (result != VK_SUCCESS) {
++      /* No driver-owned lists, locks or queues exist at this point. */
++      vk_device_finish(&device->vk);
++      vk_free(&device->vk.alloc, device);
++      return result;
++   }
+ 
+    device->vk.get_timestamp = get_timestamp;
+    device->vk.capture_trace = capture_trace;
+@@ -1487,14 +1491,9 @@
+ 
+    device->vk.command_buffer_ops = &radv_cmd_buffer_ops;
+ 
+-   result = radv_device_init_utrace(device);
+-   if (result != VK_SUCCESS)
+-      goto fail;
+-
+-   init_dispatch_tables(device, pdev);
+-
+    /* Initialize everything required for compilation, first. */
+ 
++   mtx_init(&device->overallocation_mutex, mtx_plain);
+    simple_mtx_init(&device->ctx_roll_mtx, mtx_plain);
+    simple_mtx_init(&device->trace_mtx, mtx_plain);
+    mtx_init(&device->pstate_mtx, mtx_plain);
+@@ -1507,6 +1506,16 @@
+    device->rt_handles = _mesa_hash_table_create(NULL, _mesa_hash_u32, _mesa_key_u32_equal);
+ 
+    radv_init_shader_arenas(device);
++   if (!device->rt_handles) {
++      result = VK_ERROR_OUT_OF_HOST_MEMORY;
++      goto fail;
++   }
++
++   result = radv_device_init_utrace(device);
++   if (result != VK_SUCCESS)
++      goto fail;
++
++   init_dispatch_tables(device, pdev);
+ 
+    if (!device->vk.disable_internal_cache) {
+       result = radv_device_init_memory_cache(device);
+@@ -1559,7 +1568,6 @@
+    }
+ 
+    device->overallocation_disallowed = overallocation_disallowed;
+-   mtx_init(&device->overallocation_mutex, mtx_plain);
+ 
+    if (pdev->info.has_kernelq_reg_shadowing || RADV_DEBUG(instance, SHADOW_REGS))
+       device->uses_shadow_regs = true;
