@@ -16,7 +16,7 @@ PORT+=['ringPut', 'gpuSubmit', 'gpuRetired', 'gpuRetiredLocked']
 
 PORT+=['mesState','mesUpload','bootSession','vramRead']
 PORT+=['ptTable','ptTablePhys','vmPte','vmFlushTlb','vmidAlloc','vmBind','vmidFree','vmMap','vmUnmap']
-CLIENT=['doCtx','doX5Progress','ibCovered','doSubmit','retireFences','doWaitSeq','doGemVa','waitIdle']
+CLIENT=['doBoCreate','boRelease','doCtx','doX5Progress','ibCovered','doSubmit','retireFences','doWaitSeq','doGemVa','waitIdle']
 def method(text,key,owner="PhxBringup"):
     pattern=r'^(?:IOReturn|void|bool|uint32_t|uint64_t|uint64_t \*) ?'+owner+'::'+key+r'\([^;{]*?\)(?: const)? \{.*?^\}'
     matches=re.findall(pattern,text,re.M|re.S)
@@ -52,6 +52,10 @@ def prepare(base,tmp):
     (tmp/'Port.inc').write_text('\n'.join(methods)+'\n',encoding='utf8',newline='\n')
     decls=[body[:body.index('{')].replace('PhxBringup::','').strip()+';' for body in methods]
     (tmp/'Decls.inc').write_text('\n'.join(decls)+'\n')
+    constants=text[text.index('static x5::Memory x5Memory'):text.index('static constexpr uint64_t kVaMask')]
+    (tmp/'BoConstants.inc').write_text(constants)
+    fields=text[text.index('    x5::Slots<PHXN_MAX_BOS> liveBos;'):text.index('    struct Map {',text.index('    x5::Slots<PHXN_MAX_BOS> liveBos;'))]
+    (tmp/'BoFields.inc').write_text(fields)
     client=[method(text,key,'IOAccelPhxNativeClient') for key in CLIENT]
     (tmp/'Client.inc').write_text('\n'.join(client)+'\n',encoding='utf8',newline='\n')
     helpers=[re.findall(r'^static bool '+key+r'\([^;{]*?\) \{.*?^\}',text,re.M|re.S)

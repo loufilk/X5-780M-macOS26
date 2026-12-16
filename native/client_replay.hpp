@@ -4,6 +4,9 @@
 #include "PhxPendingFences.h"
 #include "X5Retire.hpp"
 #include "ClientFunctions.inc"
+#include "X5Memory.hpp"
+#include "X5Slots.hpp"
+#include "BoConstants.inc"
 static constexpr uint64_t kVaMask=(1ull<<48)-1;
 static constexpr int kMaxMaps=4096;
 static void *IOMallocZero(size_t n){return calloc(1,n);}
@@ -23,12 +26,16 @@ struct IOAccelPhxNativeClient {
     IOLock *lock=&mutex;
     uint32_t vmid=1;
     IOMemoryDescriptor mem;
-    struct Bo {uint8_t *kva;uint64_t size;IOMemoryDescriptor *md;};
+#include "BoFields.inc"
+    std::vector<Bo> bos=std::vector<Bo>(PHXN_MAX_BOS);
+    uint64_t gttUsed=0,visUsed=0,hiUsed=0,hostUsed=0;
+    IOReturn doBoCreate(IOExternalMethodArguments *);
+    void boRelease(Bo &);
     uint32_t fenceHandle=1;
-    Bo fence{nullptr,0,&mem};
+    Bo fence{&mem,0,2,0,nullptr,false};
     explicit IOAccelPhxNativeClient(PhxBringup &g):owner(&g),x5Opened(g.x5Queues.epoch()){}
     IOMemoryDescriptor mapping;
-    Bo object{nullptr,0,&mapping};
+    Bo object{&mapping,0,2,0,nullptr,false};
     uint32_t mappingHandle=0;
     Bo *findBo(uint32_t handle){
         if(mappingHandle && mappingHandle==handle)return &object;

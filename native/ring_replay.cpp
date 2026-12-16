@@ -67,6 +67,7 @@ struct Engine {
 #include "RingHost.hpp"
 #ifndef X5_WIRE
 #include "RingFaults.hpp"
+#include "bo_replay.hpp"
 int main(){
     using namespace x5ring;
     Memory aperture;
@@ -75,6 +76,7 @@ int main(){
     MesHost host(g);
     assert(!startMes(host));
     host.verify();
+    lab::allocations(g);
     assert(g.vmidAlloc()==1);
     IOAccelPhxNativeClient c(g);
     uint32_t id=0;

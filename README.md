@@ -264,3 +264,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R223](docs/R223.md) Validate allocated Phoenix context IDs before returning to RADV
 * [R224](docs/R224.md) Bind RADV only to an unambiguous live IOKit service
 * [R225](docs/R225.md) Require a single Phoenix service before MES startup
+* [R226](docs/R226.md) Roll back failed IOKit BO descriptor views before zeroing
