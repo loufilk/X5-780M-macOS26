@@ -100,6 +100,8 @@ struct IOAccelPhxNativeClient {
 
 static void clientTest(PhxBringup &g,bool gfx){
     IOAccelPhxNativeClient c(g);
+    const bool originalDebug=g.debug;
+    g.debug=true;
     uint64_t fence[2]={12,13},out[3]{},seq=41,progress[X5_PROGRESS_LEN]{};
     assert(c.progress(progress,0)==kIOReturnBadArgument);
     assert(!c.progress(progress) && x5_progress_valid(progress) && !progress[X5_P_SUBMIT]);
@@ -157,4 +159,5 @@ static void clientTest(PhxBringup &g,bool gfx){
     assert(c.wait(seq,out)==kIOReturnNotReady);
     assert(c.progress(progress)==kIOReturnNotReady);
     assert(!c.mutex.held);
+    g.debug=originalDebug;
 }

@@ -32,6 +32,7 @@ def prepare(base,tmp):
         out.write_bytes(data)
     source=base/'src/phxbringup/PhxBringup.cpp'
     text=patch_data('gpu',source.name,source.read_bytes()).decode()
+    check("PhxIB " not in method(text,"doSubmit","IOAccelPhxNativeClient"), "raw command logging")
     first=text.index('    static constexpr uint32_t kPtChunkBytes')
     last=text.index('    uint64_t *ptTable(',first)
     fields=text[first:last].replace('    uint32_t vmBind(uint32_t handle);','')

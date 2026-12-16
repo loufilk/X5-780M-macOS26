@@ -244,3 +244,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R203](docs/R203.md) Restrict watchdog recovery to an acknowledged live VMID
 * [R204](docs/R204.md) Recheck the waiting client before cache flush and fence publication
 * [R205](docs/R205.md) Sample the kernel progress selector across every RADV request
+* [R206](docs/R206.md) Keep application command data out of the kernel log
