@@ -1,4 +1,4 @@
-"""Offline consistency check for seven ordered R232+ macOS probe logs. Never executes a probe.
+"""Offline consistency check for seven ordered R242+ macOS probe logs. Never executes a probe.
 The pair manifest and logs must come from a trusted operator. No hardware attestation.
 """
 import argparse
@@ -86,13 +86,13 @@ def verify(pair, capture, stdout):
             exact(summary, dict(counters, backend=BACKEND, words=(gfx+comp)*8192))
         elif role == 'render':
             exact(summary, dict(counters, backend=BACKEND, dedicated=bool(comp), submissions=35,
-                                draw_pixels=PIXELS, clear_pixels=PIXELS, compute_records=3*8192, cache_imports=1))
+                                draw_pixels=PIXELS, clear_pixels=PIXELS, compute_records=3*8192, cache_imports=1, raster_pixels=240687, guard_bytes=1196032))
         else:
             width = rows[0]['metal_simd']
             check(type(width) is int and width in (32, 64), 'invalid Metal thread width')
             exact(rows[0], dict(metal_compute=8192, metal_simd=width))
-            exact(rows[1], dict(target=TARGET, metal_clear_blit=16, pixels_checked=PIXELS))
-            exact(rows[2], dict(target=TARGET, metal_draw=16, pixels_checked=PIXELS))
+            exact(rows[1], dict(target=TARGET, metal_clear_blit=16, pixels_checked=PIXELS, guard_bytes=598016))
+            exact(rows[2], dict(target=TARGET, metal_draw=16, pixels_checked=PIXELS, raster_pixels=240687, guard_bytes=598016))
             accepted = summary['plugin_submissions']
             check(type(accepted) is int and 33 <= accepted <= dg, 'invalid NVMTL submit tally')
             exact(summary, dict(counters, target=TARGET, paired_radv=True, verified_buffers=33,

@@ -280,3 +280,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R239](docs/R239.md) Share pixel and padding validation for clipped desktop rendering
 * [R240](docs/R240.md) Exercise dynamic scissor and padded readback on Phoenix
 * [R241](docs/R241.md) Use the same moving Metal scissors and padded blits in X5Devices
+* [R242](docs/R242.md) Verify raster coverage and untouched guard bytes in Darwin results

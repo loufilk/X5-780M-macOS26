@@ -429,8 +429,8 @@ static int x5Render(id<MTLDevice> gpu,bool draw){
         guards+=bytes-width*height*4;
     }
     if(guards!=598016 || shaded!=(draw?240687u:0u))return 26;
-    puts(draw?"{\"target\":\"X5HP4NAG\",\"metal_draw\":16,\"pixels_checked\":589824}":
-        "{\"target\":\"X5HP4NAG\",\"metal_clear_blit\":16,\"pixels_checked\":589824}");
+    puts(draw?"{\"target\":\"X5HP4NAG\",\"metal_draw\":16,\"pixels_checked\":589824,\"raster_pixels\":240687,\"guard_bytes\":598016}":
+        "{\"target\":\"X5HP4NAG\",\"metal_clear_blit\":16,\"pixels_checked\":589824,\"guard_bytes\":598016}");
     return 0;
 }
 static bool has(io_registry_entry_t e,const char *type){

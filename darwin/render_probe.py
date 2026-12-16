@@ -12,7 +12,7 @@ def inspect(file,dylib):
     pin=digest(dylib)
     check(pin.encode() in raw,'probe ABI pin')
     for word in (b'x5_radv_contract_v1',b'x5_radv_progress_v1',b'vk_icdGetInstanceProcAddr',
-                 b'vkCmdDispatch',b'vkCmdDraw',b'vkCmdSetScissor',b'vkQueueSubmit',b'vkCmdCopyImageToBuffer',
+                 b'vkCmdDispatch',b'vkCmdDraw',b'vkCmdSetScissor',b'raster_pixels',b'guard_bytes',b'vkQueueSubmit',b'vkCmdCopyImageToBuffer',
                  b'vkCreateComputePipelines',b'vkCreateGraphicsPipelines',b'vkWaitForFences',b'--native-render',b'--native-compute'):
         check(word in raw,'missing queue entry '+word.decode())
     imports=set(output('llvm-nm','-ju',file).splitlines())
