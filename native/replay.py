@@ -58,7 +58,8 @@ def prepare(base,tmp):
     (tmp/'BoConstants.inc').write_text(constants)
     fields=text[text.index('    x5::Slots<PHXN_MAX_BOS> liveBos;'):text.index('    struct Map {',text.index('    x5::Slots<PHXN_MAX_BOS> liveBos;'))]
     (tmp/'BoFields.inc').write_text(fields)
-    access=text[text.index('    bool x5VideoReg('):text.index('    IOReturn mesUpload(')]
+    guard=text[text.index('    bool x5ControlReady('):text.index('    x5::MesOwner x5Mes;')]
+    access=guard+text[text.index('    bool x5VideoReg('):text.index('    IOReturn mesUpload(')]
     check('x5SetupWrite' in access,'missing guarded setup write')
     (tmp/'SetupAccess.inc').write_text(access)
     golden=re.findall(r'^static constexpr uint64_t kGoldenTscUpper = .*?;',text,re.M)

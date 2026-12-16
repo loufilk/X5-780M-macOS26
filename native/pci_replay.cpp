@@ -108,6 +108,31 @@ static void attempt(IOPCIDevice &dev,bool allow=false,IOService *other=nullptr,u
     assert(!sim.live && !sim.pm);
     sim={};
 }
+static void control_test(){
+    IOPCIDevice dev;PhxBringup g;
+    assert(g.start(&dev) && g.x5ControlReady());
+    for(unsigned k=1;k<=6;k++){
+        sim.now=1;sim.loss=k;
+        const auto old=sim.reads;
+        assert(!g.x5ControlReady() && sim.reads==old);
+        sim.now=0;
+        sim.loseOnRead=sim.reads+2;
+        assert(!g.x5ControlReady());
+        sim.loseOnRead=sim.loss=0;sim.now=0;
+        assert(g.x5ControlReady());
+    }
+    sim.flush=0x2000;
+    assert(!g.x5ControlReady());
+    sim.flush=0x1000;
+    g.fbAperPhys+=4096;
+    assert(!g.x5ControlReady());
+    g.fbAperPhys-=4096;
+    dev.cmd=2;
+    assert(!g.x5ControlReady());
+    dev.cmd=6;
+    g.stop(&dev);g.free();dev.balanced();sim={};
+    puts("15 runtime PCI ownership changes stopped setup");
+}
 static void pin_test(bool allocated){
     IOPCIDevice dev;PhxBringup service;
     assert(service.start(&dev) && dev.cmd==6);
@@ -321,6 +346,7 @@ int main(){
     for(unsigned mode=0;mode<22;++mode)sleep_case(mode);
     puts("22 PM transitions including both engine timeouts, retry and held wake");
     pin_test(false);pin_test(true);
+    control_test();
     puts("PSP and page table holds retained across stop");
     IOPCIDevice d;
     attempt(d,true);d.cmd=6;attempt(d,true);

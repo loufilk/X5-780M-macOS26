@@ -104,7 +104,12 @@ struct PhxBringup {
     uint64_t fbAperPhys=0x900000000ull;
     bool x5Identity()const{return live;}
     bool x5WindowsValid()const{return live;}
-    bool x5FlushWindow(uint32_t &n)const{n=1024;return live;}
+    mutable unsigned flushChecks=0;
+    unsigned shiftAt=0;
+    bool x5FlushWindow(uint32_t &n)const{
+        n=++flushChecks==shiftAt?2048u:1024u;
+        return live;
+    }
     void x5ArmTick(){assert(lifecycle.held && !isSleeping && !hangCall);hangCall=true;}
     void x5CancelTick(){assert(lifecycle.held && isSleeping && hangCall);hangCall=false;}
     uint64_t publishedEpoch=1;
@@ -153,7 +158,7 @@ struct PhxBringup {
     bool smuUsed=false,tmrSetUp=false,live=true,setupWrite=false;
     Memory *mmio=&ctxRegs;
     x5::VideoLease x5Lease;
-    uint32_t hdpFlushDword=0;
+    uint32_t hdpFlushDword=1024;
 #include "SetupAccess.inc"
     uint64_t fbMcBase=0x8000000000ull,fbPhys=0x4a0000000ull,fbSize=512*X5_MIB,fbAperLen=256*X5_MIB;
     uint64_t ringMc{},ringOff{},cmdOff{},cmdMc{},fenceOff{},fenceMc{};
@@ -378,6 +383,35 @@ static IOReturn boot(PhxBringup &g,Inputs &input,bool raw){
     assert(g.pspRing(2,0,out)==kIOReturnNotPermitted);
     return kIOReturnSuccess;
 }
+static void ownership(Memory &memory){
+    for(unsigned checkpoint=1;checkpoint<=6;checkpoint++){
+        auto t=std::make_unique<PhxBringup>(memory);
+        t->shiftAt=checkpoint;
+        uint64_t out[4]{};
+        assert(t->pspRing(1,X5_RING_OFF,out)==kIOReturnNotReady);
+        assert(t->ringControlWrites==(checkpoint>=5) && !t->mailbox.held && !t->posted);
+        assert(out[0]==(checkpoint<=2?0u:UINT32_MAX));
+    }
+    for(unsigned checkpoint=1;checkpoint<=3;checkpoint++){
+        auto t=std::make_unique<PhxBringup>(memory);
+        t->shiftAt=checkpoint;
+        t->smuUsed=true;t->resp=1;
+        uint32_t code=1,arg=1;
+        assert(t->smuMessage(2,0,&code,&arg)==kIOReturnNotReady);
+        assert(!t->mailbox.held && !t->parameterReads && !code && !arg && t->smuMessages==(checkpoint==3));
+    }
+    for(unsigned checkpoint=1;checkpoint<=5;checkpoint++){
+        auto t=std::make_unique<PhxBringup>(memory);
+        t->queries=1;
+        uint64_t out[4]{};
+        assert(t->pspRing(1,X5_RING_OFF,out)==kIOReturnSuccess);
+        t->shiftAt=t->flushChecks+checkpoint;
+        assert(t->pspSubmit(0x50,out)==kIOReturnNotReady);
+        assert(!t->mailbox.held && t->posted==(checkpoint>3));
+        if(checkpoint>=3)assert(t->x5Start.step()==x5::Startup::Step::Failed);
+    }
+    puts("14 HDP changes across PSP creation, SMU and GPCOM contained");
+}
 static void deadlines(Memory &memory){
     uint64_t out[4]{};
     for(int delta:{-1,0,1}){
@@ -483,6 +517,7 @@ static void failures(Memory &memory,Inputs &input){
     }
     puts("Five SMU response classes and two blocked follow-ups");
     deadlines(memory);
+    ownership(memory);
     {
         PhxBringup delayed(memory);
         delayed.drop=1;
