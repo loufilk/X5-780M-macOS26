@@ -104,3 +104,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R66](docs/R66.md) Run upstream budget and kernel transport fixtures on Windows
 * [R67](docs/R67.md) Exercise the compiled native session eligibility predicates
 * [R68](docs/R68.md) Verify large timeline batches and bad submission lengths
+* [R69](docs/R69.md) Test every submit boundary through 257 command buffers
