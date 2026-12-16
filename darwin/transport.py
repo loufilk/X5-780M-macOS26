@@ -21,6 +21,7 @@ def run(tree,nullarc):
             subprocess.run([exe],cwd=tmp,env=env,check=True,timeout=60)
         core=d/'ac_darwin_kext.c'
         test(HERE/'engines.c',d/'ac_darwin_sync.c')
+        test(HERE/'payloads.c',d/'ac_darwin_sync.c')
         test(d/'test/acd_budget_test.c')
         test(d/'test/acd_kext_test.c',core)
         test(nullarc/'tests/test_mesa_phx_topology.c',core)

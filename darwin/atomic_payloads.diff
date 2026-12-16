@@ -1,0 +1,104 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG Darwin transport. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_sync.c
++++ b/src/amd/common/darwin/ac_darwin_sync.c
+@@ -309,17 +309,29 @@
+    return wait_generic(to_sync(p), handles, points, num_handles, timeout_nsec, flags, first_signaled);
+ }
+ 
++/* Call with mtx held, before changing any member or writing any output. */
++static bool
++x5_sync_handles(struct acd_sync *s, const uint32_t *handles, uint32_t n)
++{
++   if (n && !handles)
++      return false;
++   for (uint32_t i = 0; i < n; i++)
++      if (!lookup(s, handles[i]))
++         return false;
++   return true;
++}
++
+ static int
+ sync_reset(struct util_sync_provider *p, const uint32_t *handles, uint32_t handle_count)
+ {
+    struct acd_sync *s = to_sync(p);
+    pthread_mutex_lock(&s->mtx);
++   if (!x5_sync_handles(s, handles, handle_count)) {
++      pthread_mutex_unlock(&s->mtx);
++      return SYNC_FAIL(EINVAL);
++   }
+    for (uint32_t i = 0; i < handle_count; i++) {
+       struct acd_syncobj *o = lookup(s, handles[i]);
+-      if (!o) {
+-         pthread_mutex_unlock(&s->mtx);
+-         return SYNC_FAIL(EINVAL);
+-      }
+       o->bin_cpu = false;
+       o->bin_seq = 0;
+    }
+@@ -332,12 +344,12 @@
+ {
+    struct acd_sync *s = to_sync(p);
+    pthread_mutex_lock(&s->mtx);
++   if (!x5_sync_handles(s, handles, handle_count)) {
++      pthread_mutex_unlock(&s->mtx);
++      return SYNC_FAIL(EINVAL);
++   }
+    for (uint32_t i = 0; i < handle_count; i++) {
+       struct acd_syncobj *o = lookup(s, handles[i]);
+-      if (!o) {
+-         pthread_mutex_unlock(&s->mtx);
+-         return SYNC_FAIL(EINVAL);
+-      }
+       o->bin_cpu = true;
+       o->bin_seq = 0;
+    }
+@@ -352,12 +364,12 @@
+ {
+    struct acd_sync *s = to_sync(p);
+    pthread_mutex_lock(&s->mtx);
++   if ((handle_count && !points) || !x5_sync_handles(s, handles, handle_count)) {
++      pthread_mutex_unlock(&s->mtx);
++      return SYNC_FAIL(EINVAL);
++   }
+    for (uint32_t i = 0; i < handle_count; i++) {
+       struct acd_syncobj *o = lookup(s, handles[i]);
+-      if (!o) {
+-         pthread_mutex_unlock(&s->mtx);
+-         return SYNC_FAIL(EINVAL);
+-      }
+       if (points[i] > o->point)
+          o->point = points[i];
+    }
+@@ -376,10 +388,12 @@
+    if (s->be.wait_seq) {
+       uint64_t newest = 0;
+       pthread_mutex_lock(&s->mtx);
++      if ((handle_count && !points) || !x5_sync_handles(s, handles, handle_count)) {
++         pthread_mutex_unlock(&s->mtx);
++         return SYNC_FAIL(EINVAL);
++      }
+       for (uint32_t i = 0; i < handle_count; i++) {
+          struct acd_syncobj *o = lookup(s, handles[i]);
+-         if (!o)
+-            continue;
+          for (uint32_t j = 0; j < o->tl_n; j++)
+             if (o->tl[j].seq > newest)
+                newest = o->tl[j].seq;
+@@ -393,12 +407,12 @@
+    }
+ 
+    pthread_mutex_lock(&s->mtx);
++   if ((handle_count && !points) || !x5_sync_handles(s, handles, handle_count)) {
++      pthread_mutex_unlock(&s->mtx);
++      return SYNC_FAIL(EINVAL);
++   }
+    for (uint32_t i = 0; i < handle_count; i++) {
+       struct acd_syncobj *o = lookup(s, handles[i]);
+-      if (!o) {
+-         pthread_mutex_unlock(&s->mtx);
+-         return SYNC_FAIL(EINVAL);
+-      }
+       fold(s, o);
+       points[i] = o->point;
+    }
