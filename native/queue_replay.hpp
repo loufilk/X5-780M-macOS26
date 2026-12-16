@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "tools/phxctl/csb_gfx11.h"
 // Simulated MES proof. No hardware mapping or MMIO in the replay.
 // Exercise the real MES validation stages. Supply only the hardware responses.
 static void scheduleThrough(PhxBringup &g,unsigned count){
@@ -52,10 +53,21 @@ static void adopt(PhxBringup &g,unsigned which,bool noCsb=false){
         uint32_t ptr[]={words,0};
         return g.mesUpload(&g,desc[2]+16,ptr,8);
     };
+    if(which)for(unsigned i=0;i<960;++i)
+        v.at(0x2570000+4*i)=v.at(0x2576000+4*i)=kCsbGfx11[i];
     if(noCsb){
         assert(publish(8)==kIOReturnBadArgument);
         assert(!v.at(desc[2]+16) && !g.gpuLock->held && g.flushes==flushed);
-        for(unsigned i=0;i<8;++i)v.at(desc[0]+(960+i)*4)=cmd[i];
+        for(unsigned i=0;i<960;i++)for(unsigned mode=1;mode<=3;mode++){
+            auto flip=[&]{
+                if(mode&1)v.at(0x2570000+i*4)^=1;
+                if(mode&2)v.at(0x2576000+i*4)^=1;
+            };
+            flip();
+            assert(publish(968)==kIOReturnBadArgument);
+            flip();
+        }
+        assert(!v.at(desc[2]+16) && !g.gpuLock->held && g.flushes==flushed);
         // A rejected short probe never changes the queue state.
     }
     assert(!publish(uint32_t(desc[4])));
@@ -98,6 +110,13 @@ static void adopt(PhxBringup &g,unsigned which,bool noCsb=false){
             assert(g.adoptQueue(desc,&g)==kIOReturnNotReady);
             assert(!g.gpuLock->held && !g.gq[which].ready && g.x5Queues.bits()==initial);
             word^=1u<<b;
+        }
+    }
+    if(which){
+        for(unsigned i=0;i<960;i++){
+            v.at(0x2570000+4*i)^=1u<<(i%32);
+            assert(g.adoptQueue(desc,&g)==kIOReturnNotReady);
+            v.at(0x2570000+4*i)^=1u<<(i%32);
         }
     }
     auto &stage=g.x5Mes.schedule.stage;

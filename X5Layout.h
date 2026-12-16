@@ -67,16 +67,16 @@ static inline int x5_pages(uint64_t requested,uint64_t cap,uint64_t *rounded) {
     return 1;
 }
 
-// mesboot sends 8 test dwords, optionally following the 960-dword graphics clear state.
+// mesboot sends 8 test dwords, following a mandatory 960-word preamble on GFX.
 static inline int x5_mes_proof(unsigned q,uint64_t submitted,uint32_t lo,uint32_t hi,uint32_t scratch,uint32_t writeback) {
-    if(q>1 || (submitted!=8 && !(q==1 && submitted==968)))return 0;
+    if(q>1 || submitted!=(q?968u:8u))return 0;
     return lo==submitted && !hi && scratch==0xdeadbeefu &&
         writeback==(q?0x6f7a6f7au:0xfeedf00du);
 }
 // Only the two queue layouts constructed in this mesboot revision are eligible.
 // Fence bit 0 is the queue selector. All addresses here are VRAM offsets.
 static inline int x5_queue(const uint64_t *in) {
-    if (!in || (in[4]!=8 && !(in[4]==968 && in[5]==0x2580001))) return 0;
+    if (!in || in[4]!=(in[5]==0x2580001?968u:8u)) return 0;
     if(in[5]==0x2550000) return in[0]==0x2540000 && in[1]==1024 && in[2]==0x2541000 && in[3]==24;
     if(in[5]==0x2580001) return in[0]==0x2570000 && in[1]==2048 && in[2]==0x2574000 && in[3]==0x458;
     return 0;

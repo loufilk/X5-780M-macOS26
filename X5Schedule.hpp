@@ -10,6 +10,20 @@ namespace x5 {
 struct Schedule {
     static constexpr uint64_t ring=0x2510000, wb=ring+4096;
     unsigned stage{0},signals{0};
+    // Detect drift even if both copies have the same corruption. This is
+    // a word-wise consistency check, not authentication. The build pins the
+    // original 960 words by SHA-256 in native/mes_inputs.json.
+    static bool clearState(const volatile uint32_t *vram){
+        if(!vram)return false;
+        const auto *a=vram+0x2570000/4,*b=vram+0x2576000/4;
+        uint64_t digest=14695981039346656037ull;
+        for(unsigned i=0;i<960;++i){
+            const uint32_t w=a[i];
+            if(w!=b[i])return false;
+            digest=(digest^w)*1099511628211ull;
+        }
+        return digest==0x34730eecc2d13812ull;
+    }
     unsigned published{0};
     static bool overlaps(uint64_t off,uint32_t bytes,uint64_t pos,uint64_t len){
         return bytes && off<pos+len && (off>=pos || bytes>pos-off);
@@ -43,6 +57,7 @@ struct Schedule {
             if(vram[shadow/4+4] || vram[shadow/4+5] || vram[target/4] ||
                page[0]!=uint32_t(pte) || page[1]!=uint32_t(pte>>32))return false;
             for(unsigned i=0;i<8;i++)if(vram[base/4+data[0]-8+i]!=expected[i])return false;
+            if(q && !clearState(vram))return false;
             published|=1u<<q;
             return true;
         }

@@ -19,6 +19,7 @@ static void layout(){
     CHECK(!x5_gpu(0x1002,0x1900,0xba,0x1d05,0x5009));
     uint64_t gfx[6]={0x2570000,2048,0x2574000,0x458,8,0x2580001};
     uint64_t cmp[6]={0x2540000,1024,0x2541000,24,8,0x2550000};
+    CHECK(!x5_queue(gfx)); gfx[4]=968;
     CHECK(x5_queue(gfx) && x5_queue(cmp));
     for(unsigned i=0;i<6;i++){
         uint64_t old=gfx[i]; gfx[i]=UINT64_MAX;

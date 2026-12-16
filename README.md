@@ -364,3 +364,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R315](docs/R315.md) Bind kernel queue adoption to its MES command and phase
 * [R316](docs/R316.md) Bind the six startup doorbells to their write shadows
 * [R317](docs/R317.md) Verify probe packets before publishing pollable write pointers
+* [R318](docs/R318.md) Check both 960-word GFX clear-state images at publication and handoff
