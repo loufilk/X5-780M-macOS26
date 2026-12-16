@@ -1,0 +1,35 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG downstream delta. Retain Mesa notices.
+--- a/src/amd/vulkan/winsys/amdgpu/radv_darwin_scanout.c
++++ b/src/amd/vulkan/winsys/amdgpu/radv_darwin_scanout.c
+@@ -7,6 +7,7 @@
+ #include "radv_darwin_scanout.h"
+ 
+ #include <errno.h>
++#include <stdlib.h>
+ 
+ #include "common/darwin/ac_darwin_kext.h"
+ #include "radv_amdgpu_bo.h"
+@@ -17,6 +18,22 @@
+ struct acd_kext *ac_drm_darwin_kext(ac_drm_device *dev, uint32_t *abi_minor);
+ 
+ #define API __attribute__((visibility("default")))
++
++API uint64_t x5_radv_contract_v1(void);
++
++/* A direct ICD client can identify this port before creating a VkInstance.
++ * Version and capability marker only. Actual device state comes from the
++ * native handshake and Vulkan properties. Do not accept a simulated device. */
++API uint64_t
++x5_radv_contract_v1(void)
++{
++   const char *mock = getenv("RADV_DARWIN_MOCK");
++   const char *host = getenv("RADV_DARWIN_HOST_BO");
++   const char *fake = getenv("RADV_DARWIN_FAKE");
++   if ((mock && *mock == '1') || (host && *host == '1') || (fake && *fake == '1'))
++      return 0;
++   return UINT64_C(0x583501001900000c);
++}
+ 
+ static struct acd_kext *
+ scan_kext(VkDevice _dev)
