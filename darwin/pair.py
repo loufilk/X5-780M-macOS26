@@ -49,7 +49,7 @@ def pair(runtime,work):
                   'Metal image pairing')
             check(b'x5_metal_progress_v1' in raw and b'verified_buffers' in raw and
                   b'nvmtl_vk_cmd_counts' in raw and b'plugin_submissions' in raw and
-                  b'x5_metal_refusals_v1' in raw and b'refusals' in raw,'Metal progress consumer')
+                  b'x5_metal_refusals_v1' in raw and b'refusals' in raw and b'setScissorRect:' in raw,'Metal progress consumer')
             check({'_MTLCopyAllDevices','_class_getImageName','_CC_SHA256'}<=imports,'probe identity')
             # clang can emit the two vector comparison constants in reverse order.
             pin=bytes.fromhex(LIBRARY)

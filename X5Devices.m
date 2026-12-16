@@ -386,7 +386,8 @@ static int graphics(X5ModeProbe mode){
 static int x5Render(id<MTLDevice> gpu,bool draw){
     id<MTLRenderPipelineState> pipeline=draw?x5Pipeline(gpu):nil;
     if(draw && !pipeline)return 15;
-    enum {width=256,height=144,pitch=width*4,bytes=pitch*height};
+    enum {width=X5_WIDTH,height=X5_HEIGHT,pitch=X5_STRIDE,bytes=X5_BYTES};
+    unsigned shaded=0,guards=0;
     id<MTLCommandQueue> queue=[gpu newCommandQueue];
     MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
         width:width height:height mipmapped:NO];
@@ -410,21 +411,24 @@ static int x5Render(id<MTLDevice> gpu,bool draw){
         if(draw){
             [render setRenderPipelineState:pipeline];
             [render setViewport:(MTLViewport){0,0,width,height,0,1}];
+            const X5Clip clip=x5_clip(frame);
+            [render setScissorRect:(MTLScissorRect){clip.x,clip.y,clip.w,clip.h}];
             [render drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:frame*3 vertexCount:3];
         }
         [render endEncoding];
         id<MTLBlitCommandEncoder> blit=[cb blitCommandEncoder];
         if(!blit)return 8;
         [blit copyFromTexture:tex sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0,0,0)
-            sourceSize:MTLSizeMake(width,height,1) toBuffer:buf destinationOffset:0
-            destinationBytesPerRow:pitch destinationBytesPerImage:bytes];
+            sourceSize:MTLSizeMake(width,height,1) toBuffer:buf destinationOffset:X5_OFFSET
+            destinationBytesPerRow:pitch destinationBytesPerImage:X5_IMAGE_BYTES];
         [blit endEncoding];
         int rc=x5Complete(cb);
         if(rc)return rc;
-        if(draw){
-            if(!x5_pattern(buf.contents,buf.length,width,height,pitch,frame))return 16;
-        }else if(!x5_pixels(buf.contents,buf.length,width,height,pitch,red))return 11;
+        if(!x5_frame(buf.contents,buf.length,draw?frame:i))return draw?16:11;
+        if(draw){X5Clip clip=x5_clip(frame);shaded+=clip.w*clip.h;}
+        guards+=bytes-width*height*4;
     }
+    if(guards!=598016 || shaded!=(draw?240687u:0u))return 26;
     puts(draw?"{\"target\":\"X5HP4NAG\",\"metal_draw\":16,\"pixels_checked\":589824}":
         "{\"target\":\"X5HP4NAG\",\"metal_clear_blit\":16,\"pixels_checked\":589824}");
     return 0;
