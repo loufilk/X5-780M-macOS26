@@ -311,5 +311,18 @@ int main(){
             }
         }
     }
+    {
+        unsigned total=0;
+        const uint64_t dims[]={0,1,2,3,4,12,128,1024,UINT32_MAX/2,UINT32_MAX,UINT64_C(1)<<32,UINT64_MAX};
+        for(uint64_t n:dims)for(uint64_t l:dims){
+            for(unsigned mode=0;mode<2;mode++){
+                bool valid=n && l && n<=UINT32_MAX && l<=UINT32_MAX && (!mode || n*l<=UINT32_MAX);
+                assert(!!x5_dispatch_axis(n,l,mode)==valid);++total;
+            }
+            assert(!!x5_indirect_args(n,l)==(!(l%4) && n>=12 && l<=n-12));++total;
+        }
+        assert(total==432);
+        puts("432 Metal compute argument boundaries checked");
+    }
     puts("X5 host checks passed");
 }

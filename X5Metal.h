@@ -86,3 +86,12 @@ static inline uint32_t x5_row_texels(X5Copy a){
     uint64_t width=stride/a.bpp*a.bw;
     return width<=UINT32_MAX?(uint32_t)width:0;
 }
+
+// Validate at the original NSUInteger width before the translator can truncate the grid.
+static inline int x5_dispatch_axis(uint64_t count,uint64_t local,int isGroups){
+    return local && local<=UINT32_MAX && count &&
+           count<=(isGroups?UINT32_MAX/local:UINT32_MAX);
+}
+static inline int x5_indirect_args(uint64_t bytes,uint64_t offset){
+    return !(offset&3) && offset<=bytes && bytes-offset>=3*sizeof(uint32_t);
+}
