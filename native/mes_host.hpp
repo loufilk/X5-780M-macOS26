@@ -11,6 +11,7 @@ struct MesHost {
     unsigned packets=0,probes=0,adoptions=0,writes=0,closed=0;
     unsigned timeChecks=0;
     unsigned proofSamples=0,scratchSamples=0;
+    unsigned invalidProbes=0;
     unsigned invalidClears=0,invalidSignals=0;
     unsigned invalidFrames=0,fenceSamples=0,statusSamples=0;
     IOAccelPhxNativeClient reader;
@@ -260,6 +261,31 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
                 ++h.invalidFrames;
             }
         }
+        if(!h.fault && (in[1]==0x2541010 || in[1]==0x2574010) && length==8){
+            auto &v=*h.gpu.fbAper;
+            const unsigned q=in[1]==0x2574010;
+            const unsigned start=q?0x2570000+960*4:0x2540000;
+            const unsigned pt=X5_GART_PT+8*(0x2520000>>12);
+            const unsigned other[]={pt,pt+4,0x2520000+64*q,0x2511020,0x2511024,0x2511040,0x2511044};
+            for(unsigned k=0;k<15;k++){
+                auto &word=v.at(k<8?start+4*k:other[k-8]);
+                for(unsigned bit=0;bit<32;bit++){
+                    word^=1u<<bit;
+                    assert(upload(data,8)==kIOReturnBadArgument);
+                    word^=1u<<bit;
+                    assert(!h.gpu.gpuLock->held && !read64(v,in[1]) && h.gpu.x5Mes.schedule.published==q);
+                    ++h.invalidProbes;
+                }
+            }
+            uint32_t words[2]{};
+            memcpy(words,data,8);
+            for(unsigned bit=0;bit<64;bit++){
+                words[bit/32]^=1u<<(bit%32);
+                assert(upload(words,8)==kIOReturnBadArgument && !read64(v,in[1]));
+                words[bit/32]^=1u<<(bit%32);
+                ++h.invalidProbes;
+            }
+        }
         if(!h.fault && in[1]==0x2511040 && length==16){
             auto &v=*h.gpu.fbAper;
             const auto before=h.gpu.x5Mes.schedule.stage;
@@ -290,6 +316,10 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
             }
         }
         auto r=upload(data,uint32_t(length));
+        if(!h.fault && (in[1]==0x2541010 || in[1]==0x2574010)){
+            assert(upload(data,8)==kIOReturnBadArgument);
+            ++h.invalidProbes;
+        }
         if(r)fprintf(stderr,"MES write rejected offset %llu size %u\\n",
                      (unsigned long long)in[1],unsigned(length));
         ++h.bursts;h.writes+=unsigned(length/4);

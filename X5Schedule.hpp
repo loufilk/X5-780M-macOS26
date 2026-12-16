@@ -2,6 +2,7 @@
 #pragma once
 #include <stdint.h>
 #include "X5Cp.h"
+#include "X5Gart.h"
 namespace x5 {
 // Only the paired 4 x (request, query) MES 11 startup sequence. The queue
 // processor may poll the write shadow, so a check at the doorbell is too late.
@@ -9,6 +10,44 @@ namespace x5 {
 struct Schedule {
     static constexpr uint64_t ring=0x2510000, wb=ring+4096;
     unsigned stage{0},signals{0};
+    unsigned published{0};
+    static bool overlaps(uint64_t off,uint32_t bytes,uint64_t pos,uint64_t len){
+        return bytes && off<pos+len && (off>=pos || bytes>pos-off);
+    }
+    // GFX and MEC may fetch via shadow polling even before notify(). Check
+    // the probe payload and its address translation before making it visible.
+    bool probeUpload(uint64_t off,const uint32_t *data,uint32_t bytes,uint64_t phys,
+                     const volatile uint32_t *vram,unsigned adopted){
+        for(unsigned q=0;q<2;q++){
+            const uint64_t base=q?0x2570000:0x2540000,shadow=q?0x2574000:0x2541000;
+            const uint64_t target=0x2520000+64*q;
+            if(published&(1u<<q)){
+                if(overlaps(off,bytes,base,q?0x7000:0x4000) ||
+                   overlaps(off,bytes,target,4) || overlaps(off,bytes,X5_GART_PT,X5_GART_ENTRIES*8))
+                    return false;
+                continue;
+            }
+            if(!overlaps(off,bytes,shadow+16,8))continue;
+            if(!vram || !data || q!=adopted)return false;
+            if(off==shadow && bytes==128){
+                if(signals!=2+2*q || stage!=11+3*q)return false;
+                for(unsigned i=0;i<32;i++)if(data[i])return false;
+                return true;
+            }
+            if(off!=shadow+16 || bytes!=8 || data[1] || data[0]!=(q?968u:8u) ||
+               signals!=3+2*q || !acknowledged(vram,3+q))return false;
+            const uint64_t addr=X5_GART_VA+target,pte=(phys+(target&~4095ull))|0x71;
+            const auto *page=vram+(X5_GART_PT+8*(target>>12))/4;
+            const uint32_t expected[]={0xc0017900u,0x40u+q,0xdeadbeefu,0xc0033700u,
+                0x00100500u,uint32_t(addr),uint32_t(addr>>32),q?0x6f7a6f7au:0xfeedf00du};
+            if(vram[shadow/4+4] || vram[shadow/4+5] || vram[target/4] ||
+               page[0]!=uint32_t(pte) || page[1]!=uint32_t(pte>>32))return false;
+            for(unsigned i=0;i<8;i++)if(vram[base/4+data[0]-8+i]!=expected[i])return false;
+            published|=1u<<q;
+            return true;
+        }
+        return true;
+    }
     // The paired path has exactly six notifications. MES can poll the
     // shadow ahead of the doorbell, so do not require a pending fence here.
     bool notify(uint64_t off,uint64_t value,const volatile uint32_t *vram,unsigned adopted){
@@ -19,8 +58,9 @@ struct Schedule {
         };
         if(!vram || signals>=sizeof(steps)/sizeof(steps[0]))return false;
         const auto &s=steps[signals];
+        if((signals==3 && published!=1) || (signals==5 && published!=3))return false;
         if(stage!=s.phase || adopted!=s.mask || off!=s.db ||
-           (value!=s.dwords && !(signals==5 && value==8)))return false;
+           value!=s.dwords)return false;
         __asm__ __volatile__("mfence" ::: "memory");
         if(vram[s.shadow/4]!=value || vram[s.shadow/4+1])return false;
         ++signals;

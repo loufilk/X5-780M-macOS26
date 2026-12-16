@@ -28,14 +28,14 @@ static void scheduleThrough(PhxBringup &g,unsigned count){
 }
 static void adopt(PhxBringup &g,unsigned which,bool noCsb=false){
     const uint64_t test[2][6]={{0x2540000,1024,0x2541000,24,8,0x2550000},
-                              {0x2570000,2048,0x2574000,0x458,noCsb?8u:968u,0x2580001}};
+                              {0x2570000,2048,0x2574000,0x458,968u,0x2580001}};
     const auto *desc=test[which];
     auto &v=*g.fbAper;
     auto &magic=v.at(0x2520000+0x40*which);
     const unsigned initial=g.x5Queues.bits();
     assert(which==initial);
     scheduleThrough(g,3+which);
-    const unsigned flushed=g.flushes;
+    unsigned flushed=g.flushes;
     if(!initial)for(unsigned i=0;i<X5_CP_COUNT;++i)g.cp[i]=x5_cp[i].value;
     assert(!g.gpuReady());
     const auto va=X5_GART_VA+0x2520000+64*which;
@@ -47,8 +47,19 @@ static void adopt(PhxBringup &g,unsigned which,bool noCsb=false){
         0x00100500u,uint32_t(va),uint32_t(va>>32),which?0x6f7a6f7au:0xfeedf00du};
     for(unsigned i=0;i<8;++i)v.at(base+4*i)=cmd[i];
     magic=0;
-    v.at(desc[2]+16)=uint32_t(desc[4]);
-    v.at(desc[2]+20)=0;
+    v.at(desc[2]+16)=v.at(desc[2]+20)=0;
+    auto publish=[&](uint32_t words){
+        uint32_t ptr[]={words,0};
+        return g.mesUpload(&g,desc[2]+16,ptr,8);
+    };
+    if(noCsb){
+        assert(publish(8)==kIOReturnBadArgument);
+        assert(!v.at(desc[2]+16) && !g.gpuLock->held && g.flushes==flushed);
+        for(unsigned i=0;i<8;++i)v.at(desc[0]+(960+i)*4)=cmd[i];
+        // A rejected short probe never changes the queue state.
+    }
+    assert(!publish(uint32_t(desc[4])));
+    flushed=g.flushes;
     assert(!g.doorbellWrite(desc[3],desc[4]));
     g.scratch[which]=0xdeadbeef;
     assert(g.adoptQueue(desc,&g)==kIOReturnNotReady);
