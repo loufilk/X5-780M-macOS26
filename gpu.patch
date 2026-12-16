@@ -524,7 +524,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
 -    const volatile uint32_t *f = reinterpret_cast<const volatile uint32_t *>(fbAper->getVirtualAddress() + q.fenceOff);
 -    return static_cast<uint64_t>(f[0]) | (static_cast<uint64_t>(f[1]) << 32);
 +    const uint64_t v=rawFence(q);
-+    return v<=gSeq ? v : 0;
++    return x5::completedOn(q,v,x5Last[q.gfx?1:0],gSeq);
  }
  
  // Everything up to the returned sequence has finished: the oldest submission still running on any queue, minus one.
@@ -543,7 +543,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
 -    GpuQueue *qp = gfx ? (gq[1].ready ? &gq[1] : &gq[0]) : (gq[0].ready ? &gq[0] : &gq[1]);
 -    if (!vmHealthy() || !qp->ready || !vmCtx(handle)) {
 +    GpuQueue *qp=&gq[gfx?1:0];
-+    if (!gpuReady() || !vmHealthy() || gSeq==UINT64_MAX || !qp->ready || !vmCtx(handle)) {
++    if (!gpuReady() || !vmHealthy() || gSeq>=UINT64_MAX-1 || !qp->ready || !vmCtx(handle)) {
          IOLockUnlock(gpuLock);
          return kIOReturnNotReady;
      }

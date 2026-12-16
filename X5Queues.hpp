@@ -69,6 +69,15 @@ public:
         parked=false;return true;
     }
 };
+// A fence in the active window can only acknowledge work from this engine.
+// A stale value below the window retires nothing. The latest value is the fast path.
+template<class Queue> inline uint64_t completedOn(const Queue &q,uint64_t value,uint64_t last,uint64_t issued) {
+    if(value>last || last>issued || value==UINT64_MAX)return 0;
+    if(value==last || q.head==q.tail || value<q.fseq[q.head&63])return value;
+    const uint32_t span=q.tail-q.head;
+    for(uint32_t n=0;n<span && n<64;n++)if(q.fseq[(q.head+n)&63]==value)return value;
+    return 0;
+}
 inline bool drained(uint64_t done,uint64_t newest,uint64_t submitted) {
     return done!=UINT64_MAX && done==newest && done<=submitted;
 }

@@ -90,6 +90,22 @@ static void badBuffers(PhxBringup &g,bool gfx){
     bad(0x7ffffffffffcull,2);bad(0xfffffffffffcull,2);bad(0x1000000000000ull,1);
     bad(0x20000,1,0);bad(0x20000,1,PHXN_MAX_IBS+1);
 }
+static void foreignFence(PhxBringup &g,bool gfx){
+    const uint64_t va=0x20000,prior=g.gpuRetired();
+    const uint32_t dw=4;
+    const auto a=post(g,gfx,&va,&dw,1);
+    const auto b=post(g,!gfx,&va,&dw,1);
+    const auto c=post(g,gfx,&va,&dw,1);
+    complete(g,gfx,b);
+    complete(g,!gfx,b);
+    assert(g.gpuRetired()==prior);
+    complete(g,gfx,a);
+    assert(g.gpuRetired()==b);
+    complete(g,gfx,c+1);
+    assert(g.gpuRetired()<c);
+    complete(g,gfx,c);
+    assert(g.gpuRetired()==c);
+}
 static void submission(PhxBringup &g){
     uint64_t va[PHXN_MAX_IBS];
     uint32_t dw[PHXN_MAX_IBS];
@@ -120,4 +136,5 @@ static void queues(PhxBringup &g,unsigned index){
     assert(g.gpuReady() && g.x5Topology.enabled_rb_pipes_mask==13);
     badBuffers(g,true);badBuffers(g,false);
     submission(g);
+    foreignFence(g,true);foreignFence(g,false);
 }
