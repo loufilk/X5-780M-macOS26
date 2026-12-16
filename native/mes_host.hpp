@@ -18,6 +18,8 @@ struct MesHost {
         const bool previous=gpu.debug;
         gpu.debug=true;
         auto r=reader.doDbgVramRead(&args);
+        if(!r && (fault==33 || fault==34) && in[0]==0x2520000ull+(fault-33)*64ull)
+            *static_cast<uint32_t *>(out)=fault==33?0xfeedf00du:0x6f7a6f7au;
         gpu.debug=previous;
         *size=args.structureOutputSize;
         ++vramReads;
@@ -159,6 +161,8 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
     if(sel==2){
         memcpy(out,&activeHost->regs.at(in[0]*4),*size);
         const unsigned f=activeHost->fault;
+        if((f==35 || f==36) && in[0]==0xc040u+(f-35))
+            *static_cast<uint32_t *>(out)=0xdeadbeef;
         if(f>=23 && f<=32){
             constexpr unsigned pairs[]={0x1713,0x1733,0x16f3,0x15a8,0x15cb};
             if(in[0]==0x1260+pairs[(f-23)/2]+(f-23)%2)

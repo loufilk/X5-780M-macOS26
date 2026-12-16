@@ -237,3 +237,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R196](docs/R196.md) Read back VMID0 address pairs and reject ambiguous apertures
 * [R197](docs/R197.md) Route both queue proof writes through VMID0 translation
 * [R198](docs/R198.md) Validate the executed probe tail and its PTE before queue adoption
+* [R199](docs/R199.md) Reject stale queue markers before ringing either doorbell

@@ -28,7 +28,14 @@ int main(int argc,char **argv){
         g.fbAperLen=saved;
     }
     test.fault=argc<2?0:unsigned(atoi(argv[1]));
-    assert(test.fault<=32);
+    assert(test.fault<=36);
+    if(test.fault>=33){
+        assert(startMes(test)==4 && test.closed==1 && !g.gpuReady());
+        assert(test.probes==(test.fault-33)%2 && test.adoptions==test.probes);
+        assert(g.x5Mes.state()==X5_INTERRUPTED);
+        puts("MES failure contained before stale queue proof");
+        return 0;
+    }
     if(test.fault>=23){
         assert(startMes(test)==2 && test.closed==1 && !test.packets);
         assert(test.tableReads==264 && !g.gpuReady() && !test.regs.at(0xc807*4));
