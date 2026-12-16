@@ -1,0 +1,65 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG downstream delta. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -438,12 +438,14 @@
+    plan->ctx_id = ctx_id;
+ 
+    /* bo_list_handle must be 0 (RADV passes 0; the BO_HANDLES chunk is ignored: always-valid) */
+-   if (bo_list_handle != 0)
++   if (bo_list_handle != 0 || !chunks || !num_chunks)
+       return -EINVAL;
+ 
+    uint32_t n_ib = 0;
+    for (uint32_t i = 0; i < num_chunks; i++) {
+       const struct drm_amdgpu_cs_chunk *c = (const struct drm_amdgpu_cs_chunk *)(uintptr_t)chunks[i];
++      if (!c)
++         return -EINVAL;
+       if (c->chunk_id == AMDGPU_CHUNK_ID_IB)
+          n_ib++;
+    }
+@@ -458,7 +460,7 @@
+       const struct drm_amdgpu_cs_chunk *c = (const struct drm_amdgpu_cs_chunk *)(uintptr_t)chunks[i];
+       switch (c->chunk_id) {
+       case AMDGPU_CHUNK_ID_IB: {
+-         if (c->length_dw * 4 != sizeof(struct drm_amdgpu_cs_chunk_ib)) {
++         if (!c->chunk_data || (size_t)c->length_dw * 4 != sizeof(struct drm_amdgpu_cs_chunk_ib)) {
+             r = -EINVAL;
+             break;
+          }
+@@ -475,7 +477,7 @@
+          break;
+       }
+       case AMDGPU_CHUNK_ID_FENCE: {
+-         if (plan->has_fence || c->length_dw * 4 != sizeof(struct drm_amdgpu_cs_chunk_fence)) {
++         if (plan->has_fence || !c->chunk_data || (size_t)c->length_dw * 4 != sizeof(struct drm_amdgpu_cs_chunk_fence)) {
+             r = -EINVAL; /* at most one user fence per CS */
+             break;
+          }
+@@ -518,10 +520,14 @@
+    uint8_t buf[sizeof(struct n48n_cs_in) + N48N_MAX_IBS * sizeof(struct n48n_cs_ib)];
+    uint64_t seq = 0;
+ 
+-   if (plan->n_ibs == 0)
+-      return -EINVAL;
+-
+-   for (uint32_t off = 0; off < plan->n_ibs; off += N48N_MAX_IBS) {
++   if (!plan->n_ibs || !plan->ibs || !last_seqno)
++      return -EINVAL;
++   for (uint32_t i = 1; i < plan->n_ibs; ++i)
++      if (plan->ibs[i].ip_type != plan->ibs[0].ip_type ||
++          plan->ibs[i].ip_instance != plan->ibs[0].ip_instance ||
++          plan->ibs[i].ring != plan->ibs[0].ring)
++         return -EINVAL;
++   for (uint32_t off = 0; off < plan->n_ibs;) {
+       uint32_t n = plan->n_ibs - off;
+       if (n > N48N_MAX_IBS)
+          n = N48N_MAX_IBS;
+@@ -550,6 +556,7 @@
+       if (nout != 1)
+          return -EIO;
+       seq = sout[0];
++      off += n;
+    }
+    *last_seqno = seq;
+    return 0;
