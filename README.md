@@ -257,3 +257,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R216](docs/R216.md) Check the exact Darwin allocation before publishing a BO
 * [R217](docs/R217.md) Validate host-memory imports before exposing the RADV view
 * [R218](docs/R218.md) Publish a CPU mapping only after its complete span is valid
+* [R219](docs/R219.md) Reject partial BO views before caching a CPU pointer

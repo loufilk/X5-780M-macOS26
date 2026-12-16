@@ -1,0 +1,22 @@
+SPDX-License-Identifier: MIT
+Downstream X5 compatibility delta. Keep source notices.
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -982,11 +982,15 @@
+    }
+    /* Map once per BO, cache pointer and size, reference-count map/unmap (contract 3.4). */
+    pthread_mutex_lock(&dev->core->bo_lock);
+-   int r = 0;
+-   if (!bo->cpu) {
++   int r = bo->cpu_refs == UINT32_MAX ? -EOVERFLOW : 0;
++   if (!r && !bo->cpu) {
+       void *addr = NULL;
+       size_t size = 0;
+       r = acd_kext_bo_map(dev->core->kext, bo->handle, &addr, &size);
++      if (!r && size != bo->size) {
++         acd_kext_bo_unmap(dev->core->kext, bo->handle, addr);
++         r = -EIO;
++      }
+       if (!r) {
+          bo->cpu = addr;
+          bo->cpu_size = size;

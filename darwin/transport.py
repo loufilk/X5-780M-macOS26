@@ -24,6 +24,11 @@ def run(tree,nullarc):
         test(d/'test/acd_budget_test.c')
         test(d/'test/acd_kext_test.c',core)
         test(nullarc/'tests/test_mesa_phx_topology.c',core)
+        text=(d/'ac_darwin_drm.c').read_text()
+        start=text.index('int\nacd_bo_cpu_map(')
+        end=text.index('/* has_userptr',start)
+        (tmp/'cpumap.inc').write_text(text[start:end])
+        test(HERE/'cpumap.c')
         for fixture in ('session','waits','split','allocation'):
             src=HERE/(fixture+'.c')
             if fixture=='session':
