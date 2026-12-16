@@ -31,6 +31,7 @@ enum IOReturn {kIOReturnSuccess,kIOReturnNotReady,kIOReturnBadArgument,kIOReturn
 struct IOExternalMethodArguments {
     uint32_t scalarInputCount{},scalarOutputCount{},structureInputSize{},structureOutputSize{};
     const void *structureInput{},*structureInputDescriptor{},*structureOutputDescriptor{};
+    void *structureOutput{};
     const uint64_t *scalarInput{};
     uint64_t *scalarOutput{};
 };

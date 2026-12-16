@@ -8,7 +8,21 @@ struct MesHost {
     Memory regs{0x10000*4};
     unsigned fault=0,bursts=0,registers=0;
     unsigned packets=0,probes=0,adoptions=0,writes=0,closed=0;
-    explicit MesHost(PhxBringup &g):gpu(g){}
+    IOAccelPhxNativeClient reader;
+    unsigned vramReads=0;
+    explicit MesHost(PhxBringup &g):gpu(g),reader(g){reader.privileged=true;}
+    int readVram(const uint64_t *in,unsigned n,void *out,size_t *size){
+        IOExternalMethodArguments args{};
+        args.scalarInputCount=n;args.scalarInput=in;
+        args.structureOutput=out;args.structureOutputSize=uint32_t(*size);
+        const bool previous=gpu.debug;
+        gpu.debug=true;
+        auto r=reader.doDbgVramRead(&args);
+        gpu.debug=previous;
+        *size=args.structureOutputSize;
+        ++vramReads;
+        return r;
+    }
     void scheduler(uint64_t next){
         auto &v=*gpu.fbAper;
         const uint32_t wb=0x2511000;
@@ -92,7 +106,7 @@ struct MesHost {
     }
     void verify(){
         assert(closed==1 && gpu.gpuReady() && gpu.x5Mes.state()==X5_COMPLETE);
-        assert(packets==4 && probes==2 && adoptions==2);
+        assert(packets==4 && probes==2 && adoptions==2 && vramReads);
         auto &v=*gpu.fbAper;
         for(unsigned i=0;i<X5_GART_ENTRIES;i++)
             assert(read64(v,X5_GART_PT+8*i)==((gpu.fbPhys+4096ull*i)|0x71));
@@ -122,7 +136,7 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
     assert((sel==2 && n==3) || (sel==102 && n==2));
     assert(*size==in[1]*4 && *size<=16);
     if(sel==2)memcpy(out,&activeHost->regs.at(in[0]*4),*size);
-    else memcpy(out,&activeHost->gpu.fbAper->at(in[0]),*size);
+    else return activeHost->readVram(in,n,out,size);
     return 0;
 }
 extern "C" void IOServiceClose(unsigned conn){

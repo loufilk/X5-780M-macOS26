@@ -232,3 +232,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R191](docs/R191.md) Read the PSP requested TMR size before accepting reservation
 * [R192](docs/R192.md) Bound PSP and SMU mailbox polling by measured elapsed time
 * [R193](docs/R193.md) Order PSP response reads and measure fence latency
+* [R194](docs/R194.md) Pass MES readback through the real VRAM user-client handlers

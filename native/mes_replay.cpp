@@ -10,6 +10,23 @@ int main(int argc,char **argv){
     PhxBringup g(aperture);
     assert(boot(g,input,false)==kIOReturnSuccess);
     MesHost test(g);
+    {
+        uint32_t buf[256]{};
+        uint64_t in[2]{g.fbAperLen-1024,256};
+        size_t size=1024;
+        // Test aperture bounds using the backed portion for actual reads.
+        const auto saved=g.fbAperLen;
+        g.fbAperLen=X5_GART_PT+1024;
+        in[0]=X5_GART_PT;
+        assert(!test.readVram(in,2,buf,&size));
+        in[0]+=4;
+        assert(test.readVram(in,2,buf,&size)==kIOReturnBadArgument);
+        in[0]-=4;++in[1];size+=4;
+        assert(test.readVram(in,2,buf,&size)==kIOReturnBadArgument);
+        --in[1];
+        assert(test.readVram(in,2,buf,&size)==kIOReturnBadArgument);
+        g.fbAperLen=saved;
+    }
     test.fault=argc<2?0:unsigned(atoi(argv[1]));
     assert(test.fault<=16);
     if(test.fault){

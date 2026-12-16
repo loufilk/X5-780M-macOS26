@@ -14,7 +14,7 @@ PORT+=['rawFence', 'queueFence', 'adoptQueue']
 
 PORT+=['ringPut', 'gpuSubmit', 'gpuRetired', 'gpuRetiredLocked']
 
-PORT+=['mesState','mesUpload','bootSession']
+PORT+=['mesState','mesUpload','bootSession','vramRead']
 PORT+=['ptTable','ptTablePhys','vmPte','vmFlushTlb','vmidAlloc','vmBind','vmidFree','vmMap','vmUnmap']
 CLIENT=['ibCovered','doSubmit','retireFences','doWaitSeq','doGemVa','waitIdle']
 def method(text,key,owner="PhxBringup"):
@@ -55,7 +55,7 @@ def prepare(base,tmp):
              for key in ['vaCanonical','shape']]
     check(all(len(x)==1 for x in helpers),'missing client helper')
     (tmp/'ClientFunctions.inc').write_text('\n'.join(x[0] for x in helpers)+'\n')
-    selectors = ["doBootSession", "doHello", "doX5Layout", "doDbgSmu", "doDbgPspRaw", "doDbgPspCtl",
+    selectors = ["doDbgVramRead", "doBootSession", "doHello", "doX5Layout", "doDbgSmu", "doDbgPspRaw", "doDbgPspCtl",
                  "doDbgPspRing", "doDbgFwStage", "doDbgLoadIpFw"]
     bodies = [method(text, name, "IOAccelPhxNativeClient") for name in selectors]
     version = re.findall(r"^#define PHX_KEXT_BUILD \d+u",text,re.M)
