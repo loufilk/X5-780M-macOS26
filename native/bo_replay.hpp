@@ -80,6 +80,32 @@ static void allocations(PhxBringup &g){
         assert(!a.drop(2) && !x5Memory.used && H::prepared==H::completed && H::completed==i+1);
     }
     puts("128 matched host prepares and completions, no descriptor or budget leak");
+    assert(!a.create(4096) && !a.pin(va,4096));
+    auto *b=a.c.findOwned(1);
+    auto query=[&](uint32_t id,IOReturn expected){
+        IOOptionBits options=17;
+        IOMemoryDescriptor *md=&a.c.mem;
+        assert(a.c.clientMemoryForType(id,&options,&md)==expected);
+        assert(!options && !a.c.mutex.held && !g.lifecycle.held);
+        if(expected==kIOReturnSuccess){
+            assert(md==b->md && md->refs==2);
+            md->release();
+        }else assert(!md);
+        assert(b->md->refs==1);
+    };
+    query(1,kIOReturnSuccess);query(2,kIOReturnUnsupported);query(3,kIOReturnNotFound);
+    a.c.closing=true;query(1,kIOReturnNotOpen);a.c.closing=false;
+    a.c.hello=false;query(1,kIOReturnNotReady);a.c.hello=true;
+    ++a.c.x5Opened;query(1,kIOReturnNotReady);--a.c.x5Opened;
+    g.isSleeping=true;query(1,kIOReturnNotReady);g.isSleeping=false;
+    g.stopped=true;query(1,kIOReturnNotReady);g.stopped=false;
+    g.vmFaulted=true;query(1,kIOReturnNotReady);g.vmFaulted=false;
+    g.lifecycleLock=nullptr;query(1,kIOReturnNotReady);g.lifecycleLock=&g.lifecycle;
+    --b->md->length;query(1,kIOReturnNotReady);++b->md->length;
+    auto *bytes=b->kva;b->kva=nullptr;query(1,kIOReturnNotReady);b->kva=bytes;
+    query(1,kIOReturnSuccess);
+    assert(!a.drop(1) && !a.drop(2) && !x5Memory.used && !H::imported);
+    puts("13 descriptor lookups across lifecycle states and invalid views");
     puts("768 Phoenix BO releases and reuses, scalar truncation rejected");
     puts("Phoenix BO allocation: 3 descriptor faults rolled back, 8192 bytes zeroed");
 }

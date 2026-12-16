@@ -267,3 +267,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R226](docs/R226.md) Roll back failed IOKit BO descriptor views before zeroing
 * [R227](docs/R227.md) Preserve the full handle when releasing a Phoenix BO
 * [R228](docs/R228.md) Validate host descriptor lengths before wiring imported memory
+* [R229](docs/R229.md) Gate descriptor retention on the live GPU epoch and memory view

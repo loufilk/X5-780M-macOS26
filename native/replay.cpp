@@ -64,7 +64,14 @@ struct Memory {
     uint32_t &at(uint64_t off){assert(!(off&3) && off/4<data.size());return data[off/4];}
 };
 
+using UInt32=uint32_t;
+using IOOptionBits=uint32_t;
+static void IORWLockRead(IOLock *p){IOLockLock(p);}
+static void IORWLockUnlock(IOLock *p){IOLockUnlock(p);}
 struct PhxBringup {
+    IOLock lifecycle;
+    IOLock *lifecycleLock=&lifecycle;
+    bool stopped=false;
     Memory *fbAper;
     explicit PhxBringup(Memory &m):fbAper(&m){}
     using GpuQueue=PhxGpuQueue;
@@ -80,7 +87,7 @@ struct PhxBringup {
     bool isSleeping=false;
 #include "VmFields.inc"
     ~PhxBringup(){for(auto &c:vm)for(auto *p:c.chunk)if(p)p->release();}
-    bool isStopped()const{return false;}
+    bool isStopped()const{return stopped;}
     uint32_t ack=0;
     bool dropFlush=false;
     Memory ctxRegs{0x3000*4};

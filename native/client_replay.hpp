@@ -31,6 +31,7 @@ struct IOAccelPhxNativeClient {
     uint64_t gttUsed=0,visUsed=0,hiUsed=0,hostUsed=0;
     bool owned=false;
     int task=2;
+    IOReturn clientMemoryForType(UInt32, IOOptionBits *, IOMemoryDescriptor **);
     IOReturn doBoImportHost(IOExternalMethodArguments *);
     Bo *findOwned(uint32_t);
     IOReturn doBoFree(IOExternalMethodArguments *);

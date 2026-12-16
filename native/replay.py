@@ -16,7 +16,8 @@ PORT+=['ringPut', 'gpuSubmit', 'gpuRetired', 'gpuRetiredLocked']
 
 PORT+=['mesState','mesUpload','bootSession','vramRead']
 PORT+=['ptTable','ptTablePhys','vmPte','vmFlushTlb','vmidAlloc','vmBind','vmidFree','vmMap','vmUnmap']
-CLIENT=['doBoImportHost','doBoFree','doBoCreate','boRelease','doCtx','doX5Progress','ibCovered','doSubmit','retireFences','doWaitSeq','doGemVa','waitIdle']
+PORT+=['beginAccess','endAccess']
+CLIENT=['clientMemoryForType','doBoImportHost','doBoFree','doBoCreate','boRelease','doCtx','doX5Progress','ibCovered','doSubmit','retireFences','doWaitSeq','doGemVa','waitIdle']
 def method(text,key,owner="PhxBringup"):
     pattern=r'^(?:IOReturn|void|bool|uint32_t|uint64_t|uint64_t \*) ?'+owner+'::'+key+r'\([^;{]*?\)(?: const)? \{.*?^\}'
     matches=re.findall(pattern,text,re.M|re.S)
