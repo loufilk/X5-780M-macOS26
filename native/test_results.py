@@ -17,13 +17,13 @@ def fixtures(pair):
         last = dict(epoch=8, start=start, submitted=seq, retired=seq, graphics=gfx, compute=comp)
         if role == 'probe':
             data[mode] = [dict(metal_compute=8192, metal_simd=32),
-                          dict(target=TARGET, metal_clear_blit=16, pixels_checked=PIXELS, guard_bytes=598016),
-                          dict(target=TARGET, metal_draw=16, pixels_checked=PIXELS, raster_pixels=240687, guard_bytes=598016),
+                          dict(target=TARGET, metal_clear_blit=16, pixels_checked=PIXELS, guard_bytes=598016, roundtrip_pixels=589824),
+                          dict(target=TARGET, metal_draw=16, pixels_checked=PIXELS, raster_pixels=240687, guard_bytes=598016, roundtrip_pixels=589824),
                           dict(last, target=TARGET, paired_radv=True, verified_buffers=33, plugin_submissions=33, refusals=0,
                                precompiled=mode == 'precompiled')]
         elif role == 'render':
             data[mode] = [dict(last, backend=BACKEND, dedicated=bool(comp), submissions=35,
-                               draw_pixels=PIXELS, clear_pixels=PIXELS, compute_records=24576, cache_imports=1, raster_pixels=240687, guard_bytes=1196032)]
+                               draw_pixels=PIXELS, clear_pixels=PIXELS, compute_records=24576, cache_imports=1, raster_pixels=240687, guard_bytes=1196032, roundtrip_pixels=1179648)]
         else:
             data[mode] = [dict(last, backend=BACKEND, words=2113536 if mode == 'dual-soak' else 16384)]
     return capture, data

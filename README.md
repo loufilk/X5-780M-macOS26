@@ -289,3 +289,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R248](docs/R248.md) Execute NVMTL image transitions and readback on the 780M control
 * [R249](docs/R249.md) Check actual array and volume Vulkan records from both Metal blit encoders
 * [R250](docs/R250.md) Run distinct padded texture uploads and readbacks on the 780M
+* [R251](docs/R251.md) Require real Metal buffer to texture to buffer evidence
