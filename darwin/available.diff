@@ -1,0 +1,62 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG Darwin transport. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_sync.c
++++ b/src/amd/common/darwin/ac_darwin_sync.c
+@@ -225,6 +225,12 @@
+ wait_generic(struct acd_sync *s, uint32_t *handles, const uint64_t *points, unsigned n, int64_t timeout_nsec,
+              unsigned flags, uint32_t *first_signaled)
+ {
++   const unsigned allowed = DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL | DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT |
++                            DRM_SYNCOBJ_WAIT_FLAGS_WAIT_AVAILABLE;
++   const bool available = flags & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_AVAILABLE;
++   if ((flags & ~allowed) || (available && !points) || (n && !handles) ||
++       (!n && !(flags & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL)))
++      return SYNC_FAIL(EINVAL);
+    const bool infinite = timeout_nsec == INT64_MAX;
+    const uint64_t deadline = infinite ? UINT64_MAX : timeout_nsec < 0 ? 0 : (uint64_t)timeout_nsec;
+    bool final_poll = false;
+@@ -243,7 +249,9 @@
+          }
+          uint64_t seq;
+          enum pstate st = point_state(s, o, points ? points[i] : 0, &seq);
+-         if (st == P_DONE) {
++         /* WAIT_AVAILABLE asks only whether the fence has materialized.
++          * A pending binary payload on a timeline wait uses point zero. */
++         if (st == P_DONE || (available && st == P_PENDING)) {
+             done++;
+             if (first < 0)
+                first = i;
+@@ -306,6 +314,8 @@
+ sync_timeline_wait(struct util_sync_provider *p, uint32_t *handles, uint64_t *points, unsigned num_handles,
+                    int64_t timeout_nsec, unsigned flags, uint32_t *first_signaled)
+ {
++   if (num_handles && !points)
++      return SYNC_FAIL(EINVAL);
+    return wait_generic(to_sync(p), handles, points, num_handles, timeout_nsec, flags, first_signaled);
+ }
+ 
+@@ -384,8 +394,11 @@
+ {
+    struct acd_sync *s = to_sync(p);
+ 
+-   /* Refresh the retired seqno once (zero-timeout WaitSeq on the newest pending one). */
+-   if (s->be.wait_seq) {
++   if (flags & ~DRM_SYNCOBJ_QUERY_FLAGS_LAST_SUBMITTED)
++      return SYNC_FAIL(EINVAL);
++   const bool submitted = flags & DRM_SYNCOBJ_QUERY_FLAGS_LAST_SUBMITTED;
++   /* A last-submitted query is local. Never issue a device wait for it. */
++   if (!submitted && s->be.wait_seq) {
+       uint64_t newest = 0;
+       pthread_mutex_lock(&s->mtx);
+       if ((handle_count && !points) || !x5_sync_handles(s, handles, handle_count)) {
+@@ -415,6 +428,10 @@
+       struct acd_syncobj *o = lookup(s, handles[i]);
+       fold(s, o);
+       points[i] = o->point;
++      if (submitted)
++         for (uint32_t j = 0; j < o->tl_n; j++)
++            if (o->tl[j].point > points[i])
++               points[i] = o->tl[j].point;
+    }
+    pthread_mutex_unlock(&s->mtx);
+    return 0;

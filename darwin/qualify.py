@@ -37,7 +37,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('native/ring_replay',[base,archive,darwin/'mesa'],['260 IBs, 1064960 dwords, 923 calls','Mesa allocator and mapping lifecycle balanced','hardware=false'])
         run('native/metal_queue',[base,include],['Metal meter validated 18 live-state cases','65536 concurrent Metal refusals','Twelve Metal allocation cases','Eighteen Metal queue outcomes','16 contested completions','4096 mixed queue attempts','1025 AIR regions, 12288 rejected field mutations','128 native transfer pairs','Three compressed slices and seven refusals','Six depth or stencil plane copies','1024 compute grids, 15127 chunks, 2 wide grids, 2 descriptor errors','Async upload lifetime checks',
                                                  'Fifteen fallback image and eleven sparse binding cases'])
-        run('darwin/transport',[darwin/'mesa',base],['134 checks, 0 failures','68 malformed sync batches','8192 timeline','3300 sequence',
+        run('darwin/transport',[darwin/'mesa',base],['134 checks, 0 failures','68 malformed sync batches','Submitted and completed timeline points','8192 timeline','3300 sequence',
                                                       '25 split interruption','257 split sizes','20 malformed allocation fields',
                                                       '64 context IDs accepted','CPU cache balanced','Hello refused 8','30 direct and proxy','Mesa binding pin refused'])
         run('darwin/test_pair',[runtime,darwin,base],['rejected 259','Runtime audit checked 21 files and rejected 23 metadata mutations'])
