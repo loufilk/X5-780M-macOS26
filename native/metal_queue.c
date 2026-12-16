@@ -135,6 +135,7 @@ static void exercise(enum Fault mode){
         assert(nvmtl_vk_submit_begin_at(&cb,&pending,"after-fault")==-2 && published==1);
     }
 }
+#include "queue_extra.h"
 #include "AsyncFinish.inc"
 static unsigned stage_released;
 void nvmtl_vk_buffer_destroy(nvk_buffer *b){assert(b && g_state==1);++stage_released;}
@@ -157,6 +158,7 @@ int main(void){
     for(int i=0;i<=NO_WITNESS;i++)exercise((enum Fault)i);
     assert(g_cmd_submitted==6 && g_pre_fail==1);
     async_case(OK);async_case(LOST);async_case(STALL);
+    auxiliary();
     puts("Async upload lifetime checks passed");
     puts("Ten Metal queue outcomes checked with simulated Vulkan responses");
 }

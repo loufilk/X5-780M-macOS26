@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+// Included by the standalone Metal queue test only.
+static nvk_image g_dummyImg,g_dummyStex;
+static uint32_t g_qfam=0;
+static unsigned pool_freed,cleared,bound;
+static int allocate_fail;
+static VkCommandPool fake_pool=(VkCommandPool)(uintptr_t)71;
+static VkResult VKAPI_CALL pool_make(VkDevice d,const VkCommandPoolCreateInfo *ci,const VkAllocationCallbacks *a,VkCommandPool *p){
+    assert(d==g_dev && !a && !ci->queueFamilyIndex);*p=fake_pool;return VK_SUCCESS;
+}
+static void VKAPI_CALL pool_free(VkDevice d,VkCommandPool p,const VkAllocationCallbacks *a){
+    assert(d==g_dev && !a && p==fake_pool);++pool_freed;
+}
+static VkResult VKAPI_CALL allocate(VkDevice d,const VkCommandBufferAllocateInfo *ai,VkCommandBuffer *cb){
+    assert(d==g_dev && ai->commandPool==fake_pool && ai->commandBufferCount==1);
+    if(allocate_fail)return VK_ERROR_OUT_OF_HOST_MEMORY;
+    *cb=primary;return VK_SUCCESS;
+}
+static VkResult VKAPI_CALL start(VkCommandBuffer cb,const VkCommandBufferBeginInfo *bi){
+    assert(cb==primary && bi->sType==VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO);return VK_SUCCESS;
+}
+static void VKAPI_CALL clear_image(VkCommandBuffer cb,VkImage img,VkImageLayout layout,const VkClearColorValue *color,
+                                    uint32_t n,const VkImageSubresourceRange *ranges){
+    assert(cb==primary && img && layout==VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL && n==1 && ranges->levelCount==1);
+    for(unsigned i=0;i<4;i++)assert(!color->uint32[i]);
+    ++cleared;
+}
+static void VKAPI_CALL image_barrier(VkCommandBuffer cb,VkPipelineStageFlags from,VkPipelineStageFlags to,
+    VkDependencyFlags deps,uint32_t n,const VkMemoryBarrier *m,uint32_t count,const VkBufferMemoryBarrier *buf,
+    uint32_t num,const VkImageMemoryBarrier *img){
+    assert(cb==primary && from && to && !deps && !n && !m && !count && !buf && num==1 && img->image);
+}
+static VkResult VKAPI_CALL aux_submit(VkQueue q,uint32_t count,const VkSubmitInfo *si,VkFence f){
+    assert(q==g_queue && count==1 && si->commandBufferCount==1 && f==marker && si->pCommandBuffers[0]==primary);
+    return fault==SUBMIT?VK_ERROR_DEVICE_LOST:VK_SUCCESS;
+}
+static VkResult VKAPI_CALL bind_call(VkQueue q,uint32_t n,const VkBindSparseInfo *b,VkFence f){
+    assert(q==g_queue && n==1 && f==marker && b->bufferBindCount==1);
+    const VkSparseBufferMemoryBindInfo *desc=b->pBufferBinds;
+    assert(desc->bindCount==2 && !desc->pBinds[0].memory && desc->pBinds[1].memory);
+    ++bound;return fault==SUBMIT?VK_ERROR_DEVICE_LOST:VK_SUCCESS;
+}
+static PFN_vkCreateCommandPool pvkCreateCommandPool=pool_make;
+static PFN_vkDestroyCommandPool pvkDestroyCommandPool=pool_free;
+static PFN_vkAllocateCommandBuffers pvkAllocateCommandBuffers=allocate;
+static PFN_vkBeginCommandBuffer pvkBeginCommandBuffer=start;
+static PFN_vkCmdClearColorImage pvkCmdClearColorImage=clear_image;
+#include "ExtraSubmits.inc"
+static void auxiliary(void){
+    pvkQueueSubmit=aux_submit;pvkQueueBindSparse=bind_call;pvkCmdPipelineBarrier=image_barrier;
+    g_dummyImg.img=g_dummyImg.view=(void *)(uintptr_t)5;
+    g_dummyStex.img=g_dummyStex.view=(void *)(uintptr_t)6;
+    for(unsigned i=0;i<7;i++){
+        const enum Fault cases[]={OK,CREATE,MAIN_END,SUBMIT,LOST,STALL,ENCODE};
+        fault=cases[i];allocate_fail=fault==ENCODE;
+        g_dummyImg.layout=g_dummyStex.layout=0;
+        g_state=1;pool_freed=destroyed=cleared=waits=0;
+        int status=nvmtl_vk_zero_dummies();
+        if(fault==OK){
+            assert(!status && cleared==2 && destroyed==1 && pool_freed==1 && g_state==1);
+            assert(g_dummyImg.layout==VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL && g_dummyStex.layout==VK_IMAGE_LAYOUT_GENERAL);
+        }else{
+            assert(status && !g_dummyImg.layout && !g_dummyStex.layout && !destroyed);
+            int submitted=fault==SUBMIT || fault==LOST || fault==STALL;
+            assert(pool_freed==(unsigned)!submitted && (g_state==-1)==submitted);
+        }
+    }
+    for(unsigned i=0;i<5;i++){
+        const enum Fault cases[]={OK,CREATE,SUBMIT,LOST,STALL};
+        fault=cases[i];g_state=1;destroyed=bound=waits=0;
+        int result=nvmtl_vk_sparse_bind((VkBuffer)(uintptr_t)8,1,(VkDeviceMemory)(uintptr_t)9,65536);
+        assert(bound==(unsigned)(fault!=CREATE));
+        if(fault==OK)assert(!result && destroyed==1 && g_state==1);
+        else if(fault==CREATE)assert(result==-1 && !destroyed && g_state==1);
+        else assert(result==-2 && g_state==-1 && !destroyed);
+    }
+    puts("Seven fallback image and five sparse binding cases passed");
+}
