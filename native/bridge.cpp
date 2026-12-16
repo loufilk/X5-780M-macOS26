@@ -5,6 +5,10 @@
 #undef main
 #include "mes_host.hpp"
 #include "boot_host.hpp"
+#ifdef X5_TRANSFER_INSPECT
+#include "Transfer.hpp"
+extern "C" void x5_bind_target(void *p){x5transfer::target.store(p);}
+#endif
 
 struct StandIn {
     Memory aperture;
@@ -65,8 +69,13 @@ struct StandIn {
 static StandIn &standIn(){static StandIn s;return s;}
 
 extern "C" __declspec(dllexport)
+#ifdef X5_TRANSFER_INSPECT
+uint64_t x5_submit_views_v1(const void *data,size_t len,const uint64_t *rows,unsigned count,
+                           uint8_t *memory,uint64_t size,uint64_t prior,uint8_t *const *views){
+#else
 uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigned count,
                         uint8_t *memory,uint64_t size,uint64_t prior){
+#endif
     if(!data || len<sizeof(phxn_cs_in)+sizeof(phxn_cs_ib) || !rows || count>kMaxMaps)return 0;
     auto &s=standIn();
     auto &g=s.gpu;
@@ -120,6 +129,14 @@ uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigne
     assert(!c.progress(pending) && x5_progress_follows(before,pending));
     assert(pending[X5_P_SUBMIT]==seq && pending[X5_P_RETIRED]==prior);
     assert(!x5_progress_proves(before,pending,gfx?2:1));
+#ifdef X5_TRANSFER_INSPECT
+    phxn_cs_ib pair[2]{};
+    if(h.num_ibs!=2 || len<sizeof h+sizeof pair)return 0;
+    memcpy(pair,static_cast<const uint8_t *>(data)+sizeof h,sizeof pair);
+    x5transfer::Plan plan;
+    if(!plan.parse({rows,count,views},pair,gfx,prior&1))return 0;
+    fprintf(stderr,"X5 pinned grids %u\n",plan.count);
+#endif
     complete(g,gfx,seq);
     assert(c.wait(seq,out)==kIOReturnSuccess && !out[0] && out[1]==seq && out[2]==seq);
     assert(!c.pendingFences.head && c.mem.refs==1);

@@ -11,6 +11,12 @@
 #include <cstdlib>
 #include <cstring>
 #include "MetalCalls.hpp"
+#ifdef X5_TRANSFER_INSPECT
+#if defined(X5_REFERENCE) || defined(__APPLE__)
+#error Only for the in-process mock
+#endif
+extern "C" void x5_bind_target(void *);
+#endif
 #define OK(e) do{VkResult err=e; if(err){fprintf(stderr,"failed %s %d\n",#e,err);return 2;}}while(0)
 #define GET(x) auto x=(PFN_##x)proc(instance,#x); if(!x){fprintf(stderr,"missing %s\n",#x);return 1;}
 #ifdef __APPLE__
@@ -200,6 +206,9 @@ int wmain(int n,wchar_t**args){
    OK(vkEndCommandBuffer(cb2));
    const unsigned rounds=soak?129:1;
    bool untouched=true,executed=true,sourceOK=true;
+#ifdef X5_TRANSFER_INSPECT
+   x5_bind_target(raw);
+#endif
    for(unsigned round=0;round<rounds;round++){
       if(round)OK(vkResetFences(d,1,&fence));
       auto value=[round](uint32_t i){return (0xa739ce81u*i)^0x36f7c85au^(round*0x53ac0ff1u);};
@@ -248,6 +257,9 @@ int wmain(int n,wchar_t**args){
    }
    fprintf(stderr,"Queue rounds %u timeline %u words %u\n",rounds,rounds*2,rounds*4*words);
    vkDestroySemaphore(d,sem,nullptr);
+#ifdef X5_TRANSFER_INSPECT
+   x5_bind_target(nullptr);
+#endif
    vkUnmapMemory(d,mem);
    vkDestroyBuffer(d,buffer,nullptr);
    vkFreeMemory(d,mem,nullptr);

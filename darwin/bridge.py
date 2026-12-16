@@ -9,7 +9,7 @@ from pins import images
 from mes_replay import compile_mes
 from metal_queue import compile_queue
 
-def bridge(work,include,base,archive):
+def bridge(work,include,base,archive,views=False):
     dll=work/'b/src/amd/vulkan/vulkan_radeon.dll'
     check(os.name=='nt' and dll.resolve().is_relative_to(work) and digest(dll)==(work/'mock.sha256').read_text().strip(),
           'use the locally built Windows mock')
@@ -44,6 +44,9 @@ def bridge(work,include,base,archive):
             waits=[list(map(int,m)) for m in re.findall(r'X5 replay waited (\d+) of (\d+)',log)]
             check(waits and all(t<=e<=gfx+compute for t,e in waits),'wait did not reach the replay')
             check(all(e[3]==1 for e in events),'user fence not attached')
+            if views:
+                check(re.findall(r'X5 pinned grids (\d+)',log)==['2','1']*((gfx+compute)//2),
+                      'command and program coverage')
             if exe.stem=='gpu26':
                 pools=re.findall(r'X5 NVMTL pools (\d+) reused (\d+) drained (\d+)',log)
                 check(re.findall(r'X5 NVMTL clipped (\d+)',log)==['16'],'plugin scissor routing')
@@ -63,9 +66,13 @@ def bridge(work,include,base,archive):
             maps,unmaps,pages=map(int,walk[0])
             check(maps and maps==unmaps and pages>=sum(e[2] for e in events),'incomplete address validation')
             return dict(graphics=gfx,compute=compute,waits=len(waits),maps=maps,pages=pages,writes=bursts+regs,ibs=sum(e[2] for e in events),user_fences=sum(e[3] for e in events))
-        queue=build(ROOT/'native/queue.cpp')
+        if views:
+            env.update(X5_TRANSFER_VIEWS='1')
+        queue=build(ROOT/'native/queue.cpp',['-DX5_TRANSFER_INSPECT','-lbcrypt'] if views else [])
         result={'single':case(queue,{},2,0,'target regions remained untouched'),
                 'dual':case(queue,{'X5_TEST_SOAK':'1'},129,129,'timeline 258 words 2113536')}
+        if views:
+            return dict(hardware=False,programs=2,grids=390,results=result)
         from shaderpack import pack
         pack(tmp)
         plugin=compile_queue(base,include,tmp,env,[f for f in flags if f.startswith(('-fsanitize','-fno-sanitize'))])
@@ -74,4 +81,5 @@ def bridge(work,include,base,archive):
         result['dedicated']=case(shader,{'X5_TEST_COMPUTE':'1'},32,3,'"untouched":true')
         return dict(hardware=False,plugin_submits=70,
                 plugin_pools=dict(allocated_buffers=70,pool_reuses=67,pools_destroyed=3),transport='RADV to replayed client and queues',results=result)
-if __name__=='__main__':print(json.dumps(bridge(*(Path(x).resolve() for x in sys.argv[1:]))))
+if __name__=='__main__':
+    print(json.dumps(bridge(*(Path(x).resolve() for x in sys.argv[1:5]),views=sys.argv[5:]==['--views'])))
