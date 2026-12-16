@@ -90,3 +90,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R52](docs/R52.md) Lock all 17 backend patches and 37 source transitions
 * [R53](docs/R53.md) Reconstruct the complete RADV Darwin tree
 * [R54](docs/R54.md) Generate the x86_64 Darwin LLVM cross profile
+* [R55](docs/R55.md) Build all RADV targets with NIR and ACO
