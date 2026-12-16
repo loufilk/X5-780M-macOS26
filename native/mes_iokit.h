@@ -12,6 +12,8 @@ typedef int kern_return_t;
 #define mach_task_self() 1
 extern unsigned x5_lookup_case,x5_objects;
 #define X5_MES_REGISTRY
+uint64_t x5_test_clock(void);
+#define X5_MES_NOW() x5_test_clock()
 int64_t x5_mes_registry_value(const char *,int64_t);
 unsigned x5_mes_registry_phase(void);
 #include "registry_fixture.h"

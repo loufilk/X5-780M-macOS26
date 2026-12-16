@@ -9,6 +9,7 @@ struct MesHost {
     Memory regs{0x10000*4};
     unsigned fault=0,bursts=0,registers=0;
     unsigned packets=0,probes=0,adoptions=0,writes=0,closed=0;
+    unsigned timeChecks=0;
     unsigned proofSamples=0,scratchSamples=0;
     unsigned invalidFrames=0,fenceSamples=0,statusSamples=0;
     IOAccelPhxNativeClient reader;
@@ -173,6 +174,17 @@ struct MesHost {
 };
 extern "C" { unsigned x5_lookup_case=0,x5_objects=0; }
 static MesHost *activeHost=nullptr;
+extern "C" uint64_t x5_test_clock(){
+    assert(activeHost);
+    auto &h=*activeHost;
+    ++h.timeChecks;
+    constexpr uint64_t base=1000;
+    if(h.fault<84 || h.fault>=102)return base;
+    unsigned target=(h.fault-84)%6;
+    unsigned index=3*target+((h.fault-84)/6==1?2:3);
+    if(h.timeChecks!=index)return base;
+    return h.fault>=96?base-1:base+((target==3 || target==5)?500000000ull:2000000000ull);
+}
 extern "C" unsigned x5_mes_registry_phase(){
     assert(activeHost);
     return activeHost->gpu.gpuReady()?3:2;

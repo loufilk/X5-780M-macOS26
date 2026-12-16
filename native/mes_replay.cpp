@@ -27,7 +27,17 @@ int main(int argc,char **argv){
         g.fbAperLen=saved;
     }
     test.fault=argc<2?0:unsigned(atoi(argv[1]));
-    assert(test.fault<=83);
+    assert(test.fault<=101);
+    if(test.fault>=84){
+        unsigned target=(test.fault-84)%6;
+        assert(startMes(test)==4 && test.closed==1 && !g.gpuReady());
+        assert(test.timeChecks==3*target+((test.fault-84)/6==1?2:3));
+        assert(test.packets==target+1-(target>=3)-(target==5));
+        assert(test.probes==unsigned(target>=3)+unsigned(target==5) && test.adoptions==(target>3));
+        assert(g.x5Mes.state()==X5_INTERRUPTED);
+        puts("MES failure contained at elapsed time boundary");
+        return 0;
+    }
     if(test.fault>=76){
         const auto index=test.fault%2;
         assert(startMes(test)==4 && test.closed==1 && !g.gpuReady());
@@ -115,6 +125,7 @@ int main(int argc,char **argv){
     }
     assert(startMes(test)==0);
     test.verify();
+    assert(test.timeChecks==18);
     assert(g.x5Mes.schedule.stage==17 && test.invalidFrames==16920);
     fprintf(stderr,"16920 invalid scheduler inputs and publication races rejected\n");
     assert(g.vmidAlloc()==1);
