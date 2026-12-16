@@ -28,7 +28,14 @@ int main(int argc,char **argv){
         g.fbAperLen=saved;
     }
     test.fault=argc<2?0:unsigned(atoi(argv[1]));
-    assert(test.fault<=16);
+    assert(test.fault<=22);
+    if(test.fault>=17){
+        assert(startMes(test)==2 && test.closed==1);
+        assert(!test.registers && !test.packets && !g.gpuReady());
+        assert(g.x5Mes.state()==X5_INTERRUPTED);
+        puts("MES failure contained at table verification");
+        return 0;
+    }
     if(test.fault){
         unsigned f=test.fault;
         assert(startMes(test)==(f<=2?1:f<=4?int(f-1):4));

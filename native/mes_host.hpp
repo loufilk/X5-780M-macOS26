@@ -9,7 +9,7 @@ struct MesHost {
     unsigned fault=0,bursts=0,registers=0;
     unsigned packets=0,probes=0,adoptions=0,writes=0,closed=0;
     IOAccelPhxNativeClient reader;
-    unsigned vramReads=0;
+    unsigned vramReads=0,tableReads=0;
     explicit MesHost(PhxBringup &g):gpu(g),reader(g){reader.privileged=true;}
     int readVram(const uint64_t *in,unsigned n,void *out,size_t *size){
         IOExternalMethodArguments args{};
@@ -106,7 +106,7 @@ struct MesHost {
     }
     void verify(){
         assert(closed==1 && gpu.gpuReady() && gpu.x5Mes.state()==X5_COMPLETE);
-        assert(packets==4 && probes==2 && adoptions==2 && vramReads);
+        assert(packets==4 && probes==2 && adoptions==2 && vramReads && tableReads==264);
         auto &v=*gpu.fbAper;
         for(unsigned i=0;i<X5_GART_ENTRIES;i++)
             assert(read64(v,X5_GART_PT+8*i)==((gpu.fbPhys+4096ull*i)|0x71));
@@ -134,6 +134,19 @@ extern "C" int IOConnectCallMethod(unsigned conn,unsigned sel,const uint64_t *in
         return r;
     }
     assert((sel==2 && n==3) || (sel==102 && n==2));
+    if(sel==102 && *size==1024){
+        auto &h=*activeHost;
+        assert(in[0]==X5_GART_PT+1024ull*h.tableReads++ && in[1]==256);
+        assert(!h.registers && !h.packets);
+        auto rc=h.readVram(in,n,out,size);
+        if(h.fault==17 && h.tableReads==1)static_cast<uint32_t *>(out)[0]^=1;
+        if(h.fault==18 && h.tableReads==256)static_cast<uint32_t *>(out)[255]^=128;
+        if(h.fault==19 && h.tableReads==257)static_cast<uint32_t *>(out)[1]=1;
+        if(h.fault==20 && h.tableReads==264)static_cast<uint32_t *>(out)[255]=1;
+        if(h.fault==21 && h.tableReads==200)*size=0;
+        if(h.fault==22 && h.tableReads==7)return 1;
+        return rc;
+    }
     assert(*size==in[1]*4 && *size<=16);
     if(sel==2)memcpy(out,&activeHost->regs.at(in[0]*4),*size);
     else return activeHost->readVram(in,n,out,size);
