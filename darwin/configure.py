@@ -3,7 +3,7 @@ from pathlib import Path
 import sys,subprocess,os
 from cross import generate
 from source import check
-OPTIONS=['--buildtype=release','--wrap-mode=nofallback','-Dvulkan-drivers=amd','-Dgallium-drivers=',
+OPTIONS=['--buildtype=release','-Dwerror=true','-Dcpp_link_args=-Wl,-adhoc_codesign','--wrap-mode=nofallback','-Dvulkan-drivers=amd','-Dgallium-drivers=',
     '-Dplatforms=','-Dllvm=disabled','-Dglx=disabled','-Degl=disabled','-Dgbm=disabled','-Dopengl=false',
     '-Dgles1=disabled','-Dgles2=disabled','-Dxmlconfig=disabled','-Dvalgrind=disabled',
     '-Dlibunwind=disabled','-Dzstd=disabled','-Dbuild-tests=false','-Dvulkan-layers=','-Dtools=',

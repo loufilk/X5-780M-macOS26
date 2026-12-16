@@ -105,3 +105,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R67](docs/R67.md) Exercise the compiled native session eligibility predicates
 * [R68](docs/R68.md) Verify large timeline batches and bad submission lengths
 * [R69](docs/R69.md) Test every submit boundary through 257 command buffers
+* [R70](docs/R70.md) Rebuild with warnings as errors and ad hoc code pages
