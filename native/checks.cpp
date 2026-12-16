@@ -6,6 +6,7 @@
 #include "X5Payloads.hpp"
 #include "X5Progress.h"
 #include "X5Gart.h"
+#include "X5Mes.h"
 int main(){
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
@@ -78,6 +79,18 @@ int main(){
             assert((a.scratch<<12)==l.phys+0x2440000ull && a.fault==a.scratch+1 && a.scratch>UINT32_MAX);
             l.mc++;assert(!x5_aperture(l,&a));
         }
+    }
+    {
+        unsigned allowed=0;
+        for(unsigned wp=0;wp<=1024;++wp)for(unsigned seq=0;seq<=8;++seq){
+            int ok=x5_mes_room(wp,seq,256,12);
+            assert(ok==(wp==128*seq && seq<8));
+            allowed+=ok;
+        }
+        assert(allowed==8 && !x5_mes_room(0,0,512,0) && !x5_mes_room(0,0,256,244));
+        assert(!x5_mes_room(UINT32_MAX,UINT64_MAX,256,8));
+        assert(x5_mes_done(1,1,1) && !x5_mes_done(1,0x100000001ull,1) &&
+               !x5_mes_done(1,1,0x100000001ull) && !x5_mes_done(1,1,2));
     }
     puts("X5 host checks passed");
 }
