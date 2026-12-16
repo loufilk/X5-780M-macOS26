@@ -225,6 +225,7 @@ int main(void){
     compete();
     async_case(OK);async_case(LOST);async_case(STALL);
     auxiliary();
+    queue_race();
     refusal_cases();
     allocation_cases();
     puts("Async upload lifetime checks passed");

@@ -98,3 +98,51 @@ static void auxiliary(void){
     g_state=1;
     puts("Fifteen fallback image and eleven sparse binding cases passed");
 }
+
+// The driver sees one queue, even when uploads and sparse residency race.
+static _Atomic unsigned x5Inside,x5Calls,x5Halt;
+static VkResult x5_enter_queue(VkQueue q,uint32_t count,VkFence f){
+    assert(q==g_queue && count==1 && f==marker && atomic_fetch_add(&x5Inside,1)==0);
+    unsigned id=atomic_fetch_add(&x5Calls,1)+1;
+    assert(atomic_fetch_sub(&x5Inside,1)==1);
+    return id==x5Halt?VK_ERROR_DEVICE_LOST:VK_SUCCESS;
+}
+static VkResult VKAPI_CALL qcmd(VkQueue q,uint32_t n,const VkSubmitInfo *si,VkFence f){
+    assert(si && si->sType==VK_STRUCTURE_TYPE_SUBMIT_INFO);
+    return x5_enter_queue(q,n,f);
+}
+static VkResult VKAPI_CALL qbind(VkQueue q,uint32_t n,const VkBindSparseInfo *si,VkFence f){
+    assert(si && si->sType==VK_STRUCTURE_TYPE_BIND_SPARSE_INFO);
+    return x5_enter_queue(q,n,f);
+}
+static void *mix_queue(void *p){
+    VkSubmitInfo cmd={VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    VkBindSparseInfo bind={VK_STRUCTURE_TYPE_BIND_SPARSE_INFO};
+    unsigned *ok=p;
+    for(unsigned i=0;i<256;i++){
+        VkResult r=x5_queue_issue(i%2?&cmd:NULL,i%2?NULL:&bind,marker);
+        if(r==VK_SUCCESS)++*ok;
+        else assert(r==VK_ERROR_DEVICE_LOST);
+    }
+    return NULL;
+}
+static void queue_race(void){
+    pvkQueueSubmit=qcmd;pvkQueueBindSparse=qbind;
+    VkSubmitInfo cmd={VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    VkBindSparseInfo bind={VK_STRUCTURE_TYPE_BIND_SPARSE_INFO};
+    assert(x5_queue_issue(&cmd,&bind,marker)==VK_ERROR_INITIALIZATION_FAILED);
+    assert(x5_queue_issue(NULL,NULL,marker)==VK_ERROR_INITIALIZATION_FAILED);
+    assert(x5_queue_issue(&cmd,NULL,NULL)==VK_ERROR_INITIALIZATION_FAILED);
+    assert(!x5Calls);
+    for(unsigned round=0;round<2;round++){
+        g_state=1;x5Calls=0;x5Halt=round?513:0;
+        unsigned ok[8]={0},total=0;
+        pthread_t t[8];
+        for(unsigned i=0;i<8;++i)assert(!pthread_create(&t[i],NULL,mix_queue,ok+i));
+        for(unsigned i=0;i<8;++i){assert(!pthread_join(t[i],NULL));total+=ok[i];}
+        assert(x5Calls==(round?513u:2048u) && total==(round?512u:2048u));
+        assert(!x5Inside && g_state==(round?-1:1));
+    }
+    g_state=1;
+    puts("4096 mixed queue attempts, loss blocked all later dispatches");
+}
