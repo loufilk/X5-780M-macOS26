@@ -57,6 +57,8 @@ def bridge(work,include,base,archive,views=False,model=False,edges=False):
                 check(re.findall(r'X5 pinned grids (\d+)',log)==['2','1']*((gfx+compute)//2),
                       'command and program coverage')
             if exe.stem=='edge_trial':
+                extent=[int(v) for v in re.findall(r'X5 checked edge IB (\d+) bytes',log)]
+                check(extent==[3264,1984,288,864,1312,2048],'unexpected edge command list')
                 calls=list(map(int,re.findall(r'X5 NVMTL queue (\d+)',log)))
                 check(calls==list(range(1,7)) and gfx+compute==6 and not (gfx and compute),'edge queue route')
                 check('"untouched":true' in log and '"hardware":false' in log,'edge fixture must not execute')
@@ -85,10 +87,12 @@ def bridge(work,include,base,archive,views=False,model=False,edges=False):
         if model:inspect+=['-DX5_TRANSFER_MODEL']
         if edges:
             check(not views,'choose a single bridge case')
+            env['X5_TRANSFER_VIEWS']='1'
             from shaderpack import pack
             proof=pack(tmp,True)
             plugin=compile_queue(base,include,tmp,env,['-DX5_EDGE_QUEUE',*[f for f in flags if f.startswith(('-fsanitize','-fno-sanitize'))]])
-            shader=build(ROOT/'native/edge_trial.cpp',['-DX5_DIRECT','-DX5_MOCK','-DX5_PLUGIN_QUEUE'],[plugin])
+            shader=build(ROOT/'native/edge_trial.cpp',['-DX5_DIRECT','-DX5_MOCK','-DX5_PLUGIN_QUEUE',
+                         '-DX5_TRANSFER_INSPECT','-DX5_EDGE_INSPECT','-lbcrypt'],[plugin])
             expected='"grids":6,"variants":24,"dispatches":78'
             common=case(shader,{},6,0,expected)
             dedicated=case(shader,{'X5_TEST_COMPUTE':'1'},0,6,expected)

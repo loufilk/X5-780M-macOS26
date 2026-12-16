@@ -7,6 +7,9 @@
 #include "boot_host.hpp"
 #ifdef X5_TRANSFER_INSPECT
 #include "TransferFaults.hpp"
+#ifdef X5_EDGE_INSPECT
+#include "EdgePackets.hpp"
+#endif
 extern "C" void x5_bind_target(void *p){x5transfer::target.store(p);}
 #endif
 
@@ -133,6 +136,12 @@ uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigne
     phxn_cs_ib pair[2]{};
     if(h.num_ibs!=2 || len<sizeof h+sizeof pair)return 0;
     memcpy(pair,static_cast<const uint8_t *>(data)+sizeof h,sizeof pair);
+#ifdef X5_EDGE_INSPECT
+    edgepackets::Work work;
+    const x5transfer::Views source{rows,count,views};
+    if(!work.check(source,pair,gfx,prior))return 0;
+    fprintf(stderr,"X5 checked edge IB %u bytes\n",work.bytes);
+#else
     x5transfer::Plan plan;
     if(!plan.parse({rows,count,views},pair,gfx,prior&1))return 0;
     fprintf(stderr,"X5 pinned grids %u\n",plan.count);
@@ -140,6 +149,7 @@ uint64_t x5_submit_host(const void *data,size_t len,const uint64_t *rows,unsigne
     if(prior<2)fprintf(stderr,"X5 rejected transfer variants %u\n",
         x5transfer::faults({rows,count,views},pair,gfx,prior&1,plan));
     if(!plan.apply(prior&1))return 0;
+#endif
 #endif
 #endif
     complete(g,gfx,seq);

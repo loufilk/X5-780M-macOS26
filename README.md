@@ -402,3 +402,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R353](docs/R353.md) Embed the reviewed edge module for loader-free RADV probes
 * [R354](docs/R354.md) Send ragged dispatches through the RADV client and both kernel queue models
 * [R355](docs/R355.md) Link two native 3D readback modes directly to the paired Darwin ICD
+* [R356](docs/R356.md) Check both RADV edge command lists after the kernel page walk
