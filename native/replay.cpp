@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: MIT
+// Only this process's memory is exposed to the methods compiled from the overlay.
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <vector>
+#ifdef _WIN32
+#include <io.h>
+#include <fcntl.h>
+#endif
+#include "PhxNativeABI.h"
+#include "PhxRange.h"
+#include "X5Boot.hpp"
+#include "X5Queues.hpp"
+#include "Frame.inc"
+enum IOReturn {kIOReturnSuccess,kIOReturnNotReady,kIOReturnBadArgument,kIOReturnNotPermitted,
+    kIOReturnExclusiveAccess,kIOReturnTimeout,kIOReturnIOError,kIOReturnUnsupported,kIOReturnBusy};
+struct IOLock {bool held=false;};
+static void IOLockLock(IOLock *x){assert(!x->held);x->held=true;}
+static void IOLockUnlock(IOLock *x){assert(x->held);x->held=false;}
+static void IOSleep(unsigned){}
+static void IODelay(unsigned){}
+#define bzero(p,n) memset(p,0,n)
+struct Memory {
+    std::vector<uint32_t> data;
+    Memory():data(84*X5_MIB/4){}
+    uintptr_t getVirtualAddress(){return reinterpret_cast<uintptr_t>(data.data());}
+    uint32_t &at(uint64_t off){assert(!(off&3) && off/4<data.size());return data[off/4];}
+};
+
+struct PhxBringup {
+    Memory *fbAper;
+    explicit PhxBringup(Memory &m):fbAper(&m){}
+    IOLock mailbox;
+    IOLock *smuLock=&mailbox;
+    bool mmio=true,smuUsed=false,tmrSetUp=false,live=true;
+    uint64_t fbMcBase=0x8000000000ull,fbPhys=0x4a0000000ull,fbSize=512*X5_MIB,fbAperLen=256*X5_MIB;
+    uint64_t ringMc{},ringOff{},cmdOff{},cmdMc{},fenceOff{},fenceMc{};
+    uint64_t tmrOff{},tmrMc{},tmrSize{},fwBufOff{},fwBufMc{},fwBufSize{};
+    uint32_t fenceCounter{},tail{},arg{},resp{},flushes{},posted{},startup{};
+    uint32_t control=PHX_MBOX_TOS_READY;
+    x5::Startup x5Start;
+    x5::Queues x5Queues;
+    bool x5Current(X5Layout &v)const{
+        v={fbMcBase,fbPhys,fbSize,fbAperLen};
+        return live && x5_valid(v);
+    }
+    void setProperty(const char *name,uint64_t value,unsigned width){
+        assert(!strcmp(name,"phx-x5-startup") && width==32 && value<=2);
+        startup=uint32_t(value);
+    }
+    void hdpFlush(){++flushes;}
+    uint32_t rreg(uint32_t reg)const{
+        assert(smuLock->held);
+        switch(reg){
+        case PHX_PSP_C2PMSG_64:return control;
+        case PHX_PSP_C2PMSG_67:return tail;
+        case PHX_SMU_RESP_REG:return resp;
+        case PHX_SMU_ARG_REG:return arg;
+        default:assert(false);return 0;
+        }
+    }
+    void wreg(uint32_t reg,uint32_t val){
+        assert(smuLock->held);
+        switch(reg){
+        case PHX_PSP_C2PMSG_69:assert(val==uint32_t(ringMc));break;
+        case PHX_PSP_C2PMSG_70:assert(val==uint32_t(ringMc>>32));break;
+        case PHX_PSP_C2PMSG_71:assert(val==PHX_PSP_RING_SIZE);break;
+        case PHX_PSP_C2PMSG_64:
+            assert(val==(PHX_PSP_RING_TYPE_KM<<16) || val==PHX_GFX_CTRL_CMD_ID_DESTROY_RINGS);
+            control=PHX_MBOX_TOS_READY;break;
+        case PHX_PSP_C2PMSG_67:
+            if(!fenceCounter){assert(!val);tail=0;break;}
+            doorbell(val);break;
+        case PHX_SMU_ARG_REG:arg=val;break;
+        case PHX_SMU_RESP_REG:resp=val;break;
+        case PHX_SMU_MSG_REG:resp=1;break;
+        default:assert(false);
+        }
+    }
+    void doorbell(uint32_t next){
+        assert(next==(tail+16)%1024 && flushes==posted+1);
+        PhxGfxRbFrame f{};
+        memcpy(&f,&fbAper->at(ringOff+4*tail),sizeof f);
+        assert(f.fence_value==fenceCounter && f.fence_value==posted+1);
+        assert((f.cmd_buf_addr_lo|(uint64_t(f.cmd_buf_addr_hi)<<32))==cmdMc);
+        assert((f.fence_addr_lo|(uint64_t(f.fence_addr_hi)<<32))==fenceMc);
+        assert(fbAper->at(fenceOff)==0);
+        ++posted;
+        tail=next;
+        fbAper->at(cmdOff+PHX_PSP_GFX_RESP_OFFSET)=0;
+        fbAper->at(fenceOff)=f.fence_value;
+    }
+#include "Decls.inc"
+};
+#include "Port.inc"
+
+using Inputs=std::vector<uint8_t>[18];
+static IOReturn stage(PhxBringup &gpu,Inputs &bytes,unsigned i){
+    auto p=x5::payloads[i];
+    for(uint32_t n=0;n<p.size;){
+        auto size=p.size-n;
+        if(size>4096)size=4096;
+        auto result=gpu.fwStage(p.offset+n,bytes[i].data()+n,size);
+        if(result)return result;
+        n+=size;
+    }
+    assert(!memcmp(&gpu.fbAper->at(gpu.fwBufOff+p.offset),bytes[i].data(),p.size));
+    return kIOReturnSuccess;
+}
+static IOReturn boot(PhxBringup &g,Inputs &input,bool raw){
+    uint64_t out[4]{};
+    auto r=g.pspRing(1,X5_RING_OFF,out);
+    if(r)return r;
+    assert(g.startup==1 && out[1]==g.fbMcBase+X5_RING_OFF);
+    if((r=stage(g,input,0)))return r;
+    auto toc=g.fbMcBase+X5_TOC_OFF,mc=g.fbMcBase+X5_TMR_OFF,pa=g.fbPhys+X5_TMR_OFF;
+    const uint32_t table[]={uint32_t(toc),uint32_t(toc>>32),0x900,0,0,0};
+    if((r=g.pspRaw(0x20,table,out)))return r;
+    const uint32_t tmr[]={uint32_t(mc),uint32_t(mc>>32),X5_TMR_LEN,2,uint32_t(pa),uint32_t(pa>>32)};
+    if((r=raw?g.pspRaw(5,tmr,out):g.pspCtl(1,X5_TMR_LEN,out)))return r;
+    assert(g.tmrSetUp);
+    for(unsigned i=1;i<18;++i){
+        if((r=stage(g,input,i)))return r;
+        const auto p=x5::payloads[i];
+        if((r=g.loadIpFw(p.kind,p.offset,p.size,out)))return r;
+    }
+    if((r=g.pspCtl(2,0,out)))return r;
+    uint32_t status=0,a=0;
+    for(unsigned msg:{3,2,0x16})
+        if((r=g.smuMessage(msg,msg==0x16,&status,&a)))return r;
+    assert(status==1 && g.startup==2 && g.x5Start.ready() && g.posted==20);
+    assert(g.pspRing(2,0,out)==kIOReturnNotPermitted);
+    return kIOReturnSuccess;
+}
+int main(){
+#ifdef _WIN32
+    assert(_setmode(_fileno(stdin),_O_BINARY)!=-1);
+#endif
+    Memory aperture;
+    Inputs input;
+    for(unsigned i=0;i<18;i++){
+        auto &p=input[i];p.resize(x5::payloads[i].size);
+        assert(fread(p.data(),1,p.size(),stdin)==p.size());
+    }
+    assert(fgetc(stdin)==EOF);
+    for(unsigned i=0;i<2;i++){
+        PhxBringup g(aperture);
+        if(i){g.fbPhys+=0x200000000ull;g.fbMcBase+=0x100000000ull;}
+        assert(boot(g,input,i)==kIOReturnSuccess);
+        assert(!g.mailbox.held);
+    }
+    puts("Two complete PSP and SMU replays passed in memory");
+}

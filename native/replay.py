@@ -1,0 +1,51 @@
+"""Exercise selected patched kernel methods against memory-only stand-ins.
+No IOKit, PCI discovery, device loading or privileged access.
+"""
+from pathlib import Path
+import json,os,sys,re,tempfile,subprocess
+HERE=Path(__file__).resolve().parent
+ROOT=HERE.parent
+sys.path.insert(0,str(ROOT))
+from apply26 import patch_data,check,digest
+from firmware import slices
+PORT=['clearRing','pspWaitTos','pspRing','pspRunCmd','pspSubmit','fwStage','loadIpFw','pspCtl','pspRaw','smuPoll','smuMessage']
+
+def method(text,key):
+    pattern=r'^(?:IOReturn|void|bool|uint32_t|uint64_t) PhxBringup::'+key+r'\([^;{]*?\)(?: const)? \{.*?^\}'
+    matches=re.findall(pattern,text,re.M|re.S)
+    check(len(matches)==1,'kernel method '+key)
+    return matches[0]
+
+def prepare(base,tmp):
+    for rel,pin in json.loads((HERE/'replay.json').read_text()).items():
+        data=(base/rel).read_bytes().replace(b'\r\n',b'\n')
+        check(digest(data)==pin,'unexpected '+rel)
+        out=tmp/rel
+        out.parent.mkdir(parents=True,exist_ok=True)
+        out.write_bytes(data)
+    source=base/'src/phxbringup/PhxBringup.cpp'
+    text=patch_data('gpu',source.name,source.read_bytes()).decode()
+    methods=[method(text,key) for key in PORT]
+    frame=re.search(r'^struct PhxGfxRbFrame \{.*?^static_assert\(sizeof\(PhxGfxRbFrame\).*?;',text,re.M|re.S)
+    check(frame,'missing PSP frame')
+    (tmp/'Frame.inc').write_text(frame[0]+'\n')
+    (tmp/'Port.inc').write_text('\n'.join(methods)+'\n',encoding='utf8',newline='\n')
+    decls=[body[:body.index('{')].replace('PhxBringup::','').strip()+';' for body in methods]
+    (tmp/'Decls.inc').write_text('\n'.join(decls)+'\n')
+    return text
+
+def run(base,archive):
+    output=ROOT/'build';output.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output) as name:
+        tmp=Path(name)
+        prepare(base,tmp)
+        env=dict(os.environ,TMPDIR=name,TEMP=name,TMP=name,ASAN_OPTIONS='detect_leaks=0',UBSAN_OPTIONS='halt_on_error=1')
+        exe=tmp/('replay.exe' if os.name=='nt' else 'replay')
+        flags=['-std=c++17','-O1','-Wall','-Wextra','-Werror','-pthread','-fno-omit-frame-pointer',
+               '-I'+name,'-I'+str(ROOT),'-I'+str(tmp/'src'),'-I'+str(tmp/'src/phxbringup')]
+        if os.environ.get('X5_SANITIZE')=='1':flags+=['-fsanitize=address,undefined','-fno-sanitize-recover=all']
+        subprocess.run([env.get('CXX','clang++'),*flags,HERE/'replay.cpp','-o',exe],env=env,cwd=tmp,check=True,timeout=90)
+        payload=b''.join(data for _,_,data in slices(archive))
+        subprocess.run([exe],input=payload,env=env,cwd=tmp,timeout=90,check=True)
+        print('Patched methods',len(PORT),'hardware writes 0')
+if __name__=='__main__':run(*(Path(a).resolve() for a in sys.argv[1:]))
