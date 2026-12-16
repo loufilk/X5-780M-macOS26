@@ -388,3 +388,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R339](docs/R339.md) Prepare every nonuniform pipeline before recording compute work
 * [R340](docs/R340.md) Reserve ownership before creating a compute pipeline
 * [R341](docs/R341.md) Shrink the translator fingerprint frame on the Darwin worker
+* [R342](docs/R342.md) Cover every storage texture in both descriptor change maps
