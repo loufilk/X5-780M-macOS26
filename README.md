@@ -94,3 +94,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R56](docs/R56.md) Resolve the missing Darwin CPU model provider
 * [R57](docs/R57.md) Bound ACO diagnostic formatting and label parsing
 * [R58](docs/R58.md) Keep a live BO intact on duplicate kernel handles
+* [R59](docs/R59.md) Reject unresolved strong symbols in the finished ICD
