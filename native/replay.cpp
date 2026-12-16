@@ -262,6 +262,16 @@ static void failures(Memory &memory,Inputs &input){
     g.smuUsed=true;
     uint32_t status=0,a=0;
     assert(g.smuMessage(2,0,&status,&a)==kIOReturnBusy && !g.mailbox.held);
+    {
+        PhxBringup delayed(memory);
+        delayed.drop=1;
+        delayed.queries=1;
+        assert(delayed.pspRing(1,X5_RING_OFF,out)==kIOReturnSuccess);
+        preempt=6100000000ull;
+        assert(delayed.pspSubmit(0x50,out)==kIOReturnTimeout);
+        assert(out[0]==UINT32_MAX && out[1]==6100025 && !delayed.mailbox.held);
+        assert(delayed.posted==1 && delayed.x5Start.step()==Step::Failed);
+    }
     g.control=0;
     preempt=0;
     IOLockLock(g.smuLock);
