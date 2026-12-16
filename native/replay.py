@@ -10,6 +10,8 @@ from apply26 import patch_data,check,digest
 from firmware import slices
 PORT=['clearRing','pspWaitTos','pspRing','pspRunCmd','pspSubmit','fwStage','loadIpFw','pspCtl','pspRaw','smuPoll','smuMessage']
 
+PORT+=['rawFence', 'queueFence', 'adoptQueue']
+
 def method(text,key):
     pattern=r'^(?:IOReturn|void|bool|uint32_t|uint64_t) PhxBringup::'+key+r'\([^;{]*?\)(?: const)? \{.*?^\}'
     matches=re.findall(pattern,text,re.M|re.S)

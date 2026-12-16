@@ -13,7 +13,11 @@
 #include "PhxRange.h"
 #include "X5Boot.hpp"
 #include "X5Queues.hpp"
+#include "PhxGpuQueue.h"
+#include "X5Phoenix.hpp"
+#include "X5Submission.hpp"
 #include "Frame.inc"
+#define IOLog(...) ((void)0)
 enum IOReturn {kIOReturnSuccess,kIOReturnNotReady,kIOReturnBadArgument,kIOReturnNotPermitted,
     kIOReturnExclusiveAccess,kIOReturnTimeout,kIOReturnIOError,kIOReturnUnsupported,kIOReturnBusy};
 struct IOLock {bool held=false;};
@@ -24,7 +28,8 @@ static void IODelay(unsigned){}
 #define bzero(p,n) memset(p,0,n)
 struct Memory {
     std::vector<uint32_t> data;
-    Memory():data(84*X5_MIB/4){}
+    explicit Memory(uint32_t length=84*X5_MIB):data(length/4){}
+    size_t getLength() const{return data.size()*4;}
     uintptr_t getVirtualAddress(){return reinterpret_cast<uintptr_t>(data.data());}
     uint32_t &at(uint64_t off){assert(!(off&3) && off/4<data.size());return data[off/4];}
 };
@@ -32,6 +37,18 @@ struct Memory {
 struct PhxBringup {
     Memory *fbAper;
     explicit PhxBringup(Memory &m):fbAper(&m){}
+    using GpuQueue=PhxGpuQueue;
+    GpuQueue gq[2]{};
+    uint64_t gSeq=0,x5Last[2]{};
+    bool x5DmaSeen=false,queuePublished=false,hangCall=true,healthy=true;
+    phx_topology x5Topology{};
+    Memory db{4096};
+    Memory *doorbellMap=&db;
+    IOLock gpu;
+    IOLock *gpuLock=&gpu;
+    uint32_t scratch[2]{},rb=0x20,gb=0x242;
+    bool vmHealthy()const{return healthy;}
+    bool gpuReady() const{return x5Start.ready() && x5Queues.ready();}
     IOLock mailbox;
     IOLock *smuLock=&mailbox;
     bool mmio=true,smuUsed=false,tmrSetUp=false,live=true;
@@ -49,11 +66,26 @@ struct PhxBringup {
         return live && x5_valid(v);
     }
     void setProperty(const char *name,uint64_t value,unsigned width){
+        if(!strcmp(name,"phx-topology-cu")){assert(width==32 && value==12);return;}
+        if(!strcmp(name,"phx-topology-rb-mask")){assert(width==32 && value==13);return;}
         assert(!strcmp(name,"phx-x5-startup") && width==32 && value<=2);
         startup=uint32_t(value);
     }
+    void setProperty(const char *name,bool value){
+        assert(!strcmp(name,"phx-x5-queues-ready") && !queuePublished && value);
+        queuePublished=true;
+    }
     void hdpFlush(){++flushes;}
     uint32_t rreg(uint32_t reg)const{
+        if(gpuLock->held){
+            switch(reg){
+            case 0xc040:case 0xc041:return scratch[reg-0xc040];
+            case 0x1260+0x13dd:return rb;
+            case 0x1260+0x13de:return gb;
+            case 0x1260+0xfe9:case 0xfb92:case 0xfb94:return 0;
+            default:assert(false);
+            }
+        }
         assert(smuLock->held);
         switch(reg){
         case PHX_PSP_C2PMSG_64:return control;
@@ -115,6 +147,7 @@ struct PhxBringup {
 #include "Decls.inc"
 };
 #include "Port.inc"
+#include "queue_replay.hpp"
 
 using Inputs=std::vector<uint8_t>[18];
 static IOReturn stage(PhxBringup &gpu,Inputs &bytes,unsigned i){
@@ -201,6 +234,8 @@ int main(){
         if(i){g.queries=127;g.fbPhys+=0x200000000ull;g.fbMcBase+=0x100000000ull;}
         assert(boot(g,input,i)==kIOReturnSuccess);
         assert(!g.mailbox.held);
+        queues(g,i);
     }
+    puts("Both queue adoption orders passed, 20 invalid proof and topology cases rejected");
     puts("Two complete PSP and SMU replays passed in memory");
 }
