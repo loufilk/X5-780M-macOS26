@@ -65,6 +65,7 @@ struct Engine {
 }
 #include "RingDirect.hpp"
 #include "RingHost.hpp"
+#ifndef X5_WIRE
 #include "RingFaults.hpp"
 int main(){
     using namespace x5ring;
@@ -115,3 +116,4 @@ int main(){
     printf("Host PM4 interpreter checked %u direct submissions, %u dwords, no GPU execution\n",
            trace.passed,trace.passed*words);
 }
+#endif

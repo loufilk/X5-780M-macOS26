@@ -259,3 +259,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R218](docs/R218.md) Publish a CPU mapping only after its complete span is valid
 * [R219](docs/R219.md) Reject partial BO views before caching a CPU pointer
 * [R220](docs/R220.md) Validate the full-width Darwin Hello reply
+* [R221](docs/R221.md) Connect Mesa command marshalling to the Phoenix ring replay
