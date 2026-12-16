@@ -1,16 +1,5 @@
 SPDX-License-Identifier: MIT
 X5 downstream delta. Retain Mesa notices.
---- a/src/amd/common/darwin/ac_darwin_drm.c
-+++ b/src/amd/common/darwin/ac_darwin_drm.c
-@@ -202,7 +202,7 @@
-    }
- 
-    r = acd_kext_query_topology(kext, topology);
--   if (!env_is_1("RADV_DARWIN_MOCK") && (r || !x5_session(&h, &info, topology)))
-+   if (r || !x5_session(&h, &info, topology))
-       return r ? r : -ENODEV;
-    if (r == -EINVAL) {
-       /* Old PhxBringup/Navi48 or mock without a profile: unchanged canned path. */
 --- a/src/amd/common/darwin/ac_darwin_mock.c
 +++ b/src/amd/common/darwin/ac_darwin_mock.c
 @@ -600,8 +600,8 @@

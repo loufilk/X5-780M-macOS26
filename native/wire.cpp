@@ -38,7 +38,11 @@ struct Client {
         acd_hello v{};
         assert(!acd_kext_hello(k,&v));
         assert(v.abi==1 && v.minor==12 && v.vmid==8 && v.max_ibs==64 && v.build==34);
-        trace.epoch=h.gpu.x5Epoch();
+        assert(acd_kext_x5_live(k) && !acd_kext_x5_pin(k,&h.gpu.x5Topology));
+        uint64_t v1[X5_BIND_LEN]{};
+        assert(!acd_kext_x5_binding(k,v1) && x5_binding_valid(v1));
+        assert(v1[X5_B_SERVICE]==1001 && v1[X5_B_PARENT]==1004 && v1[X5_B_EPOCH]==h.gpu.x5Epoch());
+        trace.epoch=v1[X5_B_EPOCH];
         n48n_ctx in{AMDGPU_CTX_OP_ALLOC_CTX,0,0,0},out{};
         assert(!acd_kext_ctx(k,&in,&out) && out.op==1);
         ctx=out.op;
@@ -103,11 +107,14 @@ void exercise(PhxBringup &g) {
             }
             c.bind(base,false);
         }
+        uint64_t status[X5_BIND_LEN]{};
+        assert(!acd_kext_x5_binding(c.k,status));
+        assert(status[X5_B_EPOCH]==c.trace.epoch && status[X5_B_SERVICE]==g.serviceID);
         assert(c.trace.passed==260 && c.trace.graphics==130 && c.trace.compute==130);
     }
     assert(h.maps==1 && h.unmaps==1 && h.frees==1 && !h.c.ctx[1] && !h.bound);
     assert(h.engine.submitted==260 && g.vmidFree(1,g.gSeq));
-    assert(h.calls==919 && !h.view && !x5Memory.used && !h.c.gttUsed && h.c.liveBos.firstFree()==1);
+    assert(h.calls==923 && !h.view && !x5Memory.used && !h.c.gttUsed && h.c.liveBos.firstFree()==1);
     puts("Mesa allocator and mapping lifecycle balanced");
     printf("Mesa wire host replay: 260 IBs, 1064960 dwords, %u calls, hardware=false\n",h.calls);
 }

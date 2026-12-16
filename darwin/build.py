@@ -7,10 +7,11 @@ from configure import setup
 from icd import audit
 HERE=Path(__file__).resolve().parent
 def extra(tree):
-    header=tree/'src/amd/common/darwin/X5Progress.h'
-    with header.open('xb') as f:
-        f.write((HERE.parent/'X5Progress.h').read_bytes().replace(b'\r\n',b'\n'))
-    for name in ('cpu','aco','ownership','board','lifetime','sync','submit','contract','startup','display','progress','lost','rings','ordering','dependencies','no_replay','signals','watermark','allocation','host_import','mapping','cpumap','hello_width','sentinel','context_reply','service_selection'):
+    for name in ('X5Progress.h','X5Binding.h'):
+        header=tree/'src/amd/common/darwin'/name
+        with header.open('xb') as f:
+            f.write((HERE.parent/name).read_bytes().replace(b'\r\n',b'\n'))
+    for name in ('cpu','aco','ownership','board','lifetime','sync','submit','contract','startup','display','progress','lost','rings','ordering','dependencies','no_replay','signals','watermark','allocation','host_import','mapping','cpumap','hello_width','sentinel','context_reply','service_selection','binding'):
         delta=HERE/(name+'.diff')
         subprocess.run(['git','-c','core.autocrlf=false','apply','--whitespace=nowarn','-'],
             cwd=tree,input=delta.read_bytes().replace(b'\r\n',b'\n'),

@@ -1,0 +1,135 @@
+SPDX-License-Identifier: MIT
+Downstream X5 compatibility delta. Keep source notices.
+--- a/src/amd/common/darwin/ac_darwin_kext.h
++++ b/src/amd/common/darwin/ac_darwin_kext.h
+@@ -131,6 +131,9 @@
+ 
+ int acd_kext_hello(struct acd_kext *k, struct acd_hello *out);
+ int acd_kext_query_info(struct acd_kext *k, struct n48n_info *info);
++bool acd_kext_x5_live(const struct acd_kext *k);
++int acd_kext_x5_pin(struct acd_kext *k, const struct phx_topology *topology);
++int acd_kext_x5_binding(struct acd_kext *k, uint64_t *out);
+ int acd_kext_x5_progress(struct acd_kext *k, uint64_t *out);
+ int acd_kext_query_topology(struct acd_kext *k, struct phx_topology *out);
+ int acd_kext_read_regs(struct acd_kext *k, uint32_t dword_offset, uint32_t count, uint32_t *vals);
+--- a/src/amd/common/darwin/ac_darwin_kext.c
++++ b/src/amd/common/darwin/ac_darwin_kext.c
+@@ -7,6 +7,7 @@
+ 
+ #include "ac_darwin_kext.h"
+ #include "X5Progress.h"
++#include "X5Binding.h"
+ 
+ #include <errno.h>
+ #include <stdio.h>
+@@ -74,6 +75,7 @@
+    struct acd_kext_ops ops;
+    void *ctx;
+    bool live_iokit;
++   uint64_t x5_binding[X5_BIND_LEN];
+ };
+ 
+ /* G6: the service class of the N48N open. A pointer to one of the two string literals below (never to the caller's buffer). */
+@@ -744,6 +746,64 @@
+    return size == sizeof(*out) && phx_topology_valid(out) ? 0 : -EPROTO;
+ }
+ 
++bool
++acd_kext_x5_live(const struct acd_kext *k)
++{
++   return k && k->live_iokit;
++}
++
++static int
++x5_read_binding(struct acd_kext *k, uint64_t *data)
++{
++   if (!acd_kext_x5_live(k))
++      return -ENODEV;
++   uint64_t in = X5_BIND_V1;
++   uint32_t n = X5_BIND_LEN;
++   int r = kcall(k, X5_SEL_BINDING, &in, 1, NULL, 0, data, &n, NULL, NULL);
++   if (r)
++      return r;
++   return n == X5_BIND_LEN && x5_binding_valid(data) ? 0 : -EPROTO;
++}
++
++/* Once, while the new core is still private. Never refresh an old client. */
++int
++acd_kext_x5_pin(struct acd_kext *k, const struct phx_topology *t)
++{
++   if (!k || !t || k->x5_binding[0])
++      return -EINVAL;
++   uint64_t v[X5_BIND_LEN] = {0}, p[X5_PROGRESS_LEN] = {0};
++   int r = x5_read_binding(k, v);
++   if (r)
++      return r;
++   if (!phx_topology_valid(t) || t->vendor != 0x1002 || t->device != 0x1900 ||
++       t->subvendor != 0x1d05 || t->subdevice != 0x5008 || t->revision != v[X5_B_REVISION] ||
++       t->cu_active_number != v[X5_B_CU] || t->enabled_rb_pipes_mask != v[X5_B_RB] ||
++       t->flags != v[X5_B_FLAGS])
++      return -EPROTO;
++   r = acd_kext_x5_progress(k, p);
++   if (r)
++      return r;
++   if (v[X5_B_EPOCH] != p[X5_P_EPOCH] || p[X5_P_SUBMIT] || p[X5_P_RETIRED])
++      return -EPROTO;
++   memcpy(k->x5_binding, v, sizeof(v));
++   return 0;
++}
++
++int
++acd_kext_x5_binding(struct acd_kext *k, uint64_t *out)
++{
++   if (!k || !out || !k->x5_binding[0])
++      return -ENODEV;
++   uint64_t v[X5_BIND_LEN] = {0};
++   int r = x5_read_binding(k, v);
++   if (r)
++      return r;
++   if (!x5_binding_same(k->x5_binding, v))
++      return -EPROTO;
++   memcpy(out, v, sizeof(v));
++   return 0;
++}
++
+ int
+ acd_kext_x5_progress(struct acd_kext *k, uint64_t *out)
+ {
+@@ -754,7 +814,8 @@
+    int r = kcall(k, X5_SEL_PROGRESS, &in, 1, NULL, 0, data, &n, NULL, NULL);
+    if (r)
+       return r;
+-   if (n != X5_PROGRESS_LEN || !x5_progress_valid(data))
++   if (n != X5_PROGRESS_LEN || !x5_progress_valid(data) ||
++       (k->x5_binding[0] && k->x5_binding[X5_B_EPOCH] != data[X5_P_EPOCH]))
+       return -EPROTO;
+    memcpy(out, data, sizeof(data));
+    return 0;
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -200,8 +200,14 @@
+    }
+ 
+    r = acd_kext_query_topology(kext, topology);
+-   if (!env_is_1("RADV_DARWIN_MOCK") && (r || !x5_session(&h, &info, topology)))
+-      return r ? r : -ENODEV;
++   const bool live = acd_kext_x5_live(kext);
++   if (r || !x5_session(&h, &info, topology))
++      return r ? r : -ENODEV;
++   if (live) {
++      r = acd_kext_x5_pin(kext, topology);
++      if (r)
++         return r;
++   }
+    if (r == -EINVAL) {
+       /* Old PhxBringup/Navi48 or mock without a profile: unchanged canned path. */
+       memset(topology, 0, sizeof(*topology));
+@@ -209,7 +215,7 @@
+       fprintf(stderr, "radv-darwin: invalid topology query (%d)\n", r);
+       return r;
+    } else if (strcmp(canned->name, "phoenix") || topology->num_shader_arrays_per_engine > 2 ||
+-              (!(topology->flags & PHX_TOPOLOGY_RUNTIME_READY) && !env_is_1("RADV_DARWIN_MOCK"))) {
++              (!(topology->flags & PHX_TOPOLOGY_RUNTIME_READY) && live)) {
+       fprintf(stderr, "radv-darwin: captured topology is not validated native GPU initialization\n");
+       return -ENODEV;
+    }
