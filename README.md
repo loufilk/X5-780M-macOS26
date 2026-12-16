@@ -177,3 +177,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R139](docs/R139.md) Validate the full completion tuple before folding GPU sequence progress
 * [R140](docs/R140.md) Exercise 258 dependent submissions across both queues with changing patterns
 * [R141](docs/R141.md) Run the patched kernel PSP and SMU methods in a memory-only replay
+* [R142](docs/R142.md) Exercise real PSP rejection paths, stale fences and ring wrap

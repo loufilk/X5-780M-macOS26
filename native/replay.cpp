@@ -39,6 +39,8 @@ struct PhxBringup {
     uint64_t ringMc{},ringOff{},cmdOff{},cmdMc{},fenceOff{},fenceMc{};
     uint64_t tmrOff{},tmrMc{},tmrSize{},fwBufOff{},fwBufMc{},fwBufSize{};
     uint32_t fenceCounter{},tail{},arg{},resp{},flushes{},posted{},startup{};
+    uint32_t reject=0,drop=0,enableReply=1,queries=0;
+    bool createTimeout=false;
     uint32_t control=PHX_MBOX_TOS_READY;
     x5::Startup x5Start;
     x5::Queues x5Queues;
@@ -69,13 +71,13 @@ struct PhxBringup {
         case PHX_PSP_C2PMSG_71:assert(val==PHX_PSP_RING_SIZE);break;
         case PHX_PSP_C2PMSG_64:
             assert(val==(PHX_PSP_RING_TYPE_KM<<16) || val==PHX_GFX_CTRL_CMD_ID_DESTROY_RINGS);
-            control=PHX_MBOX_TOS_READY;break;
+            control=createTimeout?0:PHX_MBOX_TOS_READY;break;
         case PHX_PSP_C2PMSG_67:
             if(!fenceCounter){assert(!val);tail=0;break;}
             doorbell(val);break;
         case PHX_SMU_ARG_REG:arg=val;break;
         case PHX_SMU_RESP_REG:resp=val;break;
-        case PHX_SMU_MSG_REG:resp=1;break;
+        case PHX_SMU_MSG_REG:resp=val==0x16?enableReply:1;break;
         default:assert(false);
         }
     }
@@ -87,10 +89,28 @@ struct PhxBringup {
         assert((f.cmd_buf_addr_lo|(uint64_t(f.cmd_buf_addr_hi)<<32))==cmdMc);
         assert((f.fence_addr_lo|(uint64_t(f.fence_addr_hi)<<32))==fenceMc);
         assert(fbAper->at(fenceOff)==0);
+        const auto *cmd=&fbAper->at(cmdOff);
+        const auto *u=cmd+7;
+        const unsigned id=cmd[PHX_PSP_CMD_HDR_CMD_ID_OFFSET/4];
+        if(posted<queries){
+            assert(id==0x50+posted%2);
+            for(int j=0;j<14;j++)assert(!u[j]);
+        }else{
+            unsigned i=posted-queries;
+            assert(i<20 && id==(i==0?0x20u:i==1?5u:i==19?0x21u:6u));
+            if(i==0 || i==1){
+                X5Layout layout{};
+                assert(x5Current(layout) && x5_psp(layout,id,u,6));
+            }else if(i!=19){
+                const auto p=x5::payloads[i-1];
+                assert(x5_qword(u)==fwBufMc+p.offset && u[2]==p.size && u[3]==p.kind);
+            }
+            for(unsigned j=i==19?0:i>=2?4:6;j<14;j++)assert(!u[j]);
+        }
         ++posted;
         tail=next;
-        fbAper->at(cmdOff+PHX_PSP_GFX_RESP_OFFSET)=0;
-        fbAper->at(fenceOff)=f.fence_value;
+        fbAper->at(cmdOff+PHX_PSP_GFX_RESP_OFFSET)=posted==reject?0x104:0;
+        fbAper->at(fenceOff)=f.fence_value-(posted==drop);
     }
 #include "Decls.inc"
 };
@@ -114,6 +134,7 @@ static IOReturn boot(PhxBringup &g,Inputs &input,bool raw){
     auto r=g.pspRing(1,X5_RING_OFF,out);
     if(r)return r;
     assert(g.startup==1 && out[1]==g.fbMcBase+X5_RING_OFF);
+    for(unsigned j=0;j<g.queries;j++)if((r=g.pspSubmit(0x50+j%2,out)))return r;
     if((r=stage(g,input,0)))return r;
     auto toc=g.fbMcBase+X5_TOC_OFF,mc=g.fbMcBase+X5_TMR_OFF,pa=g.fbPhys+X5_TMR_OFF;
     const uint32_t table[]={uint32_t(toc),uint32_t(toc>>32),0x900,0,0,0};
@@ -130,9 +151,38 @@ static IOReturn boot(PhxBringup &g,Inputs &input,bool raw){
     uint32_t status=0,a=0;
     for(unsigned msg:{3,2,0x16})
         if((r=g.smuMessage(msg,msg==0x16,&status,&a)))return r;
-    assert(status==1 && g.startup==2 && g.x5Start.ready() && g.posted==20);
+    assert(status==1 && g.startup==2 && g.x5Start.ready() && g.posted==20+g.queries);
     assert(g.pspRing(2,0,out)==kIOReturnNotPermitted);
     return kIOReturnSuccess;
+}
+static void failures(Memory &memory,Inputs &input){
+    using Step=x5::Startup::Step;
+    uint64_t out[4]{};
+    for(unsigned i=1;i<=21;i++){
+        for(bool lost:{false,true}){
+            PhxBringup g(memory);
+            if(i==21)g.enableReply=lost?0:0xff;
+            else if(lost)g.drop=i;
+            else g.reject=i;
+            assert(boot(g,input,i%2)==(lost?kIOReturnTimeout:kIOReturnIOError));
+            assert(g.posted==(i>20?20:i) && !g.mailbox.held && g.startup==1);
+            assert(!g.x5Start.ready() && g.x5Start.step()==Step::Failed);
+            assert(g.pspCtl(2,0,out)==kIOReturnNotReady);
+            assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnExclusiveAccess);
+        }
+    }
+    PhxBringup g(memory);
+    g.live=false;
+    assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnNotReady && !g.ringMc);
+    g.live=true;g.control=0;
+    assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnNotReady && !g.ringMc);
+    g.control=PHX_MBOX_TOS_READY;g.createTimeout=true;
+    assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnTimeout && g.ringMc);
+    assert(g.x5Start.step()==Step::Failed && !g.mailbox.held && !g.posted);
+    g.smuUsed=true;
+    uint32_t status=0,a=0;
+    assert(g.smuMessage(2,0,&status,&a)==kIOReturnBusy && !g.mailbox.held);
+    puts("42 command failures and 4 setup failures contained");
 }
 int main(){
 #ifdef _WIN32
@@ -145,9 +195,10 @@ int main(){
         assert(fread(p.data(),1,p.size(),stdin)==p.size());
     }
     assert(fgetc(stdin)==EOF);
+    failures(aperture,input);
     for(unsigned i=0;i<2;i++){
         PhxBringup g(aperture);
-        if(i){g.fbPhys+=0x200000000ull;g.fbMcBase+=0x100000000ull;}
+        if(i){g.queries=127;g.fbPhys+=0x200000000ull;g.fbMcBase+=0x100000000ull;}
         assert(boot(g,input,i)==kIOReturnSuccess);
         assert(!g.mailbox.held);
     }
