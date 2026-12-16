@@ -92,3 +92,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R54](docs/R54.md) Generate the x86_64 Darwin LLVM cross profile
 * [R55](docs/R55.md) Build all RADV targets with NIR and ACO
 * [R56](docs/R56.md) Resolve the missing Darwin CPU model provider
+* [R57](docs/R57.md) Bound ACO diagnostic formatting and label parsing

@@ -1,0 +1,116 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG downstream delta. Retain Mesa notices.
+--- a/src/amd/compiler/aco_validate.cpp
++++ b/src/amd/compiler/aco_validate.cpp
+@@ -1336,7 +1336,8 @@
+    va_list args;
+    va_start(args, fmt);
+    char msg[1024];
+-   vsprintf(msg, fmt, args);
++   if (vsnprintf(msg, sizeof(msg), fmt, args) < 0)
++      msg[0] = 0;
+    va_end(args);
+ 
+    char* out;
+--- a/src/amd/compiler/aco_print_asm.cpp
++++ b/src/amd/compiler/aco_print_asm.cpp
+@@ -154,18 +154,22 @@
+ }
+ 
+ bool
+-get_branch_target(char** output, const std::vector<referenced_block>& block_offsets,
++get_branch_target(char** output, char* end, const std::vector<referenced_block>& block_offsets,
+                   char** line_start)
+ {
+    unsigned pos;
+-   if (sscanf(*line_start, ".L%d_0", &pos) != 1)
++   int consumed = 0;
++   if (sscanf(*line_start, ".L%u_0%n", &pos, &consumed) != 1 || consumed <= 0)
+       return false;
+    pos /= 4;
+-   *line_start = strchr(*line_start, '_') + 2;
+ 
+    for (referenced_block block : block_offsets) {
+       if (block.offset == pos) {
+-         *output += sprintf(*output, "BB%u", block.index);
++         int length = snprintf(*output, end - *output, "BB%u", block.index);
++         if (length < 0 || (size_t)length >= (size_t)(end - *output))
++            return false;
++         *output += length;
++         *line_start += consumed;
+          return true;
+       }
+    }
+@@ -190,6 +194,7 @@
+ 
+    /* Dump the binary into a temporary file. */
+    fd = mkstemp(path);
++   int command_len = 0;
+    if (fd < 0)
+       return true;
+ 
+@@ -200,7 +205,15 @@
+       }
+    }
+ 
+-   sprintf(command, "clrxdisasm --gpuType=%s -r %s", gpu_type, path);
++   if (!gpu_type) {
++      ret = true;
++      goto fail;
++   }
++   command_len = snprintf(command, sizeof(command), "clrxdisasm --gpuType=%s -r %s", gpu_type, path);
++   if (command_len < 0 || (size_t)command_len >= sizeof(command)) {
++      ret = true;
++      goto fail;
++   }
+ 
+    p = popen(command, "r");
+    if (p) {
+@@ -214,7 +227,7 @@
+       std::vector<referenced_block> block_offsets = get_referenced_blocks(program);
+       unsigned next_block = 0;
+ 
+-      char prev_instr[2048];
++      char prev_instr[2048] = {};
+       unsigned prev_pos = 0;
+       do {
+          char* line_start = line;
+@@ -226,13 +239,14 @@
+             continue;
+          pos /= 4u; /* get the dword position */
+ 
+-         while (strncmp(line_start, "*/", 2))
+-            line_start++;
++         line_start = strstr(line_start, "*/");
++         if (!line_start || pos < prev_pos || pos >= exec_size || exec_size > binary.size())
++            continue;
+          line_start += 2;
+ 
+          while (line_start[0] == ' ')
+             line_start++;
+-         *strchr(line_start, '\n') = 0;
++         line_start[strcspn(line_start, "\r\n")] = 0;
+ 
+          if (*line_start == 0)
+             continue; /* not an instruction, only a comment */
+@@ -247,16 +261,17 @@
+ 
+          char* dest = prev_instr;
+          *(dest++) = '\t';
+-         while (*line_start) {
++         char* end = prev_instr + sizeof(prev_instr);
++         while (*line_start && dest < end - 1) {
+             if (!strncmp(line_start, ".L", 2) &&
+-                get_branch_target(&dest, block_offsets, &line_start))
++                get_branch_target(&dest, end, block_offsets, &line_start))
+                continue;
+             *(dest++) = *(line_start++);
+          }
+          *(dest++) = 0;
+       } while (fgets(line, sizeof(line), p));
+ 
+-      if (prev_pos != exec_size)
++      if (prev_pos < exec_size && exec_size <= binary.size())
+          print_instr(output, binary, prev_instr, exec_size - prev_pos, prev_pos);
+ 
+       pclose(p);
