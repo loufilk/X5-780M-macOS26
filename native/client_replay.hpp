@@ -29,6 +29,9 @@ struct IOAccelPhxNativeClient {
 #include "BoFields.inc"
     std::vector<Bo> bos=std::vector<Bo>(PHXN_MAX_BOS);
     uint64_t gttUsed=0,visUsed=0,hiUsed=0,hostUsed=0;
+    bool owned=false;
+    Bo *findOwned(uint32_t);
+    IOReturn doBoFree(IOExternalMethodArguments *);
     IOReturn doBoCreate(IOExternalMethodArguments *);
     void boRelease(Bo &);
     uint32_t fenceHandle=1;
@@ -38,6 +41,7 @@ struct IOAccelPhxNativeClient {
     Bo object{&mapping,0,2,0,nullptr,false};
     uint32_t mappingHandle=0;
     Bo *findBo(uint32_t handle){
+        if(owned)return findOwned(handle);
         if(mappingHandle && mappingHandle==handle)return &object;
         return handle==fenceHandle?&fence:nullptr;
     }

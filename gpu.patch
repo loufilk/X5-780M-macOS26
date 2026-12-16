@@ -1433,7 +1433,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      a->scalarOutput[0] = h;
      a->scalarOutput[1] = size;
      a->scalarOutput[2] = domain;
-@@ -1808,16 +2292,10 @@
+@@ -1808,20 +2292,14 @@
  
  // Called under the client lock, so no later submission can race resource teardown.
  bool IOAccelPhxNativeClient::waitIdle() {
@@ -1454,6 +1454,11 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
  }
  
  IOReturn IOAccelPhxNativeClient::doBoFree(IOExternalMethodArguments *a) {
+-    if (!shape(a, 1, 0, 0, 0))
++    if (!shape(a, 1, 0, 0, 0) || !a->scalarInput || a->scalarInput[0] > UINT32_MAX)
+         return kIOReturnBadArgument;
+     uint32_t h = static_cast<uint32_t>(a->scalarInput[0]);
+     Bo *b = findBo(h);
 @@ -1848,6 +2326,7 @@
      else
          visUsed -= b->size;
