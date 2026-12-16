@@ -4,9 +4,13 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 本项目针对无界 X5HP4NAG（1002:1900 BA、1D05:5008）。当前公开的是原生驱动研究代码，Windows 宿主测试和交叉链接都无法证明 macOS 能启动。请勿把其他机型的成功案例当作这台机器的验证结果。不要运行上游硬件初始化脚本。
 
-## [R401–R600 开发记录](docs/ROADMAP-R600.md)
+## [R600 · 780M 初始化、队列与整机验收](docs/R600.md)
 
-阶段号按验收项排列，按功能批次提交和打标签。本机尚无 Darwin 实机结论。
+在 X5 的 Windows AMD Vulkan 驱动上，每轮 128 批、1,536 次提交、3,072 次间接派发、768 份快照通过比对。Darwin RADV、两个未加载的内核模块和 Metal 兼容层已重新构建。本机 macOS 启动、实际 GPU 队列、WindowServer 和硬件编解码均未验证。
+
+[分批记录](docs/ROADMAP-R600.md) · [平台检查工具](field/README.md) · [验收报告](docs/validation-R600.json) · [完整联合检查](docs/qualification-R600.json)
+
+阶段号按验收项排列，按功能批次打标签。较早的版本记录及其摘要只适用于对应标签。
 
 ## [R400.1 · 复用两条硬件队列](docs/R400.1.md)
 

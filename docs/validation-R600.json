@@ -1,0 +1,157 @@
+{
+  "target": "X5HP4NAG",
+  "host": "Windows",
+  "darwin_execution": false,
+  "physical_reference": "Windows AMD Vulkan",
+  "native_install_ready": false,
+  "efi_changed": false,
+  "partition_changes": false,
+  "vm_started": false,
+  "release": "R600",
+  "baseline": "27d6265fa69cb9c6c4662d0137fbfc4fa76a4d45",
+  "code_at_R590": "68961d99db3d53927ed9ae4b3e52e723a3fecd93",
+  "nullarc": "e1bbe9d0bd872786c25cec5cfe0c41432ed5e4c7",
+  "apple_toolchain": "Apple metal version 32023.850 (metalfe-custom-windows)",
+  "summaries": {
+    "docs/qualification-R600.json": "fed7fed7fe130602a2893129fd14b678816b9db438283f4d26f1e375ff3e666e",
+    "docs/batch-R440.json": "1be66e8493e1a1846107c53a079f659964048da77383d98ef4ac04d84ddfb06a",
+    "docs/arch-R590.json": "a182346a0c81090b789e464391102f7306e12c8b0469192755e3e788dc474ecd",
+    "docs/services-R580.json": "512585d135661754b2c62a15b8b11db7d6214c1ac1fc49cc5be72aca12a7a244",
+    "docs/board-R520.json": "577fb54bec4c72915b034c4451018ea88953e53d52e5ed5f7ddf73bef97e6c1a"
+  },
+  "payload_sha256": {
+    "Runtime": {
+      "nvmtl/libvulkan.1.4.362.dylib": "dc81d04917bd1aad88b2ec150ff3150f44dd24b786b227874492aae62e7c9c6e",
+      "nvmtl/libvulkan.1.dylib": "dc81d04917bd1aad88b2ec150ff3150f44dd24b786b227874492aae62e7c9c6e",
+      "nvmtl/libvulkan.dylib": "dc81d04917bd1aad88b2ec150ff3150f44dd24b786b227874492aae62e7c9c6e",
+      "nvmtl/libvulkan_radeon.dylib": "a3915524ff01a3705627dc65289926f08c3e7c6c4ef37692355ef1725dbdb665",
+      "nvmtl/radeon_icd.json": "d1cfe7bfd75b102026593a00ebd3fc2a3f0109a575fdfe0daeaefd7a5a4571fb",
+      "NVMTLDriver.bundle/Contents/Info.plist": "a40b634f3f1283f6c4875648fc9855e210ccc3c9938f8cbdfbe7d28cdfef300a",
+      "NVMTLDriver.bundle/Contents/MacOS/air-runtime/libLLVM.dylib": "c8f4db33ebf63a2e691690435b4a8bf470c0f307b10a09a0c8c58930f0dc499d",
+      "NVMTLDriver.bundle/Contents/MacOS/air-runtime/libzstd.1.dylib": "261ca1b875b5f4bbc6b01d405cabc61d9ad9988f0aaab59e420f5b14ec94a0e3",
+      "NVMTLDriver.bundle/Contents/MacOS/libnvmtl_translate.dylib": "adee7bf50a4f1fd4d1e604cc87f736363eba2f5f23d2e82b1bb31143b92e50a2",
+      "NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver": "b05b05bbdeeb93724df6880b0e6a5f9867800bbd3a7006bc02938e96ae9bba9f",
+      "NVMTLDriver.bundle/Contents/Resources/air-runtime/LLVM-LICENSE.txt": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+      "NVMTLDriver.bundle/Contents/Resources/air-runtime/ZSTD-COPYING.txt": "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+      "NVMTLDriver.bundle/Contents/Resources/air-runtime/ZSTD-LICENSE.txt": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+      "pair.json": "95a9ead0ccaa9e38ce8d265c2d513c4487039ada500201cbe383d13cd99d47f1",
+      "probe.metallib": "ae0fa012a5b0917ebcfee17a5c5d467e94c8f0dea7c62d45c58e033abc6eab58",
+      "Startup/X5Boot": "3af2ce9cb0e400929bb759b48f6afd25e0506146993bba2fe71cd0a639e7a3c9",
+      "Startup/X5Mes": "bad149db2eee358f2c719d9e8ec043c530e7107f7769f51859bbc9c5571104c7",
+      "Startup/X5Preflight": "b182cd2284783686152b05af381a642b23309739edd80ca0d6a776eeeee2f4f5",
+      "Startup/X5Ring": "665b34d1bbce7e21f2778b299dcb253098f962f3710bbd1cb8dcc71198065dfa",
+      "X5Devices": "f4e220e143381abee347fe9903cebd5427765031aab138968b7a1eed7e4f9c30",
+      "X5Queue": "bdfa7426e3e6431d5da69c5ed0d530f23306ca7f6a9e8f6e0f151aa6fbfcfad2",
+      "X5Render": "9e41d892cca626b3705ca14f5c66c23af6654caad084c279b37a78d26d38c2bb"
+    },
+    "Kernel": {
+      "kernel-report.json": "6fada828263c9d3ffa805fb414822e72da68f23f7226b4fd67af5c8875283049",
+      "phxaccel-nvrm-accel.o": "f0fec4531384c913228d699336ac1edbf65ba8eed72693e44cf9d23101e3d1aa",
+      "phxaccel-phxagdc.o": "1177eed2fc7af1a17de8e1d6e6a77fd16853a0b90f580cc9b4ba239e43343e84",
+      "phxaccel-phxfb.o": "61e7fefa804f7d8f5e488baaf42c9cd80bd3a03c543e296166cdd70a9f030e9d",
+      "PhxAccel.macho": "15905814da65628ed2b3ba0234acea3a514390408f1e70a0bc6df6fc29deabff",
+      "PhxAccel.plist": "64cde505702d51a37f8577a5eacf24f5a3b48635c36a716912a868b93957429a",
+      "phxbringup-kmod_info.o": "15125903ed72771d86b96322b3a0b00a083a29f2995cd63a62d0787fa330c38f",
+      "phxbringup-PhxBringup.o": "f628629350e003161c4835b92e2249f9b9452c743ccc229552a88f71e4e5f31c",
+      "PhxBringup.macho": "073ad885cd89b8701468119b23b69015d0271e9ea36fef0b8261def388e5e6d4",
+      "PhxBringup.plist": "95d487980a6072fef66087011657a9a3f7c7249114ad160e4cc344079a9701ff"
+    },
+    "Field": {
+      "X5Peer": "e301b9e9832ae9376f5710016f73714c7a2a2a79706014999935786721acb4a5",
+      "X5Power": "2b8406faa488ddd12dc8db46ec1d35d945e0647d3b33c91b682a28b38fe8e06d",
+      "X5Roundtrip": "6dc629a7650145fb3369b44fe6c334f858857acaaffd3aa77a7aa38b4bee7d77",
+      "X5Sound": "1b3833777e752ab5d1da0670058044cc9d3b76a2f521030e1344a96af0c027cb",
+      "X5VideoCaps": "fda8ba9afb7bad17e82771bb60295e57e23658560b8bfb33d6786e29dd0ebfb0"
+    }
+  },
+  "kernel": {
+    "arch": "x86_64",
+    "signed": false,
+    "loaded": false,
+    "kernel_execution": false,
+    "modules": {
+      "PhxBringup": {
+        "sha256": "073ad885cd89b8701468119b23b69015d0271e9ea36fef0b8261def388e5e6d4",
+        "bundle": "org.drip.PhxBringup",
+        "imports": 382,
+        "external_relocations": 1027,
+        "local_relocations": 45,
+        "format": "MH_KEXT_BUNDLE",
+        "import_list_sha256": "7369734ba46043f1d7c80af463a536ec8258a49478ddc3623ccb143a1fbac65e",
+        "personality_sha256": "95d487980a6072fef66087011657a9a3f7c7249114ad160e4cc344079a9701ff"
+      },
+      "PhxAccel": {
+        "sha256": "15905814da65628ed2b3ba0234acea3a514390408f1e70a0bc6df6fc29deabff",
+        "bundle": "com.luuumi.PhxAccel",
+        "imports": 1006,
+        "external_relocations": 7287,
+        "local_relocations": 728,
+        "format": "MH_KEXT_BUNDLE",
+        "import_list_sha256": "b3b5529acd955c566e6ebbe2b883f20fc7d03facb0b1570c1b02c360ed9f4011",
+        "personality_sha256": "64cde505702d51a37f8577a5eacf24f5a3b48635c36a716912a868b93957429a"
+      }
+    }
+  },
+  "collection": {
+    "version": "26.6.2",
+    "build": "25G83"
+  },
+  "host_queue_replay": {
+    "graphics": 216,
+    "compute": 150,
+    "ibs": 732,
+    "user_fences": 366,
+    "pages": 732,
+    "submissions": 366,
+    "hardware": false
+  },
+  "pair": {
+    "files": 21,
+    "exports": 23,
+    "driver": "a3915524ff01a3705627dc65289926f08c3e7c6c4ef37692355ef1725dbdb665",
+    "startup": [
+      "X5Boot",
+      "X5Mes",
+      "X5Preflight",
+      "X5Ring"
+    ],
+    "plugin": "b05b05bbdeeb93724df6880b0e6a5f9867800bbd3a7006bc02938e96ae9bba9f",
+    "macOS_executed": false
+  },
+  "qualification_runs": 2,
+  "submitted_batches_runs": 2,
+  "matching_reports": true,
+  "metal": {
+    "metal_inputs": 121,
+    "methods": 1332,
+    "duplicates": 0,
+    "bridges": 45,
+    "frames": 2029,
+    "largest_static_frame": 11016
+  },
+  "host_sanitizers": {
+    "asan": true,
+    "ubsan": true,
+    "leaks": false,
+    "video_simulator": "R400",
+    "video_runs": 3,
+    "callbacks_per_run": 912,
+    "simulated_cancellations_per_run": 3
+  },
+  "native_unverified": [
+    "firmware",
+    "gpu_vm",
+    "mes",
+    "queue_readback",
+    "WindowServer",
+    "Metal",
+    "Wi-Fi",
+    "Bluetooth",
+    "AirDrop",
+    "sound",
+    "camera",
+    "suspend_resume",
+    "video",
+    "Apple services"
+  ]
+}
