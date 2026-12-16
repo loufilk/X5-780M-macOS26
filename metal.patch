@@ -1138,12 +1138,32 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
              g_visibility_sum_layout = layout; g_visibility_sum_pipeline = pipeline; rc = 0;
          } else {
              if (pipeline) pvkDestroyPipeline(g_dev, pipeline, NULL);
-@@ -7327,28 +7601,45 @@
+@@ -7327,28 +7601,67 @@
      return nvmtl_vk_cmd_copy_image_sub(c, src, 0, 0, sx, sy, dst, 0, 0, dx, dy, w, h);
  }
  
 -static inline uint32_t nvmtl_lvl(uint32_t d, uint32_t l) { d >>= l; return d ? d : 1; }
 +static inline uint32_t nvmtl_lvl(uint32_t d, uint32_t l) { return x5_level(d,l); }
++// An explicit Metal aspect is required only for a combined format.
++// Preserve outer thread-local state if an encoder is entered recursively.
++uint64_t x5_nv_option(const nvk_image *img,uint64_t opt,uint64_t depth,uint64_t stencil)
++{
++    if(!img || !depth || !stencil || depth==stencil)return UINT64_MAX;
++    const int combined=nvmtl_barrier_aspect(img)==(VK_IMAGE_ASPECT_DEPTH_BIT|VK_IMAGE_ASPECT_STENCIL_BIT);
++    if(!combined)return opt?UINT64_MAX:0;
++    if(opt==stencil)return (UINT64_C(1)<<32)|VK_IMAGE_ASPECT_STENCIL_BIT;
++    if(opt!=depth)return UINT64_MAX;
++    const uint64_t bpp=img->fmt==VK_FORMAT_D16_UNORM_S8_UINT?2:4;
++    return (bpp<<32)|VK_IMAGE_ASPECT_DEPTH_BIT;
++}
++uint64_t x5_nv_swap(uint64_t next)
++{
++    uint64_t prior=((uint64_t)g_copy_bpp_override<<32)|g_copy_aspect_override;
++    g_copy_aspect_override=(uint32_t)next;
++    g_copy_bpp_override=(uint32_t)(next>>32);
++    return prior;
++}
++
 +// Use the same format and range authority for the Objective-C preflight
 +// and both low-level encoders. No barriers, dirty bits or writes here.
 +int x5_nv_plan(const nvk_image *img,const nvk_buffer *b,X5Blit q,X5PlanOutput plan)
@@ -1154,6 +1174,8 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
 +    const VkImageAspectFlags aspect=nvmtl_copy_aspect(img);
 +    const VkImageAspectFlags valid=nvmtl_barrier_aspect(img);
 +    if(!(valid&aspect) || (aspect&(aspect-1)))return 0;
++    if((valid==(VK_IMAGE_ASPECT_DEPTH_BIT|VK_IMAGE_ASPECT_STENCIL_BIT)) !=
++       (g_copy_aspect_override!=0))return 0;
 +    uint32_t bpp=img->bpp;
 +    if(aspect==VK_IMAGE_ASPECT_STENCIL_BIT)bpp=1;
 +    if(aspect==VK_IMAGE_ASPECT_DEPTH_BIT)
@@ -1197,7 +1219,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
                                { (int32_t)x, (int32_t)y, img->mtl_type == 7 ? (int32_t)layer : 0 }, { w, h, 1 } };
      pvkCmdCopyBufferToImage(c->cb, (VkBuffer)b->buf, (VkImage)img->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bic);
      img_to(c, img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
-@@ -7363,21 +7654,16 @@
+@@ -7363,21 +7676,16 @@
  int nvmtl_vk_cmd_copy_image_to_buffer_level_layer(nvk_cmdbuf *c, nvk_image *img, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
                                    nvk_buffer *b, size_t off, uint32_t row_bytes, uint32_t level, uint32_t layer)
  {

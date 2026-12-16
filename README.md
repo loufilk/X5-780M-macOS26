@@ -326,3 +326,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R285](docs/R285.md) Verify the eleven local startup and graphics images against the operator session
 * [R286](docs/R286.md) Bound full 3D image spans and derive pitches from compression blocks
 * [R287](docs/R287.md) Preflight both Metal buffer and image paths before recording barriers
+* [R288](docs/R288.md) Select exactly one depth or stencil plane and restore nested Metal state

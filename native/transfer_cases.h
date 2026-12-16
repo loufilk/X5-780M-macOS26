@@ -82,4 +82,30 @@ static void transfer_cases(void){
     img.samples=2;assert(!x5_nv_plan(&img,&buffer,vol,&p));img.samples=1;
     assert(x5Writes+x5Reads+x5Transitions+x5Barriers==before);
     puts("Three compressed slices and seven refusals before encoding");
+    assert(x5_nv_option(&img,0,1,2)==0 && x5_nv_option(&img,1,1,2)==UINT64_MAX);
+    img.w=7;img.h=3;img.mtl_type=2;img.layers=1;img.bw=img.bh=1;
+    uint32_t formats[]={VK_FORMAT_D16_UNORM_S8_UINT,VK_FORMAT_D24_UNORM_S8_UINT,VK_FORMAT_D32_SFLOAT_S8_UINT};
+    for(unsigned format=0;format<3;format++){
+        img.fmt=formats[format];img.bpp=format==2?8:4;
+        X5Blit box={0,0,0,7,3,1,0,0,0,0,1,0,0,0,buffer.size,0};
+        assert(!x5_nv_plan(&img,&buffer,box,&p));
+        for(unsigned k=0;k<=7;++k){
+            uint64_t setting=x5_nv_option(&img,k,1,2);
+            if(k!=1 && k!=2){assert(setting==UINT64_MAX);continue;}
+            uint32_t bytes=k==2?1:format?4:2;
+            assert(setting==((uint64_t)bytes<<32 | (k==2?4:2)));
+            assert(x5_nv_swap(setting)==0);
+            assert(x5_nv_swap(x5_nv_option(&img,3-k,1,2))==setting);
+            assert(x5_nv_swap(setting)!=setting);
+            assert(x5_nv_plan(&img,&buffer,box,&p) && p.end==21*bytes);
+            box.offset=2;assert(!x5_nv_plan(&img,&buffer,box,&p));box.offset=0;
+            assert(!nvmtl_vk_cmd_copy_buffer_to_image_level_layer(&c,&buffer,0,0,&img,0,0,7,3,0,0));
+            assert(x5Copy.imageSubresource.aspectMask==(k==2?4u:2u));
+            assert(!nvmtl_vk_cmd_copy_image_to_buffer_level_layer(&c,&img,0,0,7,3,&buffer,0,0,0,0));
+            assert(x5Copy.imageSubresource.aspectMask==(k==2?4u:2u));
+            assert(x5Transition.subresourceRange.aspectMask==6);
+            assert(x5_nv_swap(0)==setting);
+        }
+    }
+    puts("Six depth or stencil plane copies and eighteen invalid option sets");
 }
