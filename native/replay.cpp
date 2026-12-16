@@ -60,8 +60,18 @@ static void IOLockLock(IOLock *x){
     else if(x->flip)--x->skip;
 }
 static void IOLockUnlock(IOLock *x){assert(x->held);x->held=false;}
-static void IOSleep(unsigned ms){fakeTime+=uint64_t(ms)*1000000+preempt;++sleeps;}
-static void IODelay(unsigned us){fakeTime+=uint64_t(us)*1000+preempt;++spins;}
+// Simulate a completed GPU write while the caller is not scheduled.
+static uint32_t *onDelay=nullptr;
+static uint64_t delayedSeq=0;
+static void delayedFence(){
+    if(onDelay){
+        onDelay[0]=uint32_t(delayedSeq);
+        onDelay[1]=uint32_t(delayedSeq>>32);
+        onDelay=nullptr;
+    }
+}
+static void IOSleep(unsigned ms){fakeTime+=uint64_t(ms)*1000000+preempt;++sleeps;delayedFence();}
+static void IODelay(unsigned us){fakeTime+=uint64_t(us)*1000+preempt;++spins;delayedFence();}
 #include "Wait.inc"
 #define bzero(p,n) memset(p,0,n)
 struct Memory {
@@ -582,6 +592,7 @@ int main(){
     puts("Both watchdog loss paths rejected delayed completion and retained VM ownership");
     puts("Posted and inspected both kernel PM4 routes, wrap and out-of-order retirement");
     puts("192 CP bit mutations rejected for each queue at adoption");
+    puts("Late fence polls preserved user tickets and pending references");
     puts("128 write shadow faults blocked before VMID and ring changes");
     puts("2880 corrupt GFX preambles blocked before shadow, all 960 positions rechecked");
     puts("GFX-first rejected, per queue 192 bad scheduler bits and 18 bad stages rejected");

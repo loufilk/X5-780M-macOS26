@@ -2057,10 +2057,11 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      }
      uint64_t target = a->scalarInput[0];
      const uint64_t em = emitted;
-@@ -2405,23 +3089,24 @@
+@@ -2404,24 +3088,35 @@
+         uint64_t timeout = a->scalarInput[1];
          if (timeout > PHXN_WAIT_CAP_NS)
              timeout = PHXN_WAIT_CAP_NS;
-         uint64_t retired = owner->gpuRetired();
+-        uint64_t retired = owner->gpuRetired();
 -        for (uint64_t waited = 0; retired < target && waited < timeout; ) {
 -            if (waited < 1000000ull) {
 -                // Short wait (< 1 ms): fast poll with 50 us delay for low latency
@@ -2074,7 +2075,18 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
 -            retired = owner->gpuRetired();
 -        }
 +        const auto started=mach_absolute_time();
-+        while(retired<target && owner->vmHealthy() && x5Wait(started,timeout)) retired=owner->gpuRetired();
++        // A zero-timeout query still takes one snapshot. If we had to
++        // sleep, never retire user fences from a poll beyond the budget.
++        uint64_t retired=owner->gpuRetired();
++        while(retired<target && owner->vmHealthy() && x5Wait(started,timeout)){
++            uint64_t elapsed=0;
++            absolutetime_to_nanoseconds(mach_absolute_time()-started,&elapsed);
++            if(elapsed>=timeout)break;
++            const auto next=owner->gpuRetired();
++            absolutetime_to_nanoseconds(mach_absolute_time()-started,&elapsed);
++            if(elapsed>=timeout)break;
++            retired=next;
++        }
 +        if(!owner->vmHealthy())return kIOReturnIOError;
 +        if(retired>em)retired=em;
          if (retired >= target) {
@@ -2094,7 +2106,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
              retireFences(retired);
              IOLockUnlock(lock);
          }
-@@ -2430,8 +3115,5 @@
+@@ -2430,8 +3125,5 @@
          a->scalarOutput[2] = em;
          return kIOReturnSuccess;
      }

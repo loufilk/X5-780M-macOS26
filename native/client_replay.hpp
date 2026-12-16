@@ -133,8 +133,8 @@ struct IOAccelPhxNativeClient {
         args.scalarOutputCount=1;
         return route(PHXN_SEL_SUBMIT,args);
     }
-    IOReturn wait(uint64_t target,uint64_t out[3]){
-        uint64_t in[]={target,0,0};
+    IOReturn wait(uint64_t target,uint64_t out[3],uint64_t timeout=0){
+        uint64_t in[]={target,timeout,0};
         IOExternalMethodArguments args{};
         args.scalarInput=in;
         args.scalarOutput=out;
@@ -194,10 +194,21 @@ static void clientTest(PhxBringup &g,bool gfx){
     assert(c.wait(seq+1,out)==kIOReturnBadArgument);
     assert(c.wait(seq,out)==kIOReturnSuccess && out[0]==1 && out[1]==before && out[2]==seq);
     assert(fence[1]==13 && c.mem.refs==2);
-    complete(g,gfx,seq);
+    for(unsigned extra:{0u,1u,100000000u}){
+        preempt=extra;
+        delayedSeq=seq;
+        onDelay=&g.fbAper->at(g.gq[gfx].fenceOff);
+        assert(c.wait(seq,out,25000)==kIOReturnSuccess && out[0]==1 && out[1]==before && out[2]==seq);
+        assert(!onDelay && c.mem.refs==2 && c.pendingFences.head && fence[1]==13);
+        // Independent test clock and pre-completion state.
+        complete(g,gfx,before);
+        preempt=0;
+    }
+    delayedSeq=seq;
+    onDelay=&g.fbAper->at(g.gq[gfx].fenceOff);
     c.mutex.flip=&c.closing;
     c.mutex.skip=1;
-    assert(c.wait(PHXN_SEQ_LAST,out)==kIOReturnNotOpen && !c.mutex.held);
+    assert(c.wait(PHXN_SEQ_LAST,out,25001)==kIOReturnNotOpen && !c.mutex.held && !onDelay);
     assert(c.mem.refs==2 && c.pendingFences.head && fence[1]==13);
     c.closing=false;
     c.loseAtFlush=true;

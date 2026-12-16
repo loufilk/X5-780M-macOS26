@@ -366,3 +366,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R317](docs/R317.md) Verify probe packets before publishing pollable write pointers
 * [R318](docs/R318.md) Check both 960-word GFX clear-state images at publication and handoff
 * [R319](docs/R319.md) Stop user submissions after a queue shadow mismatch
+* [R320](docs/R320.md) Keep late WAIT_SEQ observations out of user fence retirement

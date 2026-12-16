@@ -31,7 +31,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('native/registry_replay',markers=['21 single close','15 typed PSP status checks','15 typed TMR size checks','Eight connection, identity','299 corrupt or ambiguous states'])
         run('native/proxy_replay',[base],['12 same-parent','512 active calls','128 closing threads'])
         run('native/pci_replay',[base],['PSP and page table holds','22 PM transitions','2 PCI service starts, 59 rejected','balanced mappings and locks'])
-        run('native/replay',[base,archive],['60 hardware writes 0','CP idle, busy and pending','11 connection fields and 8 rejected binding queries','192 CP bit mutations','Eight VMIDs','42 command failures'])
+        run('native/replay',[base,archive],['60 hardware writes 0','CP idle, busy and pending','11 connection fields and 8 rejected binding queries','192 CP bit mutations','128 write shadow faults','2880 corrupt GFX preambles','Late fence polls','Eight VMIDs','42 command failures'])
         run('native/mes_replay',[base,archive],['1090 incorrect queue probe','1158 invalid or repeated','768 premature or incoherent','16920 invalid scheduler','77724 words, 367 uploads','fault cases passed 101','X5 verified firmware 439 calls'])
         run('native/ring_replay',[base,archive],['260 direct submissions','1064960 dwords','all 84 dispatch','53 malformed allocations','3 descriptor faults rolled back','768 Phoenix BO releases','128 matched host prepares','13 descriptor lookups'])
         run('native/ring_replay',[base,archive,darwin/'mesa'],['260 IBs, 1064960 dwords, 923 calls','Mesa allocator and mapping lifecycle balanced','hardware=false'])
@@ -76,7 +76,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
                 ('graphics','compute','ibs','user_fences','waits','maps','pages')}
         check(totals['graphics']+totals['compute']==totals['user_fences']==330 and
               totals['ibs']==660 and totals['waits']>=4 and totals['pages']>=660 and
-              all(entry['writes']==633 for entry in routes.values()),'unexpected bridge coverage')
+              all(entry['writes']==622 for entry in routes.values()),'unexpected bridge coverage')
         check(all(pair['translation'][key]==shader['translation'][key] for key in ('source','vert','frag','comp')),
               'fixture shader identity')
         reference=None
