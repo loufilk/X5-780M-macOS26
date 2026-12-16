@@ -131,3 +131,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R93](docs/R93.md) Check the loaded RADV image around a native Metal trial
 * [R94](docs/R94.md) Compare precompiled and runtime Metal library paths
 * [R95](docs/R95.md) Verify the cross-linked Metal plugin and RADV as a pair
+* [R96](docs/R96.md) Build the complete graphics pair in one isolated directory
