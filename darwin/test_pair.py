@@ -23,7 +23,7 @@ def check_runtime(rt,expected,observed):
            ('queue','icd',''),('render','icd',''),('probe','pages',0),('plugin','pages',0),
            ('msl','library',''),('translation','library',''),('translation','source',''),
            ('translation','compiler','')]
-    cases.extend(('translation',key,'') for key in ('relay_source','relay','edge_source','edge','table','vert','frag','comp'))
+    cases.extend(('translation',key,'') for key in ('air','edge_air','relay_air','relay_source','relay','edge_source','edge','table','vert','frag','comp'))
     cases.extend((k,'sha256','') for k in ('driver','queue','render','probe','plugin'))
     cases.extend(('startup',k,{}) for k in observed['startup'])
     rejected=0

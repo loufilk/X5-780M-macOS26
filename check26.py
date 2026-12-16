@@ -15,11 +15,13 @@ def match_report(record,observed):
     for role,value in observed.items():
         claimed=record[role]
         need(json.dumps(claimed,sort_keys=True)==json.dumps(value,sort_keys=True),'runtime drift '+role)
+    from air import AIR
     from edge import MODULE,SOURCE
     from relay import MODULE as RMODULE,SOURCE as RSOURCE
     from translate import STAGES
     trans=record['translation']
     need(trans.get('table')=='6bef9f327d3422d7d1ea3d1a7ad96727554b2e3835ca0a07c939694ed747b6c3' and
+         all(trans.get('air' if name=='probe' else name+'_air')==pin for name,pin in AIR.items()) and
          trans.get('relay')==RMODULE and trans.get('relay_source')==RSOURCE and
          trans.get('edge')==MODULE and trans.get('edge_source')==SOURCE and
          all(trans.get(key)==pin for key,(_,pin) in STAGES.items()),'unexpected shader table')

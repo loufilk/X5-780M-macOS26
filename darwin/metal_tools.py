@@ -39,6 +39,8 @@ def inspect(directory=None):
             path = shutil.which(key)
             check(path and Path(path).samefile(exe), 'prepend the intended tools bin directory to PATH')
         proof = compile_msl(ROOT/'X5Devices.m', work)
+        other = compile_msl(ROOT/'X5Devices.m', work/'different-build-root')
+        check(proof == other, 'AIR or metallib depends on working directory')
         metal, link, driver = tools
         call(metal, '-std=macos-metal2.4', '-Werror', '-c', 'probe.metal', '-o', 'second.air')
         call(link, 'second.air', '-o', 'second.metallib')
@@ -55,7 +57,7 @@ def inspect(directory=None):
         check(reply in ('Yes', 'No', 'unknown') and (reply == 'Yes') == (arch in amd),
               'inconsistent gfx1103 architecture report')
         return dict(compiler=proof['compiler'], source=proof['source'], metallib=proof['library'],
-                    compilations=2, platform='macos 26.0', amd_targets=amd, gfx1103=reply,
+                    air=proof['air'], compilations=3, platform='macos 26.0', amd_targets=amd, gfx1103=reply,
                     native_gpu_execution=False)
 
 

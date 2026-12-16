@@ -2,6 +2,7 @@
 from pathlib import Path
 import ast,json,os,re,shutil,subprocess,tempfile
 from source import check,digest
+from air import compile_air
 from translate import translate,layout,logical
 ROOT=Path(__file__).resolve().parents[1]
 SOURCE="e44b23f18b6b39a618a74fefa3a5140a056fd04e6d4ce6695ae8ac28d2ed16c9"
@@ -18,7 +19,7 @@ def compile_relay(work,proof=None):
     def run(*args):
         return subprocess.run([shutil.which(args[0]),*args[1:]],check=True,cwd=work,env=env,
                               text=True,stdout=subprocess.PIPE,timeout=90).stdout
-    run('metal','-std=macos-metal2.4','-Werror','-c','relay.metal','-o','relay.air')
+    air=compile_air(work,'relay',env)
     run('metallib','relay.air','-o','relay.metallib')
     run('metal2vulkan','relay.metallib','relay.spv','--profile','gpu.json','--function','x5relay','--emit-meta','relay.json')
     layout(*(json.loads((work/name).read_bytes()) for name in ('render.json','relay.json')))
@@ -30,7 +31,7 @@ def compile_relay(work,proof=None):
           assembly.count(' UMax ')==2 and assembly.count(' UMin ')==2 and
           assembly.count('OpUDiv %v3uint')==1 and assembly.count('OpUMod %v3uint')==1 and
           assembly.count('OpStore ')==1 and digest(work/'relay.spv')==MODULE,'unreviewed relay binary')
-    return dict(source=SOURCE,spv=MODULE,compiler=proof['compiler'],dispatched=False)
+    return dict(source=SOURCE,air=air,spv=MODULE,compiler=proof['compiler'],dispatched=False)
 
 if __name__=='__main__':
     work=ROOT/'build';work.mkdir(exist_ok=True)

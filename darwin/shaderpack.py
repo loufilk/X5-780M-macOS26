@@ -36,7 +36,8 @@ def pack(tmp,edges=False):
     if edges:
         edge=compile_edge(tmp,proof)
         relay=compile_relay(tmp,proof)
-        proof.update(edge=edge['spv'],edge_source=edge['source'],relay=relay['spv'],relay_source=relay['source'])
+        proof.update(edge=edge['spv'],edge_source=edge['source'],edge_air=edge['air'],
+                     relay=relay['spv'],relay_source=relay['source'],relay_air=relay['air'])
     text=header(tmp,edges)
     path=tmp/'X5Shaders.hpp'
     with path.open('x',encoding='ascii',newline='\n') as f:f.write(text)

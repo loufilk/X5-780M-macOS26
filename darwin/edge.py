@@ -2,6 +2,7 @@
 from pathlib import Path
 import ast,json,os,re,shutil,subprocess,tempfile
 from source import check,digest
+from air import compile_air
 from translate import translate,layout,logical
 ROOT=Path(__file__).resolve().parents[1]
 SOURCE="931d6d5b46787fac704747b4b6ca6eda07cd55a24a4473788f60b32a2e27dd2a"
@@ -18,7 +19,7 @@ def compile_edge(work,proof=None):
     def run(*args):
         return subprocess.run([shutil.which(args[0]),*args[1:]],check=True,cwd=work,env=env,
                               text=True,stdout=subprocess.PIPE,timeout=90).stdout
-    run('metal','-std=macos-metal2.4','-Werror','-c','edge.metal','-o','edge.air')
+    air=compile_air(work,'edge',env)
     run('metallib','edge.air','-o','edge.metallib')
     run('metal2vulkan','edge.metallib','edge.spv','--profile','gpu.json','--function','x5edge','--emit-meta','edge.json')
     layout(*(json.loads((work/name).read_bytes()) for name in ('render.json','edge.json')))
@@ -27,7 +28,7 @@ def compile_edge(work,proof=None):
     logical(assembly,'GLCompute')
     check(sorted(map(int,re.findall(r'SpecId (\d+)',assembly)))==list(range(8)) and
           assembly.count('OpStore ')==1 and digest(work/'edge.spv')==MODULE,'unreviewed edge binary')
-    return dict(source=SOURCE,spv=MODULE,compiler=proof['compiler'],dispatched=False)
+    return dict(source=SOURCE,air=air,spv=MODULE,compiler=proof['compiler'],dispatched=False)
 
 if __name__=='__main__':
     work=ROOT/'build';work.mkdir(exist_ok=True)
