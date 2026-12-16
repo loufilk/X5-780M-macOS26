@@ -176,6 +176,22 @@ static void sleep_case(unsigned mode){
     d.stop(&dev);d.free();dev.balanced();assert(!sim.live && !sim.pm);
     sim={};
 }
+static void mapping_loss(){
+    for(unsigned loss=1;loss<=6;loss++)for(unsigned during=0;during<2;during++){
+        IOPCIDevice dev;PhxBringup d;assert(d.start(&dev));
+        assert(d.x5Queues.accept(0));
+        d.gq[0].ready=true;d.gSeq=d.gq[0].fence=d.x5Last[0]=1;
+        sim.loss=loss;
+        if(during)sim.readyAt=1;
+        else sim.fenceDelay=1;
+        assert(!d.setPowerState(0,&dev));
+        assert(d.vmFaulted && d.props.at("phx-x5-drain-unmapped") && !d.props.at("phx-x5-drain-timeout"));
+        assert(sim.fenceReads==1 && d.gq[0].ready && d.x5Queues.epoch()==0);
+        sim.loss=0;
+        assert(!d.setPowerState(1,&dev) && d.isSleeping && !*d.hangCall);
+        d.stop(&dev);d.free();dev.balanced();sim={};
+    }
+}
 static void deadlines(){
     for(unsigned n=0;n<5;n++){
         IOPCIDevice dev;PhxBringup d;
@@ -248,6 +264,8 @@ static void tick_case(){
     sim={};
 }
 int main(){
+    mapping_loss();
+    puts("Twelve losses of the PCI window stopped drain and preserved queues");
     deadlines();
     puts("Five suspend deadlines, no final poll after expiration");
     deferred();

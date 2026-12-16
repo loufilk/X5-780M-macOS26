@@ -28,6 +28,7 @@ struct Scenario {
     unsigned live{},nlock{},badLock{},reads{},badRead{},configWrites{},published{},events{},pm{};
     uint64_t now=0,readyAt=0,pauseExtra=0,fenceDelay=0;
     uint32_t flush=0x1000;
+    unsigned loss=0;
     unsigned fenceReads=0,cancels=0,waits=0;
     int badMap=-1,badVirtual=-1,badResource=-1;
 };
@@ -117,9 +118,10 @@ struct IOPCIDevice:IOService {
             resources[i]=maps[i];
         }
     }
-    bool isInactive()const{return sim.inactive;}
-    uint8_t configRead8(int k){assert(k==8);return rev;}
+    bool isInactive()const{return sim.inactive || (sim.loss==1 && sim.now); }
+    uint8_t configRead8(int k){assert(k==8);return sim.loss==2 && sim.now?0:rev;}
     uint16_t configRead16(int k){
+        if(sim.loss==3 && sim.now && k==4)return 0;
         switch(k){
             case 0:return vendor;case 2:return device;case 4:return cmd;case 0x2c:return sv;case 0x2e:return sd;
             default:assert(false);return 0xffff;
@@ -135,7 +137,9 @@ struct IOPCIDevice:IOService {
         assert(id==16 || id==24 || id==36);return id==16?0:id==24?1:2;
     }
     IODeviceMemory *getDeviceMemoryWithRegister(UInt8 id){
-        const int i=index(id);return sim.badResource==i?nullptr:&resources[i];
+        const int i=index(id);
+        if(sim.loss==unsigned(4+i) && sim.now)return nullptr;
+        return sim.badResource==i?nullptr:&resources[i];
     }
     IOMemoryMap *mapDeviceMemoryWithRegister(UInt8 id){
         const int i=index(id);if(sim.badMap==i)return nullptr;
