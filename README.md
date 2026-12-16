@@ -417,3 +417,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R368](docs/R368.md) Run four scheduler lifetimes against one retained aperture
 * [R369](docs/R369.md) Verify clients cannot refresh an expired queue generation
 * [R370](docs/R370.md) Gate power transitions on both engines at the last nanosecond
+* [R371](docs/R371.md) Pin the compositor mark channel to the active RADV device

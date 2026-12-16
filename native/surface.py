@@ -1,0 +1,31 @@
+"""Compile the real Metal and accelerator surface paths with in-process stand-ins."""
+from pathlib import Path
+import os,subprocess,sys,tempfile
+from replay import HERE,ROOT,patch_data,check
+
+def exercise(base):
+    def patched(tag,path):
+        p=base/'src'/path
+        return patch_data(tag,p.name,p.read_bytes()).decode()
+    build=ROOT/'build';build.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=build) as folder:
+        tmp=Path(folder)
+        env=dict(os.environ,TEMP=folder,TMP=folder,TMPDIR=folder,
+                 ASAN_OPTIONS='detect_leaks=0:halt_on_error=1',UBSAN_OPTIONS='halt_on_error=1')
+        def section(code,name,first,last):
+            check(code.count(first)==1 and code.count(last)==1,('section',name))
+            data=code[code.index(first):code.index(last,code.index(first))]
+            (tmp/name).write_text(data,encoding='utf8',newline='\n')
+        def run(source):
+            cpp=source.endswith('.cpp')
+            cc=env.get('CXX','clang++') if cpp else env.get('CC','clang')
+            flags=['-std=c++17' if cpp else '-std=gnu11','-Wall','-Wextra','-Werror','-O1',
+                   '-pthread','-I'+str(ROOT),'-I'+folder]
+            if env.get('X5_SANITIZE')=='1':flags+=['-fsanitize=address,undefined','-fno-sanitize-recover=all']
+            exe=tmp/(Path(source).stem+('.exe' if os.name=='nt' else ''))
+            subprocess.run([cc,*flags,HERE/source,'-o',exe],cwd=tmp,env=env,timeout=60,check=True)
+            subprocess.run([exe],cwd=tmp,env=env,timeout=60,check=True)
+        metal=patched('metal','nmplugin/nvmtl_vk.c')
+        section(metal,'MarkLink.inc','static io_connect_t g_phx_mark_conn;', '/* 1 when NVAccel publishes NVAccelSurfaceWait')
+        run('surface_link.c')
+if __name__=='__main__':exercise(Path(sys.argv[1]).resolve())
