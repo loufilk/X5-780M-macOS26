@@ -14,7 +14,7 @@ PORT+=['rawFence', 'queueFence', 'adoptQueue']
 
 PORT+=['ringPut', 'gpuSubmit', 'gpuRetired', 'gpuRetiredLocked']
 
-PORT+=['mesState']
+PORT+=['mesState','mesUpload']
 CLIENT=['ibCovered','doSubmit','retireFences','doWaitSeq']
 def method(text,key,owner="PhxBringup"):
     pattern=r'^(?:IOReturn|void|bool|uint32_t|uint64_t) '+owner+'::'+key+r'\([^;{]*?\)(?: const)? \{.*?^\}'

@@ -265,7 +265,14 @@ int main(){
         g.x5Mes.release(&input);
         assert(g.x5Mes.held(&g));
         assert(!g.mailbox.held);
+        uint8_t page[1025]{};
+        page[1]=99;
+        assert(g.mesUpload(&input,X5_GART_PT,page+1,4)==kIOReturnNotPermitted);
+        assert(g.mesUpload(&g,X5_GART_PT-4,page,8)==kIOReturnBadArgument);
+        assert(!g.mesUpload(&g,X5_GART_PT,page+1,1024));
+        assert(aperture.at(X5_GART_PT)==99);
         queues(g,i);
+        assert(g.mesUpload(&g,X5_GART_PT,page+1,4)==kIOReturnNotPermitted);
         g.x5Mes.release(&g);
         assert(!g.mesState(&g,0,state) && x5_mes_state(state,1,X5_COMPLETE,3));
         assert(g.mesState(&g,1,state)==kIOReturnNotReady);

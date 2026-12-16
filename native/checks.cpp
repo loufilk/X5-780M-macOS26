@@ -109,5 +109,13 @@ int main(){
         s.release(&a);assert(!s.allows(&b) && !s.allows(&a));
         s.reset();assert(s.begin(&b));s.finish();assert(!s.allows(&b));
     }
+    {
+        assert(x5_mes_region(X5_GART_PT,1024,0));
+        assert(!x5_mes_region(X5_GART_PT,1024,1) && !x5_mes_region(0x2540000,4,1));
+        assert(x5_mes_region(0x2570000,1024,1) && !x5_mes_region(0x2570000,4,3));
+        assert(!x5_mes_region(0x2576ffc,8,1) && !x5_mes_region(UINT64_MAX-3,4,0));
+        assert(!x5_mes_region(X5_TMR_OFF,4,0) && !x5_mes_region(X5_RING_OFF,4,0));
+        for(unsigned n=0;n<2048;n++)assert(x5_mes_region(0x2510000,n,0)==(n>0 && n<=1024 && !(n&3)));
+    }
     puts("X5 host checks passed");
 }
