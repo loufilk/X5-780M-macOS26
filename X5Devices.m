@@ -140,18 +140,32 @@ static int schedule(void){
         d.ns,d.ticks,d.timer,d.service,d.late_us);
     return d.ticks?0:14;
 }
-static id<MTLRenderPipelineState> x5Pipeline(id<MTLDevice> gpu){
-    NSString *msl=@"#include <metal_stdlib>\nusing namespace metal;\n"
-        "vertex float4 x5v(uint i [[vertex_id]]){\n"
+static id<MTLLibrary> x5Library(id<MTLDevice> gpu){
+    NSString *msl=@"#include <metal_stdlib>\n"
+        "using namespace metal;\n"
+        "struct X5Varying { float4 position [[position]]; uint frame [[flat]]; };\n"
+        "vertex X5Varying x5v(uint i [[vertex_id]]){\n"
         "    float2 v[3]={float2(-1,-1),float2(3,-1),float2(-1,3)};\n"
-        "    return float4(v[i],0,1);\n}\n"
-        "fragment float4 x5f(float4 pos [[position]],constant uint &k [[buffer(0)]]){\n"
-        "    uint2 xy=uint2(pos.xy);\n"
+        "    return X5Varying{float4(v[i%3u],0,1),i/3u};\n"
+        "}\n"
+        "fragment float4 x5f(X5Varying vin [[stage_in]]){\n"
+        "    uint k=vin.frame;\n"
+        "    uint2 xy=uint2(vin.position.xy);\n"
         "    uint3 rgb=uint3(xy.x+17u*k,xy.y+31u*k,(xy.x^xy.y)+13u*k)&255u;\n"
-        "    return float4(float3(rgb)/255.0f,1.0f);\n}\n";
+        "    return float4(float3(rgb)/255.0f,1.0f);\n"
+        "}\n"
+        "kernel void x5c(device uint2 *out [[buffer(0)]],uint i [[thread_position_in_grid]],\n"
+        "                 uint width [[threads_per_simdgroup]]){\n"
+        "    out[i]=uint2((i*1664525u+1013904223u)^(i>>3),width);\n"
+        "}\n";
     NSError *err=nil;
     id<MTLLibrary> lib=[gpu newLibraryWithSource:msl options:nil error:&err];
-    if(!lib || err)return nil;
+    return lib;
+}
+static id<MTLRenderPipelineState> x5Pipeline(id<MTLDevice> gpu){
+    id<MTLLibrary> lib=x5Library(gpu);
+    if(!lib)return nil;
+    NSError *err=nil;
     MTLRenderPipelineDescriptor *p=[MTLRenderPipelineDescriptor new];
     p.vertexFunction=[lib newFunctionWithName:@"x5v"];
     p.fragmentFunction=[lib newFunctionWithName:@"x5f"];
@@ -193,8 +207,7 @@ static int graphics(bool draw){
         if(draw){
             [render setRenderPipelineState:pipeline];
             [render setViewport:(MTLViewport){0,0,width,height,0,1}];
-            [render setFragmentBytes:&frame length:sizeof frame atIndex:0];
-            [render drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+            [render drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:frame*3 vertexCount:3];
         }
         [render endEncoding];
         id<MTLBlitCommandEncoder> blit=[cb blitCommandEncoder];
