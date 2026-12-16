@@ -1,0 +1,128 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG Darwin transport. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_sync.c
++++ b/src/amd/common/darwin/ac_darwin_sync.c
+@@ -36,6 +36,7 @@
+ 
+ struct acd_syncobj {
+    bool in_use;
++   uint64_t born; /* never reused, including when the numeric slot is recycled */
+    bool bin_cpu;       /* binary payload signalled (CPU, or a retired seqno folded in) */
+    uint32_t bin_engine;
+    uint64_t bin_seq;   /* binary payload pending on this kernel seqno (0 = none) */
+@@ -51,6 +52,7 @@
+    pthread_cond_t cond;
+    struct acd_syncobj *objs;
+    uint32_t count;
++   uint64_t serial;
+    struct acd_sync_backend be;
+    uint64_t known_retired; /* highest seqno known retired (atomic) */
+ };
+@@ -162,11 +164,21 @@
+ {
+    struct acd_sync *s = to_sync(p);
+    pthread_mutex_lock(&s->mtx);
++   if (!handle || (flags & ~DRM_SYNCOBJ_CREATE_SIGNALED) || s->serial == UINT64_MAX) {
++      pthread_mutex_unlock(&s->mtx);
++      return SYNC_FAIL(!handle || (flags & ~DRM_SYNCOBJ_CREATE_SIGNALED) ? EINVAL : EOVERFLOW);
++   }
+    uint32_t i;
+    for (i = 0; i < s->count && s->objs[i].in_use; i++)
+       ;
+    if (i == s->count) {
+-      struct acd_syncobj *n = realloc(s->objs, (s->count + 16) * sizeof(*n));
++      size_t bytes = 0;
++      if (s->count > UINT32_MAX - 16 ||
++          __builtin_mul_overflow((size_t)s->count + 16, sizeof(*s->objs), &bytes)) {
++         pthread_mutex_unlock(&s->mtx);
++         return SYNC_FAIL(EOVERFLOW);
++      }
++      struct acd_syncobj *n = realloc(s->objs, bytes);
+       if (!n) {
+          pthread_mutex_unlock(&s->mtx);
+          return SYNC_FAIL(ENOMEM);
+@@ -176,7 +188,7 @@
+       s->count += 16;
+    }
+    free(s->objs[i].tl);
+-   s->objs[i] = (struct acd_syncobj){.in_use = true, .bin_cpu = !!(flags & DRM_SYNCOBJ_CREATE_SIGNALED)};
++   s->objs[i] = (struct acd_syncobj){.in_use = true, .born = ++s->serial, .bin_cpu = !!(flags & DRM_SYNCOBJ_CREATE_SIGNALED)};
+    *handle = i + 1;
+    pthread_mutex_unlock(&s->mtx);
+    return 0;
+@@ -188,12 +200,14 @@
+    struct acd_sync *s = to_sync(p);
+    pthread_mutex_lock(&s->mtx);
+    struct acd_syncobj *o = lookup(s, handle);
+-   if (o) {
++   const bool found = o != NULL;
++   if (found) {
+       free(o->tl);
+       *o = (struct acd_syncobj){0};
++      pthread_cond_broadcast(&s->cond);
+    }
+    pthread_mutex_unlock(&s->mtx);
+-   return o ? 0 : SYNC_FAIL(EINVAL);
++   return found ? 0 : SYNC_FAIL(EINVAL);
+ }
+ 
+ static int
+@@ -234,6 +248,7 @@
+    const bool infinite = timeout_nsec == INT64_MAX;
+    const uint64_t deadline = infinite ? UINT64_MAX : timeout_nsec < 0 ? 0 : (uint64_t)timeout_nsec;
+    bool final_poll = false;
++   uint64_t serial = 0;
+ 
+    for (;;) {
+       unsigned done = 0;
+@@ -241,9 +256,11 @@
+       uint64_t pend_min = 0;
+ 
+       pthread_mutex_lock(&s->mtx);
++      if (!serial)
++         serial = s->serial;
+       for (unsigned i = 0; i < n; i++) {
+          struct acd_syncobj *o = lookup(s, handles[i]);
+-         if (!o) {
++         if (!o || o->born > serial) {
+             pthread_mutex_unlock(&s->mtx);
+             return SYNC_FAIL(EINVAL);
+          }
+@@ -397,10 +414,12 @@
+    if (flags & ~DRM_SYNCOBJ_QUERY_FLAGS_LAST_SUBMITTED)
+       return SYNC_FAIL(EINVAL);
+    const bool submitted = flags & DRM_SYNCOBJ_QUERY_FLAGS_LAST_SUBMITTED;
++   uint64_t serial = UINT64_MAX;
+    /* A last-submitted query is local. Never issue a device wait for it. */
+    if (!submitted && s->be.wait_seq) {
+       uint64_t newest = 0;
+       pthread_mutex_lock(&s->mtx);
++      serial = s->serial;
+       if ((handle_count && !points) || !x5_sync_handles(s, handles, handle_count)) {
+          pthread_mutex_unlock(&s->mtx);
+          return SYNC_FAIL(EINVAL);
+@@ -423,6 +442,12 @@
+    if ((handle_count && !points) || !x5_sync_handles(s, handles, handle_count)) {
+       pthread_mutex_unlock(&s->mtx);
+       return SYNC_FAIL(EINVAL);
++   }
++   for (uint32_t i = 0; i < handle_count; i++) {
++      if (lookup(s, handles[i])->born > serial) {
++         pthread_mutex_unlock(&s->mtx);
++         return SYNC_FAIL(EINVAL);
++      }
+    }
+    for (uint32_t i = 0; i < handle_count; i++) {
+       struct acd_syncobj *o = lookup(s, handles[i]);
+@@ -560,9 +585,10 @@
+    const uint64_t deadline = timeout_ns > UINT64_MAX - begin ? UINT64_MAX : begin + timeout_ns;
+ 
+    pthread_mutex_lock(&s->mtx);
++   const uint64_t serial = s->serial;
+    for (;;) {
+       struct acd_syncobj *o = lookup(s, handle);
+-      if (!o) {
++      if (!o || o->born > serial) {
+          pthread_mutex_unlock(&s->mtx);
+          return -EINVAL;
+       }

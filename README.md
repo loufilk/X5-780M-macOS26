@@ -369,3 +369,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R320](docs/R320.md) Keep late WAIT_SEQ observations out of user fence retirement
 * [R321](docs/R321.md) Preflight complete Darwin sync batches before updating payloads
 * [R322](docs/R322.md) Support pending Vulkan waits without forcing GPU completion
+* [R323](docs/R323.md) Keep waits bound to the original sync object across unlocks

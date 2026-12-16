@@ -91,8 +91,62 @@ static void available_payloads(void)
    puts("Submitted and completed timeline points separated across two engines");
 }
 
+struct recycling {
+   struct util_sync_provider *other;
+   uint32_t handle;
+   unsigned calls;
+};
+static int recycle(void *ctx, uint64_t seq, uint64_t ns, bool *busy, uint64_t *done)
+{
+   struct recycling *a = ctx;
+   struct util_sync_provider *p = a->other;
+   uint32_t replacement, more[40];
+   uint64_t payload = 98;
+   assert(++a->calls == 1 && seq == 21 && ns <= 20000000);
+   assert(!p->destroy(p, a->handle));
+   assert(!p->create(p, DRM_SYNCOBJ_CREATE_SIGNALED, &replacement) && replacement == a->handle);
+   for (unsigned i = 0; i < 40; i++)
+      assert(!p->create(p, 0, more + i));
+   assert(!p->timeline_signal(p, &replacement, &payload, 1));
+   *done = 19;
+   *busy = true;
+   return 0;
+}
+
+static void recycled_handles(void)
+{
+   for (unsigned i = 0; i < 5; i++) {
+      struct recycling a = {0};
+      struct acd_sync_backend be = {.wait_seq = recycle, .ctx = &a};
+      struct util_sync_provider *p = acd_sync_provider_create(&be);
+      a.other = p->clone(p);
+      uint32_t h[2], first = UINT32_MAX;
+      uint64_t v[] = {7,18};
+      assert(p->create(p, 0, NULL) == -1 && errno == EINVAL);
+      assert(p->create(p, UINT32_MAX, h) == -1 && errno == EINVAL);
+      assert(!p->create(p, 0, &h[0]) && !p->create(p, 0, &h[1]));
+      a.handle = h[1];
+      uint64_t point = i < 2 ? 0 : 18;
+      assert(!acd_sync_cs_attach(p, a.handle, point, 21, 1));
+      if (i == 0 || i == 2)
+         assert(acd_sync_cs_wait_ready(p, a.handle, point, 1000000000, 0) == -EINVAL);
+      else if (i == 1)
+         assert(p->wait(p, h, 2, 0, 0, &first) == -1 && errno == EINVAL);
+      else if (i == 3)
+         assert(p->timeline_wait(p, h, v, 2, 0, 0, &first) == -1 && errno == EINVAL);
+      else
+         assert(p->query(p, h, v, 2, 0) == -1 && errno == EINVAL);
+      assert(a.calls == 1 && first == UINT32_MAX && v[0] == 7 && v[1] == 18);
+      assert(!p->query(p, h, v, 2, 0) && v[0] == 0 && v[1] == 98);
+      a.other->finalize(a.other);
+      p->finalize(p);
+   }
+   puts("Five recycled sync handles rejected across backend calls and slot growth");
+}
+
 int main(void)
 {
+   recycled_handles();
    available_payloads();
    atomic_payloads();
    return 0;
