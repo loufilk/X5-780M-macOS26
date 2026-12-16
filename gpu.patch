@@ -1,13 +1,14 @@
 Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
 --- a/PhxBringup.cpp
 +++ b/PhxBringup.cpp
-@@ -26,6 +26,15 @@
+@@ -26,6 +26,16 @@
  #include "PhxGpuQueue.h"
  #include "PhxPendingFences.h"
  #include "PhxRange.h"
 +#include "X5Regions.h"
 +#include "X5Lease.hpp"
 +#include "X5Queues.hpp"
++#include "X5Boot.hpp"
 +#include "X5Phoenix.hpp"
 +#include "X5Retire.hpp"
 +#include "X5Slots.hpp"
@@ -17,7 +18,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
  
  #define PHX_KEXT_BUILD 34u
  
-@@ -68,12 +77,13 @@
+@@ -68,12 +78,13 @@
  static constexpr uint32_t kGbAddrConfig = 0x00000242;
  static constexpr uint32_t kGcVersion = (11u << 16) | (0u << 8) | 1u;
  
@@ -37,7 +38,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
  static constexpr uint64_t kHostCap = 4096ull << 20, kHostMaxBo = 1024ull << 20;   // host imports, per client
  static constexpr uint64_t kVaMask = (1ull << 48) - 1;
  static constexpr int kMaxMaps = 4096;
-@@ -100,8 +110,8 @@
+@@ -100,8 +111,8 @@
      void releaseSession();
      IOReturn readRegs(uint32_t first, uint32_t count, uint32_t *out);
      IOReturn vramRead(uint32_t byteOff, uint32_t count, uint32_t *out);
@@ -48,7 +49,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      IOReturn doorbellWrite(uint64_t byteOff, uint64_t value);
      IOReturn sysMem(uint64_t op, uint64_t a, uint64_t b, uint64_t *out0, uint64_t *out1);
      IOReturn smuMessage(uint32_t msg, uint32_t arg, uint32_t *resp, uint32_t *argAfter);
-@@ -111,13 +121,52 @@
+@@ -111,13 +122,52 @@
      IOReturn loadIpFw(uint32_t fwType, uint32_t fwBufOffset, uint32_t size, uint64_t out[4]);
      IOReturn pspCtl(uint32_t op, uint32_t arg, uint64_t out[4]);
      IOReturn pspRaw(uint32_t cmdId, const uint32_t words[6], uint64_t out[4]);
@@ -102,7 +103,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      // one GPUVM context (VMID 8..15) per client process: RADV instances allocate VAs independently
      uint32_t vmidAlloc();
      bool vmidFree(uint32_t vmid, uint64_t lastSeq);
-@@ -126,7 +175,7 @@
+@@ -126,7 +176,7 @@
      IOReturn vmUnmap(uint32_t vmid, uint64_t va, uint64_t size);
      IOReturn gpuSubmit(uint32_t vmid, bool gfx, const uint64_t *ibVa, const uint32_t *ibDw, uint32_t n, uint64_t *seq);
      uint64_t gpuRetired() const;
@@ -111,7 +112,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      IOReturn setPowerState(unsigned long ordinal, IOService *whichDevice) override;
  
  private:
-@@ -142,7 +191,10 @@
+@@ -142,7 +192,10 @@
  
      IORWLock *lifecycleLock{nullptr};
      bool stopped{false};
@@ -123,7 +124,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      bool isSleeping{false};
      IOPCIDevice *pci{nullptr};
      IOMemoryMap *mmio{nullptr};
-@@ -176,6 +228,7 @@
+@@ -176,6 +229,7 @@
      GpuQueue gq[2]{};
      uint64_t gSeq{0};
      uint64_t queueFence(const GpuQueue &q) const;
@@ -131,7 +132,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      uint64_t gpuRetiredLocked() const;          // caller holds gpuLock (including vmBind)
      IOLock *gpuLock{nullptr};
      // One GPUVM context (page tables) per client, and the eight hardware VMIDs lent to contexts at submission time,
-@@ -240,6 +293,7 @@
+@@ -240,6 +294,7 @@
      IOAccelPhxNativeClient *retiringNext{nullptr};
      bool closing{false};
      bool releaseResources();
@@ -139,7 +140,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      struct Bo {
          IOMemoryDescriptor *md;   // an IOBufferMemoryDescriptor, or the caller's own pages (host, prepared)
          uint64_t size;
-@@ -256,6 +310,7 @@
+@@ -256,6 +311,7 @@
      };
  
      IOReturn dispatchMethod(uint32_t selector, IOExternalMethodArguments *a);
@@ -147,7 +148,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      IOReturn doHello(IOExternalMethodArguments *a);
      IOReturn doQueryInfo(IOExternalMethodArguments *a);
      IOReturn doTopology(IOExternalMethodArguments *a);
-@@ -292,6 +347,7 @@
+@@ -292,6 +348,7 @@
      PhxBringup *owner{nullptr};
      IOLock *lock{nullptr};
      bool privileged{false};
@@ -155,7 +156,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      bool hello{false};
      bool sessionClaimed{false};
      uint32_t vmid{0};        // this client's GPUVM context, taken on its first GPU mapping or submission
-@@ -323,23 +379,64 @@
+@@ -323,23 +380,64 @@
      pci = OSDynamicCast(IOPCIDevice, provider);
      if (!pci)
          return false;
@@ -229,7 +230,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      static IOPMPowerState pmStates[2] = {
          { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
          { 1, IOPMDeviceUsable, IOPMPowerOn, IOPMPowerOn, 0, 0, 0, 0, 0, 0, 0, 0 }
-@@ -352,23 +449,13 @@
+@@ -352,23 +450,13 @@
          pci->setMemoryEnable(true);
          setProperty("phx-pci-cmd-after", pci->configRead16(kIOPCIConfigCommand), 16);
      }
@@ -254,7 +255,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
              hdpFlushDword = remap >> 2;
          setProperty("phx-hdp-flush-dword", hdpFlushDword, 32);
      }
-@@ -380,7 +467,7 @@
+@@ -380,7 +468,7 @@
      IOLog("PhxBringup: service up (mmio %s, bar0 %s %llu MiB, debug %d)\n", mmio ? "mapped" : "unmapped",
            fbAper ? "mapped" : "unmapped", (unsigned long long)(fbAperLen >> 20), debug);
      hangCall = thread_call_allocate(hangTick, this);
@@ -263,7 +264,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
          uint64_t d;
          clock_interval_to_deadline(500, kMillisecondScale, &d);
          thread_call_enter_delayed(hangCall, d);
-@@ -393,7 +480,7 @@
+@@ -393,7 +481,7 @@
      if (!lifecycleLock)
          return false;
      IORWLockRead(lifecycleLock);
@@ -272,7 +273,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
          IORWLockUnlock(lifecycleLock);
          return false;
      }
-@@ -422,7 +509,7 @@
+@@ -422,7 +510,7 @@
      }
      __atomic_store_n(&stopped, true, __ATOMIC_RELEASE);
      // Existing entry points have left before the writer lock is granted.
@@ -281,7 +282,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      if (quarantine)
          retain(); // DMA cannot be proven stopped: keep service, maps, locks and page tables alive until reboot.
      if (hangCall) {
-@@ -489,13 +576,68 @@
+@@ -489,13 +577,68 @@
  }
  
  IOReturn PhxBringup::setPowerState(unsigned long ordinal, IOService *whichDevice) {
@@ -357,7 +358,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      return IOPMAckImplied;
  }
  
-@@ -520,17 +662,8 @@
+@@ -520,17 +663,8 @@
      // About This Mac / System Information name the GPU from the PCI device's "model" and size its memory from
      // "VRAM,totalMB"; without them the 780M read "Display, 15 MB" (the boot framebuffer)
      static const char kModel780[] = "AMD Radeon 780M";
@@ -377,7 +378,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      if (OSData *m = OSData::withBytes(model, modelSize)) {
          pci->setProperty("model", m);
          m->release();
-@@ -569,11 +702,12 @@
+@@ -569,11 +703,12 @@
  }
  
  // Write one MMIO dword (bring-up experimentation; root + phxdebug only). Returns the readback.
@@ -391,7 +392,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      wreg(reg, value);
      __asm__ __volatile__("mfence" ::: "memory");
      *readback = rreg(reg);
-@@ -736,6 +870,15 @@
+@@ -736,6 +871,15 @@
  
  // Points a hardware VMID at the context's tables for a submission (gpuLock held): the one it already has, a free one,
  // or the least recently used one whose submissions the GPU has all finished (waits for one, bounded ~2 s). 0 on timeout.
@@ -407,7 +408,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
  uint32_t PhxBringup::vmBind(uint32_t handle) {
      VmCtx &c = vm[handle - 1];
      const uint64_t now = ++hwTick;
-@@ -744,7 +887,8 @@
+@@ -744,7 +888,8 @@
          return c.hw;
      }
      int pick = -1;
@@ -417,7 +418,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
          const uint64_t done = gpuRetiredLocked();
          uint64_t oldest = ~0ull;
          for (uint32_t i = 0; i < kNumUserVmids; i++) {
-@@ -759,9 +903,8 @@
+@@ -759,9 +904,8 @@
          }
          if (pick >= 0)
              break;
@@ -429,7 +430,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      }
      HwVmid &h = hwv[pick];
      if (h.ctx)
-@@ -787,7 +930,7 @@
+@@ -787,7 +931,7 @@
  // A timeout never licenses teardown: callers retain all resources until this succeeds.
  bool PhxBringup::vmidFree(uint32_t handle, uint64_t lastSeq) {
      IOLockLock(gpuLock);
@@ -438,7 +439,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
          IOLockUnlock(gpuLock);
          return false;
      }
-@@ -820,6 +963,9 @@
+@@ -820,6 +964,9 @@
  IOReturn PhxBringup::adoptQueue(const uint64_t in[6]) {
      if (!fbAper || !doorbellMap || !mmio || !fbMcBase || !gpuLock || !hangCall || !vmHealthy())
          return kIOReturnNotReady;
@@ -448,7 +449,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      // in[5] = fence offset | queue index (0 compute, 1 gfx): the fence is 8-byte aligned, so bit 0 is free
      const uint64_t ringOff = in[0], ringDw = in[1], wbOff = in[2], dbByte = in[3], wptr = in[4], fenceOff = in[5] & ~1ull;
      const uint32_t qi = static_cast<uint32_t>(in[5] & 1);
-@@ -828,6 +974,18 @@
+@@ -828,6 +975,18 @@
          !phxRangeFits(fenceOff, 8, fbAperLen) || (dbByte & 7) || !phxRangeFits(dbByte, 8, doorbellMap->getLength()))
          return kIOReturnBadArgument;
      IOLockLock(gpuLock);
@@ -467,7 +468,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      GpuQueue &q = gq[qi];
      uint32_t oldest;
      if (q.ready && phxQueueOldest(q, queueFence(q), oldest)) {
-@@ -847,7 +1005,15 @@
+@@ -847,7 +1006,15 @@
      fence[1] = static_cast<uint32_t>(gSeq >> 32);
      hdpFlush();
      q.ready = true;
@@ -483,7 +484,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      IOLog("PhxBringup: adopted %s queue ring=+0x%llx (%llu dw) wptr=%llu doorbell=+0x%llx\n",
            qi ? "gfx" : "compute", ringOff, ringDw, wptr, dbByte);
      return kIOReturnSuccess;
-@@ -931,15 +1097,19 @@
+@@ -931,15 +1098,19 @@
      *reinterpret_cast<volatile uint32_t *>(fbAper->getVirtualAddress() + q.ringOff + slot * 4) = value;
  }
  
@@ -506,7 +507,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      IOLockUnlock(gpuLock);
      return r;
  }
-@@ -961,32 +1131,32 @@
+@@ -961,32 +1132,32 @@
      if (!gpuLock)
          return kIOReturnNotReady;
      IOLockLock(gpuLock);
@@ -548,7 +549,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      }
      const uint32_t vmid = vmBind(handle);
      if (!vmid) {
-@@ -995,6 +1165,8 @@
+@@ -995,6 +1166,8 @@
          return result;
      }
      uint32_t k = 0;
@@ -557,7 +558,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      for (uint32_t i = 0; i < n; i++) {
          ringPut(q, k++, 0xC0023F00);                               // INDIRECT_BUFFER
          // the CP wants the canonical (sign-extended) address: an upper-half IB (bit 47, where RADV puts them) with a
-@@ -1006,6 +1178,7 @@
+@@ -1006,6 +1179,7 @@
          ringPut(q, k++, ibDw[i] | (q.gfx ? 0u : (1u << 23)) | (vmid << 24));
      }
      const uint64_t seq = ++gSeq;
@@ -565,7 +566,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      hwv[vmid - kFirstUserVmid].lastSeq = seq;
      const uint64_t fenceMc = fbMcBase + q.fenceOff;
      ringPut(q, k++, 0xC0064900);                                   // RELEASE_MEM, as gfx_v11_0_ring_emit_fence
-@@ -1043,9 +1216,10 @@
+@@ -1043,9 +1217,10 @@
  // unfinished submission killed, the CP then finishes that submission as if it had ended and the queue moves on.
  void PhxBringup::hangTick(thread_call_param_t self, thread_call_param_t) {
      PhxBringup *me = static_cast<PhxBringup *>(self);
@@ -577,7 +578,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
          return;
      uint64_t d;
      clock_interval_to_deadline(500, kMillisecondScale, &d);
-@@ -1113,7 +1287,14 @@
+@@ -1113,7 +1288,14 @@
      return kIOReturnSuccess;
  }
  
@@ -593,7 +594,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      if (!fbAper)
          return kIOReturnNotReady;
      if ((byteOff & 3) || static_cast<uint64_t>(byteOff) + 4 > fbAperLen)
-@@ -1138,7 +1319,9 @@
+@@ -1138,7 +1320,9 @@
  // framebuffer aperture, which is MMIO above system RAM — so the PSP sees the bytes and the macOS heap is never
  // touched. The MC address handed to the PSP is fbMcBase + carveOffset.
  IOReturn PhxBringup::pspRing(uint32_t op, uint64_t carveOffset, uint64_t out[4]) {
@@ -604,7 +605,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
          return kIOReturnNotReady;
      IOReturn r = kIOReturnSuccess;
      IOLockLock(smuLock);
-@@ -1177,7 +1360,7 @@
+@@ -1177,7 +1361,7 @@
                      cmdMc = fbMcBase + cmdOff;
                      fenceMc = fbMcBase + fenceOff;
                      fenceCounter = 0;
@@ -613,7 +614,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
                      tmrMc = fbMcBase + tmrOff;
                      tmrSize = 0;
                      tmrSetUp = false;
-@@ -1214,6 +1397,10 @@
+@@ -1214,10 +1398,19 @@
  // nWords union dwords at +28 — into the VRAM command buffer, ring the doorbell, wait for the PSP's fence and
  // read the response. Ports Linux psp_cmd_submit_buf / Cobalt64 psp_ring_cmd_submit.
  IOReturn PhxBringup::pspRunCmd(uint32_t cmdId, const uint32_t *unionWords, uint32_t nWords, uint64_t out[4]) {
@@ -624,6 +625,28 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      volatile uint8_t *base = reinterpret_cast<volatile uint8_t *>(fbAper->getVirtualAddress());
      volatile uint32_t *cmd = reinterpret_cast<volatile uint32_t *>(base + cmdOff);
      volatile uint32_t *fen = reinterpret_cast<volatile uint32_t *>(base + fenceOff);
+ 
++    uint32_t wptr = rreg(PHX_PSP_C2PMSG_67);
++    const uint32_t ringSizeDw = PHX_PSP_RING_SIZE / 4;         // 1024
++    const uint32_t frameSizeDw = PHX_PSP_GFX_FRAME_SIZE / 4;   // 16
++    uint32_t slot=0;
++    if(!x5::pspSlot(wptr,ringSizeDw,frameSizeDw,fenceCounter,slot))return kIOReturnNotReady;
+     // Command buffer: zero it, set cmd_id (buf_size/buf_version stay 0, as upstream does), then the union.
+     for (uint32_t i = 0; i < PHX_PSP_CMD_BUF_SIZE / 4; i++)
+         cmd[i] = 0;
+@@ -1229,12 +1422,6 @@
+     fen[0] = 0;
+ 
+     // Ring frame at the slot the current wptr points to.
+-    uint32_t wptr = rreg(PHX_PSP_C2PMSG_67);
+-    const uint32_t ringSizeDw = PHX_PSP_RING_SIZE / 4;         // 1024
+-    const uint32_t frameSizeDw = PHX_PSP_GFX_FRAME_SIZE / 4;   // 16
+-    uint32_t slot = (wptr % ringSizeDw == 0) ? 0 : wptr / frameSizeDw;
+-    if (slot >= PHX_PSP_RING_SIZE / PHX_PSP_GFX_FRAME_SIZE)
+-        return kIOReturnInternalError;
+     PhxGfxRbFrame frame;
+     bzero(&frame, sizeof(frame));
+     frame.cmd_buf_addr_lo = static_cast<uint32_t>(cmdMc);
 @@ -1339,9 +1526,11 @@
      if (!ringMc) {
          r = kIOReturnNotReady;
@@ -916,7 +939,17 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
          if (r != kIOReturnSuccess) {
              if (pending)
                  IOFree(pending, sizeof(*pending));
-@@ -2259,7 +2485,7 @@
+@@ -2242,8 +2468,7 @@
+     if (!shape(a, 7, 4, 0, 0))
+         return kIOReturnBadArgument;
+     uint32_t w[6];
+-    for (int i = 0; i < 6; i++)
+-        w[i] = static_cast<uint32_t>(a->scalarInput[i + 1]);
++    if(!x5::pspWords(a->scalarInput,a->scalarInputCount,w))return kIOReturnBadArgument;
+     uint64_t out[4] = {0, 0, 0, 0};
+     IOReturn r = owner->pspRaw(static_cast<uint32_t>(a->scalarInput[0]), w, out);
+     for (int i = 0; i < 4; i++)
+@@ -2259,7 +2484,7 @@
      if (!shape(a, 2, 1, 0, 0) || a->scalarInput[0] > 0xFFFFFFFFull || a->scalarInput[1] > 0xFFFFFFFFull)
          return kIOReturnBadArgument;
      uint32_t rb = 0;
@@ -925,7 +958,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
      a->scalarOutput[0] = rb;
      return r;
  }
-@@ -2271,7 +2497,7 @@
+@@ -2271,7 +2496,7 @@
          return kIOReturnNotPrivileged;
      if (!shape(a, 2, 0, 0, 0) || a->scalarInput[0] > 0xFFFFFFFFull || a->scalarInput[1] > 0xFFFFFFFFull)
          return kIOReturnBadArgument;
@@ -934,7 +967,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
  }
  
  IOReturn IOAccelPhxNativeClient::doDbgDoorbell(IOExternalMethodArguments *a) {
-@@ -2322,7 +2548,7 @@
+@@ -2322,7 +2547,7 @@
      if (!mode)
          return;
      uint64_t bytes = 0;
@@ -943,7 +976,7 @@ Base-SHA256: 2b43c74a0f24578ce1158579e41e7631b098eadddfba0f7e8aa76f2df59f0437
          if (!bos[h].kva)   // host imports: the CPU's own pages, which the GPU reads and writes snooped
              continue;
          const uint8_t *p = bos[h].kva;
-@@ -2405,18 +2631,8 @@
+@@ -2405,18 +2630,8 @@
          if (timeout > PHXN_WAIT_CAP_NS)
              timeout = PHXN_WAIT_CAP_NS;
          uint64_t retired = owner->gpuRetired();
