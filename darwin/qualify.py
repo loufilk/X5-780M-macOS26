@@ -57,7 +57,14 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         isa=shader['isa']
         check(isa['target']=='gfx1103' and not isa['executed'] and isa['matched_pipeline_records']==7 and
               isa['compiler_records']==12 and isa['mutations_rejected']==117 and isa['pipeline_bytes']==1404 and isa['pipeline_instructions']==261,'shader binary coverage')
+        transfer=run('darwin/transfer_isa',[fixture,include],structured=True)
+        check(transfer['profiles']==2 and transfer['rejected']==92 and not transfer['hardware'],'meta shader lock')
+        model=run('darwin/bridge',[fixture,include,base,archive,'--model'],structured=True)
+        check(not model['hardware'] and model['modeled_words']==2129920 and model['grids']==390
+              and model['rejected']==5460,'transfer model')
         bridge=run('darwin/bridge',[fixture,include,base,archive],structured=True)
+        check(all(model['results'][mode]==bridge['results'][mode] for mode in ('single','dual')),
+              'transfer path changed submission counts')
         check(len(vk['passed'])==13 and not vk['hardware'] and not bridge['hardware'] and
               bridge['plugin_submits']==70 and len(shader['aco'])>=7,'fixture coverage')
         check(bridge['plugin_pools']==dict(allocated_buffers=70,pool_reuses=67,pools_destroyed=3),'pool coverage')
@@ -80,7 +87,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
             reference=dict(driver='Windows Vulkan',plugin_regions=capture['plugin_regions'],plugin_pools=capture['plugin_pools'],plugin_submits=70,soak_words=2113536,per_mode=capture['result'])
         return dict(schema=2,macos_executed=False,metal_tools=tools,isa=isa,driver=driver['sha256'],plugin=pair['plugin']['sha256'],
                     exports=driver['exports'],metal_entries=sum(pair['dispatch']['by_scope'].values()),
-                    mock=dict(totals=totals,routes=routes,plugin_pools=bridge['plugin_pools'],plugin_submits=70,aco_records=len(shader['aco']),
+                    mock=dict(transfer=transfer,model=model,totals=totals,routes=routes,plugin_pools=bridge['plugin_pools'],plugin_submits=70,aco_records=len(shader['aco']),
                               fixture_cases=len(vk['passed'])),physical_reference=reference,completed=completed)
 
 if __name__=='__main__':

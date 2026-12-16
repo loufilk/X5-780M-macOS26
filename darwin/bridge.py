@@ -50,6 +50,9 @@ def bridge(work,include,base,archive,views=False,model=False):
                 check(f'Queue rounds {(gfx+compute)//2} timeline {gfx+compute} words {words}' in log and
                       ('target regions remained untouched' in log)!=model and
                       ('CPU model only' in log)==model and 'Windows hardware' not in log,'queue result mismatch')
+            if model:
+                check(re.findall(r'X5 rejected transfer variants (\d+)',log)==['1701','533' if compute else '1525'],
+                      'missing transfer fault coverage')
             if views:
                 check(re.findall(r'X5 pinned grids (\d+)',log)==['2','1']*((gfx+compute)//2),
                       'command and program coverage')
@@ -84,7 +87,7 @@ def bridge(work,include,base,archive,views=False,model=False):
                 'dual':case(queue,{'X5_TEST_SOAK':'1'},129,129,marker(129))}
         if views:
             submits=sum(x['user_fences'] for x in result.values())
-            return dict(hardware=False,programs=2,grids=3*submits//2,modeled_words=8192*submits if model else 0,results=result)
+            return dict(hardware=False,programs=2,grids=3*submits//2,rejected=5460 if model else 0,modeled_words=8192*submits if model else 0,results=result)
         from shaderpack import pack
         pack(tmp)
         plugin=compile_queue(base,include,tmp,env,[f for f in flags if f.startswith(('-fsanitize','-fno-sanitize'))])

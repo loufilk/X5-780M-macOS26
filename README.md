@@ -318,3 +318,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R277](docs/R277.md) Bind a bounded buffer view to the synchronous Windows test callback
 * [R278](docs/R278.md) Check the actual program addresses and all three dispatched transfer grids
 * [R279](docs/R279.md) Model 128-bit loads and stores between pending and retired submissions
+* [R280](docs/R280.md) Reject corrupted transfer IBs and mappings before any modeled store
