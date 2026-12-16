@@ -394,3 +394,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R345](docs/R345.md) Reuse unchanged image descriptors without copying uninitialized storage
 * [R346](docs/R346.md) Enforce a per-function stack budget in both Darwin plugin builds
 * [R347](docs/R347.md) Retry descriptor allocations only on exhausted or fragmented pools
+* [R348](docs/R348.md) Translate exact 3D edge dispatch geometry into AIR region constants

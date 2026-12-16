@@ -22,6 +22,13 @@ static VKAPI_ATTR void VKAPI_CALL test_dispatch(VkCommandBuffer c,uint32_t x,uin
     assert(c && binds && pushes==count+1);
     const uint32_t n[]={x,y,z};
     uint64_t end[3];
+    uint32_t packed[16];
+    assert(x5_air_part(pc,group,variant,n,packed));
+    for(unsigned i=0;i<3;i++){
+        assert(packed[i]==pc[6+i] && packed[4+i]==grid[i]);
+        assert(1+((packed[3]>>(10*i))&1023)==group[i]);
+    }
+    for(unsigned i=7;i<16;i++)assert(!packed[i]);
     for(int d=0;d<3;d++){
         assert(pc[d]==grid[d] && pc[9+d]==((uint64_t)grid[d]+group[d]-1)/group[d]);
         assert(pc[d+3]==(uint64_t)pc[d+6]*group[d]);
@@ -96,6 +103,19 @@ static void group_limits(void){
 static void compute_cases(void){
     group_limits();
     region_cases();
+    uint32_t args[21]={13,15,10,12,12,8,3,2,1,4,3,2,4,6,8,1,3,2,1,1,1};
+    uint32_t result[16],saved[16];
+    assert(x5_air_part(args,args+12,args+15,args+18,result));
+    memcpy(saved,result,sizeof result);
+    for(unsigned i=0;i<21;i++){
+        args[i]^=0x40000000u;
+        assert(!x5_air_part(args,args+12,args+15,args+18,result));
+        assert(!memcmp(result,saved,sizeof saved));
+        args[i]^=0x40000000u;
+    }
+    uint32_t exact[21]={1024,2,1,0,0,0,0,0,0,1,1,1,1024,2,1,1024,2,1,1,1,1};
+    assert(!x5_air_part(exact,exact+12,exact+15,exact+18,result));
+    puts("AIR edge regions validated, 21 field mutations and oversized group refused");
     pvkCmdBindPipeline=test_bind;pvkCmdBindDescriptorSets=test_sets;
     pvkCmdPushConstants=test_push;pvkCmdDispatch=test_dispatch;
     nvk_cmdbuf cb={0};cb.cb=(VkCommandBuffer)&cb;
