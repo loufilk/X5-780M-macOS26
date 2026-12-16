@@ -1,15 +1,16 @@
 #pragma once
 #include <stdint.h>
-typedef struct { int percent,minutes,charging,external,low,thermal,lowPower; } X5Power;
+typedef struct { int percent,minutes,charging,external,low,thermal,lowPower,recovered; } X5Power;
 // Signed -1 means the data source provided no valid reading. The inputs for
 // capacity must use the same unit. Estimated minutes come from IOPS.
 static inline X5Power x5_power(int now,int full,int ac,int charging,int empty,int ready,int thermal,int saver){
-    X5Power p={-1,-1,-1,-1,-1,-1,-1};
+    X5Power p={-1,-1,-1,-1,-1,-1,-1,-1};
     if(thermal>=0 && thermal<=3)p.thermal=thermal;
     if(saver==0 || saver==1)p.lowPower=saver;
     if(full>0 && now>=0 && now<=full){
         p.percent=(int)((100ll*now+full/2)/full);
         p.low=(100ll*now<=10ll*full);
+        p.recovered=(100ll*now>=15ll*full);
     }
     if(ac!=0 && ac!=1)return p;
     p.external=ac;
@@ -27,7 +28,7 @@ static inline unsigned x5_trend(X5Trend *t,X5Power p){
     if(!t)return 0;
     unsigned flags=0;
     if(p.percent>=0 && p.percent<=100){
-        int low=p.low==1 || (t->low && p.percent<15);
+        int low=p.low==1 || (t->low && p.recovered!=1);
         if(low!=t->low)flags|=low?1:2;
         t->low=low;
     }
@@ -41,6 +42,18 @@ static inline unsigned x5_trend(X5Trend *t,X5Power p){
         t->valid=1;t->ac=p.external;
     }
     return flags;
+}
+// Difference between continuous and active elapsed time, in milliseconds.
+// Return -1 on counter reversal, overflow or excessive sampling latency.
+typedef struct { uint64_t continuous,active,span; } X5ClockPair;
+static inline int64_t x5_suspended_ms(X5ClockPair a,X5ClockPair b){
+    if(!a.continuous || b.continuous<a.continuous || b.active<a.active ||
+       a.span>1000000 || b.span>1000000)return -1;
+    uint64_t elapsed=b.continuous-a.continuous,active=b.active-a.active;
+    if(active>elapsed)return active-elapsed<=a.span+b.span?0:-1;
+    uint64_t gap=elapsed-active;
+    if(gap<=a.span+b.span)return 0;
+    return (int64_t)(gap/1000000u);
 }
 #ifdef __cplusplus
 namespace x5 {

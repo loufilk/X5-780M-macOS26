@@ -225,7 +225,19 @@ int main(){
         assert(x5_trend(&trend,x5_power(10,100,0,0,5,0,2,0))==5);
         assert(!x5_trend(&trend,x5_power(-1,100,-1,-1,-1,-1,-1,0)));
         assert(x5_trend(&trend,x5_power(14,100,1,1,5,5,2,0))==16);
+        for(int n=1450;n<1500;n++){
+            auto p=x5_power(n,10000,1,1,5,5,2,0);
+            assert(p.percent==15 && !p.recovered && !x5_trend(&trend,p));
+        }
         assert(x5_trend(&trend,x5_power(15,100,1,1,5,5,1,0))==10);
+        X5ClockPair start{1000000000,900000000,100};
+        assert(x5_suspended_ms(start,{4000000000,1900000000,200})==2000);
+        assert(x5_suspended_ms(start,{4000000000,3900000200,200})==0);
+        assert(x5_suspended_ms(start,{4000000000,3900001000,200})==-1);
+        assert(x5_suspended_ms(start,{4000000000,1900000000,1000001})==-1);
+        assert(x5_suspended_ms(start,{1,1900000000,100})==-1);
+        assert(x5_suspended_ms(start,{4000000000,1,100})==-1);
+        assert(x5_suspended_ms({0,0,0},start)==-1);
     }
     {
         const X5Layout layout{1ull<<32,2ull<<32,256ull<<20,256ull<<20};

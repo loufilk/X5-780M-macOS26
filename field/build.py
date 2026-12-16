@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-TOOLS = {'X5Peer': [], 'X5Sound': ['Foundation','CoreAudio','AVFoundation']}
+TOOLS = {'X5Power': ['Foundation','IOKit'], 'X5Peer': [], 'X5Sound': ['Foundation','CoreAudio','AVFoundation']}
 
 
 def build(sdk, output, name):
@@ -21,7 +21,7 @@ def build(sdk, output, name):
             subprocess.run(args, cwd=folder, check=True, timeout=90)
         run(os.getenv('CC','clang'),'-target','x86_64-apple-macos26.0','-isysroot',sdk,
             '-Wall','-Wextra','-Werror','-O2','-fobjc-arc','-fblocks',
-            '-c',HERE/(name+'.m'),'-o','probe.o')
+            '-c',(HERE.parent if name=='X5Power' else HERE)/(name+'.m'),'-o','probe.o')
         run(os.getenv('LD64','ld64.lld'),'-arch','x86_64','-platform_version','macos','26.0','26.1',
             '-syslibroot',sdk,'-L'+str(sdk/'usr/lib'),'-F'+str(sdk/'System/Library/Frameworks'),
             '-lSystem','-lobjc',*[a for fw in TOOLS[name] for a in ('-framework',fw)],
