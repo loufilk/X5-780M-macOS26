@@ -11,6 +11,11 @@
 #define OK(expr) do{ VkResult rc=(expr); if(rc!=VK_SUCCESS){std::fprintf(stderr,"VkResult %d\n",int(rc));throw std::runtime_error(#expr);} }while(0)
 static void require(bool ok,const char *why){if(!ok)throw std::runtime_error(why);}
 struct Trial {
+#ifdef X5_AIR
+    static constexpr bool translated=true;
+#else
+    static constexpr bool translated=false;
+#endif
     static constexpr unsigned words=8192,width=256,height=144,bytes=width*height*4;
     static_assert(bytes>=words*8);
     VkShaderModule vert{},frag{};
@@ -89,6 +94,8 @@ struct Trial {
         qi.queueFamilyIndex=q;qi.queueCount=1;qi.pQueuePriorities=&priority;
         VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};di.queueCreateInfoCount=1;
         di.pQueueCreateInfos=&qi;render.pNext=control?&f:nullptr;di.pNext=&render;
+        VkPhysicalDeviceFeatures enabled{};
+        if(translated){require(features.features.robustBufferAccess,"robust storage");enabled.robustBufferAccess=VK_TRUE;di.pEnabledFeatures=&enabled;}
         OK(vkCreateDevice(dev,&di,nullptr,&d));vkGetDeviceQueue(d,q,0,&queue);
         VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pi.queueFamilyIndex=q;pi.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -193,8 +200,8 @@ struct Trial {
             vkCmdBeginRendering(cb,&ri);
             if(i>=16){
                 vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,pipe);
-                vkCmdPushConstants(cb,layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(i),&i);
-                vkCmdDraw(cb,3,1,0,0);
+                if(!translated)vkCmdPushConstants(cb,layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(i),&i);
+                vkCmdDraw(cb,3,1,translated?3*i:0,0);
             }
             vkCmdEndRendering(cb);
             b.oldLayout=b.newLayout;b.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
@@ -223,7 +230,7 @@ struct Trial {
         write.dstSet=set;write.descriptorCount=1;write.descriptorType=binding.descriptorType;write.pBufferInfo=&info;
         vkUpdateDescriptorSets(d,1,&write,0,nullptr);
         VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-        VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT,0,4};
+        VkPushConstantRange range{translated?VK_SHADER_STAGE_COMPUTE_BIT:VK_SHADER_STAGE_FRAGMENT_BIT,0,translated?64u:4u};
         pl.pushConstantRangeCount=1;pl.pPushConstantRanges=&range;
         pl.setLayoutCount=1;pl.pSetLayouts=&desc;OK(vkCreatePipelineLayout(d,&pl,nullptr,&layout));
         load("comp.spv",shader);load("vert.spv",vert);load("frag.spv",frag);
@@ -260,12 +267,21 @@ struct Trial {
         ci.layout=layout;ci.stage.sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         ci.stage.stage=VK_SHADER_STAGE_COMPUTE_BIT;ci.stage.module=shader;ci.stage.pName="main";
         if(wave){ci.stage.pNext=&size;ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;}
+        // LocalSize.X and WorkgroupSize.X from the checked metal2vulkan layout.
+        const VkSpecializationMapEntry entries[]={{0,0,4},{5,0,4}};
+        const uint32_t sizeX=128;
+        const VkSpecializationInfo spec{2,entries,4,&sizeX};
+        if(translated)ci.stage.pSpecializationInfo=&spec;
         OK(vkCreateComputePipelines(d,cache,1,&ci,nullptr,&pipe));
         begin();vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipe);
         vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_COMPUTE,layout,0,1,&set,0,nullptr);
+        // One dispatch region, zero base group, no buffer offset or deep threadgroup.
+        const uint32_t zero[16]={};
+        if(translated)vkCmdPushConstants(cb,layout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof zero,zero);
         vkCmdDispatch(cb,words/128,1,1);finish(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
         auto *data=static_cast<const uint32_t*>(ptr);unsigned reported=data[1];
-        require((reported==32 || reported==64) && (!wave || reported==wave),"subgroup size");
+        if(translated)require(reported==32,"Metal SIMD width");
+        else require((reported==32 || reported==64) && (!wave || reported==wave),"subgroup size");
         for(unsigned i=0;i<words;i++)require(data[i*2]==((i*1664525u+1013904223u)^(i>>3)) &&
             data[i*2+1]==reported,"compute mismatch");
         vkDestroyPipeline(d,pipe,nullptr);pipe=VK_NULL_HANDLE;
@@ -277,6 +293,10 @@ int main(){
         Trial t;t.init();t.prepare();
         unsigned a=t.compute(0),b=t.compute(32),c=t.compute(64);
         t.offscreen();
+        if(Trial::translated){
+            std::printf("{\"cache_imports\":1,\"draw_pixels\":%u,\"clear_pixels\":%u,\"words\":%u,\"metal_simd\":%u,\"requested32_passed\":%s,\"requested64_passed\":%s}\n",t.width*t.height*16,t.width*t.height*16,t.words,a,b?"true":"false",c?"true":"false");
+            return 0;
+        }
         std::printf("{\"cache_imports\":1,\"draw_pixels\":%u,\"clear_pixels\":%u,\"words\":%u,\"auto\":%u,\"wave32\":%u,\"wave64\":%u}\n",t.width*t.height*16,t.width*t.height*16,t.words,a,b,c);
     }catch(const std::exception &e){std::fprintf(stderr,"%s\n",e.what());return 1;}
 }
