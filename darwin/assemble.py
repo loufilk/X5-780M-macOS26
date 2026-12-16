@@ -31,7 +31,8 @@ def assemble(work,base,sdk,include,dest,archive=None,metal=False,translated=Fals
                 '-lSystem','-framework','CoreFoundation','-framework','IOKit','-adhoc_codesign',
                 *extra,'-lobjc',*[x for fw in frameworks for x in ('-framework',fw)],obj,'-o',dst.relative_to(tmp).as_posix())
         cc=[env.get('CC','clang'),'-target','x86_64-apple-macos26.0','-isysroot',sdk,'-fblocks','-fobjc-arc','-Werror']
-        run(*cc,'-msse4.1','-O1','-I'+str(include),'-c',tmp/'src/nmplugin/NVMTLDevice.m','-o','plugin.o')
+        run(*cc,'-msse4.1','-O1',*reproduce_metal.STACK_FLAGS,'-I'+str(include),'-c',tmp/'src/nmplugin/NVMTLDevice.m','-o','plugin.o')
+        reproduce_metal.frame_report(tmp/'plugin.su')
         selectors=metal_symbols.inspect(run('llvm-nm','plugin.o'))
         check(selectors==json.loads((ROOT/'validation.json').read_text())['checks']['selectors'],'Metal selectors')
         link('plugin.o',plugin,['Foundation','IOSurface','Metal'],'-bundle')

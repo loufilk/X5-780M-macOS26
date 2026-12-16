@@ -392,3 +392,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R343](docs/R343.md) Replay descriptor writes and copies across the full storage band
 * [R344](docs/R344.md) Move descriptor staging off worker stacks and reuse it per command buffer
 * [R345](docs/R345.md) Reuse unchanged image descriptors without copying uninitialized storage
+* [R346](docs/R346.md) Enforce a per-function stack budget in both Darwin plugin builds
