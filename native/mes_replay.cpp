@@ -27,7 +27,14 @@ int main(int argc,char **argv){
         g.fbAperLen=saved;
     }
     test.fault=argc<2?0:unsigned(atoi(argv[1]));
-    assert(test.fault<=36);
+    assert(test.fault<=44);
+    if(test.fault>=37){
+        const auto before=test.vramReads;
+        assert(startMes(test)==1 && !test.closed && !g.gpuReady());
+        assert(!test.registers && !test.packets && !test.writes && test.vramReads==before);
+        puts("MES failure contained at service discovery");
+        return 0;
+    }
     if(test.fault>=33){
         assert(startMes(test)==4 && test.closed==1 && !g.gpuReady());
         assert(test.probes==(test.fault-33)%2 && test.adoptions==test.probes);

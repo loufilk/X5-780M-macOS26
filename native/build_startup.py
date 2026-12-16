@@ -50,7 +50,7 @@ def link(base, sdk, dest, name):
         need = {"_IOServiceGetMatchingServices", "_IOServiceOpen", "_IOConnectCallMethod",
                 "_IORegistryEntryGetRegistryEntryID", "_geteuid", "_IOServiceClose"}
         if name=="X5Mes":
-            need={"_IOServiceGetMatchingService","_IOServiceOpen","_IOServiceClose",
+            need={"_IOServiceGetMatchingServices","_IOIteratorIsValid","_IOServiceOpen","_IOServiceClose",
                   "_IOConnectCallMethod","_IOConnectCallScalarMethod"}
             if b"sdmasys" in exe.read_bytes() or b"MESBOOT_MC" in exe.read_bytes():
                 raise ValueError("development dispatcher present in paired tool")

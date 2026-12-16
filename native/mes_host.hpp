@@ -125,6 +125,7 @@ struct MesHost {
         for(unsigned i=0;i<960;i++)assert(v.at(0x2570000+4*i)==v.at(0x2576000+4*i));
     }
 };
+extern "C" { unsigned x5_lookup_case=0,x5_objects=0; }
 static MesHost *activeHost=nullptr;
 extern "C" int IOConnectCallScalarMethod(unsigned conn,unsigned sel,const uint64_t *in,unsigned n,
                                            uint64_t *out,unsigned *size){
@@ -185,7 +186,9 @@ static int startMes(MesHost &host){
     char *bad[]={app,other,confirm,nullptr};
     assert(x5_mes_entry(1,args)==2 && x5_mes_entry(2,args)==2 && x5_mes_entry(3,bad)==2);
     assert(!host.closed && !host.writes);
+    x5_lookup_case=host.fault;
     int result=x5_mes_entry(3,args);
+    assert(!x5_objects);
     activeHost=nullptr;
     return result;
 }
