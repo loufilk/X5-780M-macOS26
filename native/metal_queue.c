@@ -92,7 +92,7 @@ static uint64_t clock_gettime_nsec_np(int which){
 #endif
 #include "MetalSubmit.inc"
 #ifdef X5_UNIT
-enum Fault {OK,ENCODE,SKIPPED,OPEN_PASS,MAIN_END,END_LOST,CREATE,FENCE_EMPTY,FENCE_LOST,PRE_ERROR,PRE_SKIPPED,PRE_PASS,PRE_END,SUBMIT,LATE,STALL,LOST,NO_WITNESS};
+enum Fault {OK,ENCODE,SKIPPED,OPEN_PASS,MAIN_END,END_LOST,CREATE,FENCE_EMPTY,FENCE_LOST,PRE_ERROR,PRE_SKIPPED,PRE_PASS,PRE_END,SUBMIT,LATE,STALL,LOST,NO_WITNESS,POOL_EMPTY,CMD_EMPTY,CREATE_LOST,CMD_LOST,BEGIN_LOST};
 static enum Fault fault;
 static unsigned destroyed,published,dropped,waits;
 static const VkCommandBuffer primary=(VkCommandBuffer)(uintptr_t)1;

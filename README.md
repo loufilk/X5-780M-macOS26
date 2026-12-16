@@ -274,3 +274,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R233](docs/R233.md) Reject incomplete Metal draw and upload batches before submission
 * [R234](docs/R234.md) Stop Metal queue publication on lost or missing fences
 * [R235](docs/R235.md) Claim Metal fence completion once across concurrent callers
+* [R236](docs/R236.md) Validate every fallback texture setup handle and device-loss result

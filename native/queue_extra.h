@@ -6,18 +6,24 @@ static unsigned pool_freed,cleared,bound;
 static int allocate_fail;
 static VkCommandPool fake_pool=(VkCommandPool)(uintptr_t)71;
 static VkResult VKAPI_CALL pool_make(VkDevice d,const VkCommandPoolCreateInfo *ci,const VkAllocationCallbacks *a,VkCommandPool *p){
-    assert(d==g_dev && !a && !ci->queueFamilyIndex);*p=fake_pool;return VK_SUCCESS;
+    assert(d==g_dev && !a && !ci->queueFamilyIndex);
+    if(fault==POOL_EMPTY)return VK_SUCCESS;
+    if(fault==CREATE_LOST)return VK_ERROR_DEVICE_LOST;
+    *p=fake_pool;return VK_SUCCESS;
 }
 static void VKAPI_CALL pool_free(VkDevice d,VkCommandPool p,const VkAllocationCallbacks *a){
     assert(d==g_dev && !a && p==fake_pool);++pool_freed;
 }
 static VkResult VKAPI_CALL allocate(VkDevice d,const VkCommandBufferAllocateInfo *ai,VkCommandBuffer *cb){
     assert(d==g_dev && ai->commandPool==fake_pool && ai->commandBufferCount==1);
+    if(fault==CMD_EMPTY)return VK_SUCCESS;
+    if(fault==CMD_LOST)return VK_ERROR_DEVICE_LOST;
     if(allocate_fail)return VK_ERROR_OUT_OF_HOST_MEMORY;
     *cb=primary;return VK_SUCCESS;
 }
 static VkResult VKAPI_CALL start(VkCommandBuffer cb,const VkCommandBufferBeginInfo *bi){
-    assert(cb==primary && bi->sType==VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO);return VK_SUCCESS;
+    assert(cb==primary && bi->sType==VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO);
+    return fault==BEGIN_LOST?VK_ERROR_DEVICE_LOST:VK_SUCCESS;
 }
 static void VKAPI_CALL clear_image(VkCommandBuffer cb,VkImage img,VkImageLayout layout,const VkClearColorValue *color,
                                     uint32_t n,const VkImageSubresourceRange *ranges){
@@ -50,8 +56,9 @@ static void auxiliary(void){
     pvkQueueSubmit=aux_submit;pvkQueueBindSparse=bind_call;pvkCmdPipelineBarrier=image_barrier;
     g_dummyImg.img=g_dummyImg.view=(void *)(uintptr_t)5;
     g_dummyStex.img=g_dummyStex.view=(void *)(uintptr_t)6;
-    for(unsigned i=0;i<7;i++){
-        const enum Fault cases[]={OK,CREATE,MAIN_END,SUBMIT,LOST,STALL,ENCODE};
+    for(unsigned i=0;i<15;i++){
+        const enum Fault cases[]={OK,CREATE,MAIN_END,SUBMIT,LOST,STALL,ENCODE,
+            POOL_EMPTY,CMD_EMPTY,CREATE_LOST,CMD_LOST,BEGIN_LOST,END_LOST,FENCE_EMPTY,FENCE_LOST};
         fault=cases[i];allocate_fail=fault==ENCODE;
         g_dummyImg.layout=g_dummyStex.layout=0;
         g_state=1;pool_freed=destroyed=cleared=waits=0;
@@ -62,7 +69,12 @@ static void auxiliary(void){
         }else{
             assert(status && !g_dummyImg.layout && !g_dummyStex.layout && !destroyed);
             int submitted=fault==SUBMIT || fault==LOST || fault==STALL;
-            assert(pool_freed==(unsigned)!submitted && (g_state==-1)==submitted);
+            int lost=fault==CREATE_LOST || fault==CMD_LOST || fault==BEGIN_LOST || fault==END_LOST || fault==FENCE_LOST;
+            assert(pool_freed==(unsigned)(!submitted && fault!=POOL_EMPTY && fault!=CREATE_LOST));
+            assert((g_state==-1)==(submitted || lost));
+            if(!submitted)assert(!waits);
+            if(fault==POOL_EMPTY || fault==CMD_EMPTY || fault==CREATE_LOST || fault==CMD_LOST || fault==BEGIN_LOST)
+                assert(!cleared);
         }
     }
     for(unsigned i=0;i<5;i++){
@@ -74,5 +86,5 @@ static void auxiliary(void){
         else if(fault==CREATE)assert(result==-1 && !destroyed && g_state==1);
         else assert(result==-2 && g_state==-1 && !destroyed);
     }
-    puts("Seven fallback image and five sparse binding cases passed");
+    puts("Fifteen fallback image and five sparse binding cases passed");
 }
