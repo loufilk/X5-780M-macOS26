@@ -287,3 +287,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R246](docs/R246.md) Route viewport, graphics pipeline and scissors through the NVMTL encoder
 * [R247](docs/R247.md) Execute the plugin draw encoder on the Windows Phoenix control
 * [R248](docs/R248.md) Execute NVMTL image transitions and readback on the 780M control
+* [R249](docs/R249.md) Check actual array and volume Vulkan records from both Metal blit encoders

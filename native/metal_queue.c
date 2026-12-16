@@ -13,12 +13,17 @@
 typedef uint32_t mach_port_t;
 #include "nvmtl_vk.h"
 #include "X5Budget.h"
+#include "X5Metal.h"
 #include "MetalTypes.inc"
 #define NVMTL_WSEQ_BLIND 0xffffffffu
 #define F(name) static PFN_vk##name pvk##name
 F(QueueBindSparse);F(QueueSubmit);F(EndCommandBuffer);F(CreateFence);F(DestroyFence);F(WaitForFences);
 F(CmdWriteTimestamp);F(CmdPipelineBarrier);F(GetQueryPoolResults);F(DestroyQueryPool);
 #undef F
+static PFN_vkCmdCopyImageToBuffer pvkCmdCopyImageToBuffer;
+static PFN_vkCmdCopyBufferToImage pvkCmdCopyBufferToImage;
+static int g_sample_locations;
+#include "Transfers.inc"
 static VkDevice g_dev;
 static VkQueue g_queue;
 static VkPhysicalDeviceLimits g_lim;
@@ -199,6 +204,7 @@ static void exercise(enum Fault mode){
         assert(nvmtl_vk_submit_begin_at(&cb,&pending,"after-fault")==-2 && published==1);
     }
 }
+#include "transfer_cases.h"
 #include "queue_extra.h"
 #include "command_pool.h"
 #include "AsyncFinish.inc"
@@ -224,6 +230,7 @@ int main(void){
     assert(g_cmd_submitted==5 && g_pre_fail==4 && g_cmd_abandoned==12);
     compete();
     async_case(OK);async_case(LOST);async_case(STALL);
+    transfer_cases();
     auxiliary();
     queue_race();
     refusal_cases();
@@ -246,9 +253,6 @@ static PFN_vkCmdSetStencilReference pvkCmdSetStencilReference;
 static PFN_vkCmdSetStencilWriteMask pvkCmdSetStencilWriteMask;
 static PFN_vkCmdSetDepthWriteEnable pvkCmdSetDepthWriteEnable;
 #include "Graphics.inc"
-static PFN_vkCmdCopyImageToBuffer pvkCmdCopyImageToBuffer;
-static int g_sample_locations;
-#include "Transfers.inc"
 static X5Commands latest;
 static X5Commands counts(void){
     X5Commands a={0};
