@@ -31,7 +31,7 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
         run('native/registry_replay',markers=['Eight connection, identity','299 corrupt or ambiguous states'])
         run('native/proxy_replay',[base],['12 same-parent','512 active calls','128 closing threads'])
         run('native/pci_replay',[base],['PSP and page table holds','22 PM transitions','2 PCI service starts, 59 rejected','balanced mappings and locks'])
-        run('native/replay',[base,archive],['48 hardware writes 0','Eight VMIDs','42 command failures'])
+        run('native/replay',[base,archive],['49 hardware writes 0','11 connection fields and 8 rejected binding queries','Eight VMIDs','42 command failures'])
         run('native/mes_replay',[base,archive],['77731 words, 367 uploads','fault cases passed 50','X5 verified firmware 439 calls'])
         run('native/ring_replay',[base,archive],['260 direct submissions','1064960 dwords','all 78 dispatch','20 malformed allocations','3 descriptor faults rolled back','768 Phoenix BO releases','128 matched host prepares','13 descriptor lookups'])
         run('native/ring_replay',[base,archive,darwin/'mesa'],['260 IBs, 1064960 dwords, 919 calls','Mesa allocator and mapping lifecycle balanced','hardware=false'])

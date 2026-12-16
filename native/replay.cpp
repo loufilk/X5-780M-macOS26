@@ -13,6 +13,7 @@
 #include "PhxRange.h"
 #include "X5Boot.hpp"
 #include "X5Progress.h"
+#include "X5Binding.h"
 #include "X5MesOwner.hpp"
 #include "X5Queues.hpp"
 #include "PhxGpuQueue.h"
@@ -79,6 +80,10 @@ struct PhxBringup {
     uint64_t gSeq=0,x5Last[2]{};
     bool x5DmaSeen=false,queuePublished=false,hangCall=true,vmFaulted=false;
     phx_topology x5Topology{};
+    uint64_t serviceID=1001,parentID=1004;
+    uint64_t getRegistryEntryID(){return serviceID;}
+    uint64_t x5ParentID(){return x5Mes.state()==X5_COMPLETE?parentID:0;}
+    const phx_topology *capturedTopology()const{return gpuReady()?&x5Topology:nullptr;}
     Memory db{4096};
     Memory *doorbellMap=&db;
     IOLock gpu;
@@ -383,6 +388,30 @@ int main(){
         adopt(g,0);adopt(g,1);
         assert(g.vmidAlloc()==1);
         IOAccelPhxNativeClient c(g);
+        {
+            IOExternalMethodArguments a{};
+            uint64_t token=X5_BIND_V1,info[X5_BIND_LEN]{},same[X5_BIND_LEN]{};
+            a.scalarInputCount=1;a.scalarInput=&token;a.scalarOutput=info;a.scalarOutputCount=X5_BIND_LEN;
+            assert(!c.doX5Binding(&a) && x5_binding_valid(info) && info[X5_B_PARENT]==1004 &&
+                   info[X5_B_SERVICE]==1001 && info[X5_B_RB]==13);
+            memcpy(same,info,sizeof same);
+            for(unsigned j=0;j<X5_BIND_LEN;j++){
+                same[j]^=1;assert(!x5_binding_same(info,same));same[j]^=1;
+            }
+            auto held=[&]{
+                memset(info,0,sizeof info);assert(c.doX5Binding(&a)!=kIOReturnSuccess);
+                for(auto v:info)assert(!v);
+            };
+            --a.scalarOutputCount;held();++a.scalarOutputCount;
+            ++token;held();--token;
+            c.hello=false;held();c.hello=true;
+            c.closing=true;held();c.closing=false;
+            ++c.x5Opened;held();--c.x5Opened;
+            g.parentID=0;held();g.parentID=g.serviceID;held();g.parentID=1004;
+            g.x5Topology.subdevice^=1;held();g.x5Topology.subdevice^=1;
+            assert(!c.doX5Binding(&a) && x5_binding_same(info,same));
+            if(!which)puts("11 connection fields and 8 rejected binding queries");
+        }
         uint64_t va=0x20000,word=0,out[3]={91,92,93};
         uint32_t dw=4;
         auto seq=post(g,which,&va,&dw,1);

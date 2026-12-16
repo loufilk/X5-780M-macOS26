@@ -61,6 +61,7 @@ struct RingHost {
         switch(op){
         case PHXN_SEL_HELLO:return c.doHello(&a);
         case X5_SEL_LAYOUT:return c.doX5Layout(&a);
+        case X5_SEL_BINDING:return c.doX5Binding(&a);
         case X5_SEL_PROGRESS:return c.doX5Progress(&a);
         case PHXN_SEL_CTX:return c.doCtx(&a);
         case PHXN_SEL_BOCREATE:{
