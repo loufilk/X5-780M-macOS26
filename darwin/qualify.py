@@ -135,10 +135,15 @@ def qualify(base,archive,include,darwin,fixture,runtime,hardware=False):
                   crossed['crossed']==[dict(producer=e,indirect=24,bytes=3326976,grid_sha256=list(digests()))
                                        for e in ('graphics','compute')],'indirect relay readback')
             reference=dict(driver='Windows Vulkan',edges=physical,relay=crossed,planes=dict(cases=4,bytes=4437,preserved=61099,nvmtl_uploads=12,nvmtl_readbacks=12),plugin_regions=capture['plugin_regions'],plugin_pools=capture['plugin_pools'],plugin_submits=70,soak_words=2113536,per_mode=capture['result'])
-        return dict(schema=2,macos_executed=False,metal_tools=tools,isa=isa,driver=driver['sha256'],plugin=pair['plugin']['sha256'],
+        report=dict(schema=2,macos_executed=False,metal_tools=tools,isa=isa,driver=driver['sha256'],plugin=pair['plugin']['sha256'],
                     exports=driver['exports'],metal_entries=sum(pair['dispatch']['by_scope'].values()),
-                    mock=dict(edges=grids,relay=relay,transfer=transfer,model=model,totals=totals,routes=routes,plugin_pools=bridge['plugin_pools'],plugin_submits=70,aco_records=len(shader['aco']),
+                    mock=dict(hardware=False,edges=grids,relay=relay,transfer=transfer,model=model,totals=totals,routes=routes,plugin_pools=bridge['plugin_pools'],plugin_submits=70,aco_records=len(shader['aco']),
                               fixture_cases=len(vk['passed'])),physical_reference=reference,completed=completed)
+        import queue_totals
+        mock=report['mock']
+        mock['combined']=queue_totals.totals(mock)
+        mock['accounting_rejections']=queue_totals.test(mock)
+        return report
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)

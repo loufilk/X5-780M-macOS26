@@ -1,0 +1,576 @@
+{
+  "schema": 2,
+  "macos_executed": false,
+  "metal_tools": {
+    "compiler": "Apple metal version 32023.850 (metalfe-custom-windows)",
+    "source": "3e73e8ae41fe1fcef4b18eadf93e0cd0c280cdd445c4ab977f7ae2b2908c3db2",
+    "metallib": "ae0fa012a5b0917ebcfee17a5c5d467e94c8f0dea7c62d45c58e033abc6eab58",
+    "air": "269c685ee2e56e59c55191d71c121748029f17b89ac083a676277cab278586ad",
+    "compilations": 3,
+    "platform": "macos 26.0",
+    "amd_targets": [
+      "amdgpu_gfx1010",
+      "amdgpu_gfx1010_nsgc",
+      "amdgpu_gfx1011",
+      "amdgpu_gfx1012",
+      "amdgpu_gfx1030",
+      "amdgpu_gfx1032",
+      "amdgpu_gfx802",
+      "amdgpu_gfx803",
+      "amdgpu_gfx900",
+      "amdgpu_gfx904",
+      "amdgpu_gfx906"
+    ],
+    "gfx1103": "unknown",
+    "native_gpu_execution": false
+  },
+  "isa": {
+    "target": "gfx1103",
+    "mutations_rejected": 117,
+    "compiler_records": 12,
+    "matched_pipeline_records": 7,
+    "distinct_programs": 9,
+    "executed": false,
+    "pipeline_bytes": 1404,
+    "pipeline_instructions": 261,
+    "pipeline_reencoding_differences": 4,
+    "programs": [
+      {
+        "stage": "CS",
+        "wave": 32,
+        "bytes": 108,
+        "sha256": "0330f86c9f302ca6a5052b4cd51cf11a22b1e4c6e813d71ac7f7f6582fed26ab",
+        "instructions": 19,
+        "reencoding_differences": []
+      },
+      {
+        "stage": "CS",
+        "wave": 64,
+        "bytes": 108,
+        "sha256": "b34d4c816b0b94b9dbdcd5a3c7d371cf64ffc5aa6e103230b50364919e9df26c",
+        "instructions": 20,
+        "reencoding_differences": []
+      },
+      {
+        "stage": "CS",
+        "wave": 64,
+        "bytes": 108,
+        "sha256": "4ed949a32a894a3acb97d8748af2868a67f7a1a2267a276ac22437d8660901f3",
+        "instructions": 20,
+        "reencoding_differences": []
+      },
+      {
+        "stage": "FS",
+        "wave": 64,
+        "bytes": 28,
+        "sha256": "ce11bb74b21d2c473355de0de01e041e7bdda4dcd6678789143eb469b4d57ddd",
+        "instructions": 4,
+        "reencoding_differences": []
+      },
+      {
+        "stage": "FS",
+        "wave": 64,
+        "bytes": 140,
+        "sha256": "dfc592a9e3638175a29d2e87ebd58127bc77d0b320b30384deada5407e8f87b6",
+        "instructions": 27,
+        "reencoding_differences": []
+      },
+      {
+        "stage": "FS",
+        "wave": 64,
+        "bytes": 276,
+        "sha256": "2a48fb3c77ecd95b978a136a9737b63896eefe33d567dc54307cff9a61653c81",
+        "instructions": 49,
+        "reencoding_differences": [
+          {
+            "op": "v_fma_mixhi_f16",
+            "offset": 228,
+            "original": "3b808081",
+            "rendered": "00008081"
+          },
+          {
+            "op": "v_fma_mixlo_f16",
+            "offset": 240,
+            "original": "3b808081",
+            "rendered": "00008081"
+          }
+        ]
+      },
+      {
+        "stage": "VS",
+        "wave": 64,
+        "bytes": 256,
+        "sha256": "36b48e56818a5ebcf19c7decad19ec925833c12c3e7ff9c7e7f1f902ccba758e",
+        "instructions": 53,
+        "reencoding_differences": []
+      },
+      {
+        "stage": "VS",
+        "wave": 64,
+        "bytes": 264,
+        "sha256": "4fbcbd3e54fbe4d1362e24264d3f9d4cab91ed0f459b263a7ae55a08140bead3",
+        "instructions": 52,
+        "reencoding_differences": []
+      },
+      {
+        "stage": "VS",
+        "wave": 64,
+        "bytes": 116,
+        "sha256": "f9e2c497401ee73f40836c76bdd553d7d6ff9ad6084aa3e9d269048cfa19bab5",
+        "instructions": 23,
+        "reencoding_differences": []
+      }
+    ]
+  },
+  "driver": "3f59e9e03fb4f81f3475d88b24e87e6210e8a6560a4f71cc5c62c8e01d5b3abc",
+  "plugin": "99fe222c5edf70e6537c94a891e93ae0f59dd1b88fdb3a89cba9cae19179ed1c",
+  "exports": 23,
+  "metal_entries": 108,
+  "mock": {
+    "hardware": false,
+    "edges": {
+      "hardware": false,
+      "untouched": true,
+      "edge": "2f31a05f76172869ba85fd1a7a6472a274e449fa53a2ce5ba7131d5a28d81f38",
+      "submits": 12,
+      "dispatches": 156,
+      "positions": 19282,
+      "programs": 21,
+      "bindings": 48,
+      "rejected": 3072,
+      "results": {
+        "common": {
+          "graphics": 6,
+          "compute": 0,
+          "waits": 6,
+          "maps": 11,
+          "pages": 12,
+          "writes": 622,
+          "ibs": 12,
+          "user_fences": 6
+        },
+        "dedicated": {
+          "graphics": 0,
+          "compute": 6,
+          "waits": 6,
+          "maps": 10,
+          "pages": 12,
+          "writes": 622,
+          "ibs": 12,
+          "user_fences": 6
+        }
+      }
+    },
+    "relay": {
+      "hardware": false,
+      "untouched": true,
+      "edge": "2f31a05f76172869ba85fd1a7a6472a274e449fa53a2ce5ba7131d5a28d81f38",
+      "relay": "d5d585f4a21604cfa3b8c95e296e4cb0434c636b1e71096188f843163afc81c4",
+      "submits": 24,
+      "indirect": 48,
+      "bindings": 60,
+      "rejected": 1920,
+      "results": {
+        "graphics": {
+          "bindings": 30,
+          "rejected": 936,
+          "graphics": 6,
+          "compute": 6,
+          "waits": 12,
+          "maps": 16,
+          "pages": 24,
+          "writes": 622,
+          "ibs": 24,
+          "user_fences": 12
+        },
+        "compute": {
+          "bindings": 30,
+          "rejected": 984,
+          "graphics": 6,
+          "compute": 6,
+          "waits": 12,
+          "maps": 16,
+          "pages": 24,
+          "writes": 622,
+          "ibs": 24,
+          "user_fences": 12
+        }
+      }
+    },
+    "transfer": {
+      "hardware": false,
+      "profiles": 2,
+      "rejected": 92,
+      "programs": {
+        "copy": {
+          "stage": "CS",
+          "wave": 64,
+          "bytes": 44,
+          "sha256": "cc78e78254cc0eb7ed8189d6efb0d3c2ebec7ac1682bb9f5bd21f8a78cd40591",
+          "instructions": 8,
+          "reencoding_differences": []
+        },
+        "fill": {
+          "stage": "CS",
+          "wave": 64,
+          "bytes": 48,
+          "sha256": "e07c35d9510ff30d904cc4ac7287f636017d463fd23bc0b975b5378f76e5aa4e",
+          "instructions": 10,
+          "reencoding_differences": []
+        }
+      }
+    },
+    "model": {
+      "hardware": false,
+      "programs": 2,
+      "grids": 390,
+      "rejected": 5460,
+      "modeled_words": 2129920,
+      "results": {
+        "single": {
+          "graphics": 2,
+          "compute": 0,
+          "waits": 1,
+          "maps": 11,
+          "pages": 4,
+          "writes": 622,
+          "ibs": 4,
+          "user_fences": 2
+        },
+        "dual": {
+          "graphics": 129,
+          "compute": 129,
+          "waits": 258,
+          "maps": 15,
+          "pages": 516,
+          "writes": 622,
+          "ibs": 516,
+          "user_fences": 258
+        }
+      }
+    },
+    "totals": {
+      "graphics": 198,
+      "compute": 132,
+      "ibs": 660,
+      "user_fences": 330,
+      "waits": 329,
+      "maps": 55,
+      "pages": 660
+    },
+    "routes": {
+      "single": {
+        "graphics": 2,
+        "compute": 0,
+        "waits": 1,
+        "maps": 11,
+        "pages": 4,
+        "writes": 622,
+        "ibs": 4,
+        "user_fences": 2
+      },
+      "dual": {
+        "graphics": 129,
+        "compute": 129,
+        "waits": 258,
+        "maps": 15,
+        "pages": 516,
+        "writes": 622,
+        "ibs": 516,
+        "user_fences": 258
+      },
+      "render": {
+        "graphics": 35,
+        "compute": 0,
+        "waits": 35,
+        "maps": 13,
+        "pages": 70,
+        "writes": 622,
+        "ibs": 70,
+        "user_fences": 35
+      },
+      "dedicated": {
+        "graphics": 32,
+        "compute": 3,
+        "waits": 35,
+        "maps": 16,
+        "pages": 70,
+        "writes": 622,
+        "ibs": 70,
+        "user_fences": 35
+      }
+    },
+    "plugin_pools": {
+      "allocated_buffers": 70,
+      "pool_reuses": 67,
+      "pools_destroyed": 3
+    },
+    "plugin_submits": 70,
+    "aco_records": 7,
+    "fixture_cases": 13,
+    "combined": {
+      "graphics": 216,
+      "compute": 150,
+      "ibs": 732,
+      "user_fences": 366,
+      "pages": 732,
+      "submissions": 366,
+      "hardware": false
+    },
+    "accounting_rejections": 245
+  },
+  "physical_reference": {
+    "driver": "Windows Vulkan",
+    "edges": {
+      "backend": "Windows Vulkan",
+      "macos_executed": false,
+      "spv": "2f31a05f76172869ba85fd1a7a6472a274e449fa53a2ce5ba7131d5a28d81f38",
+      "direct": [
+        {
+          "grids": 6,
+          "variants": 24,
+          "dispatches": 24,
+          "positions": 9641,
+          "bytes": 3326976,
+          "dedicated": false,
+          "grid_sha256": [
+            "14a32feb7b8b084c63982488c5d2821373d956b8985181c8c6cd7f401515a9ea",
+            "b2d08845838f9e6e13cbd8604af4f8a83cd58e71e362249041063723fe1d29fe",
+            "e8956ef33c144f127490ab8781ce4d07ecdc112b230b629f5937a1fabb7c467b",
+            "977d459b95bf95fe40a4e37b43f4ad9784731ea30eda2f64cf65e09f6ca7ca01",
+            "bebccd6d5b1ef3e0092e7ad467f0a7bd11b6fd5ca87e66a7f7b53285ba8715ea",
+            "170d0d073e47f1827b7a76f378d51790ac867c5675a1edd36300286f2706afea"
+          ]
+        },
+        {
+          "grids": 6,
+          "variants": 24,
+          "dispatches": 24,
+          "positions": 9641,
+          "bytes": 3326976,
+          "dedicated": true,
+          "grid_sha256": [
+            "14a32feb7b8b084c63982488c5d2821373d956b8985181c8c6cd7f401515a9ea",
+            "b2d08845838f9e6e13cbd8604af4f8a83cd58e71e362249041063723fe1d29fe",
+            "e8956ef33c144f127490ab8781ce4d07ecdc112b230b629f5937a1fabb7c467b",
+            "977d459b95bf95fe40a4e37b43f4ad9784731ea30eda2f64cf65e09f6ca7ca01",
+            "bebccd6d5b1ef3e0092e7ad467f0a7bd11b6fd5ca87e66a7f7b53285ba8715ea",
+            "170d0d073e47f1827b7a76f378d51790ac867c5675a1edd36300286f2706afea"
+          ]
+        }
+      ],
+      "plugin": [
+        {
+          "grids": 6,
+          "variants": 24,
+          "dispatches": 78,
+          "positions": 9641,
+          "bytes": 3326976,
+          "dedicated": false,
+          "grid_sha256": [
+            "14a32feb7b8b084c63982488c5d2821373d956b8985181c8c6cd7f401515a9ea",
+            "b2d08845838f9e6e13cbd8604af4f8a83cd58e71e362249041063723fe1d29fe",
+            "e8956ef33c144f127490ab8781ce4d07ecdc112b230b629f5937a1fabb7c467b",
+            "977d459b95bf95fe40a4e37b43f4ad9784731ea30eda2f64cf65e09f6ca7ca01",
+            "bebccd6d5b1ef3e0092e7ad467f0a7bd11b6fd5ca87e66a7f7b53285ba8715ea",
+            "170d0d073e47f1827b7a76f378d51790ac867c5675a1edd36300286f2706afea"
+          ]
+        },
+        {
+          "grids": 6,
+          "variants": 24,
+          "dispatches": 78,
+          "positions": 9641,
+          "bytes": 3326976,
+          "dedicated": true,
+          "grid_sha256": [
+            "14a32feb7b8b084c63982488c5d2821373d956b8985181c8c6cd7f401515a9ea",
+            "b2d08845838f9e6e13cbd8604af4f8a83cd58e71e362249041063723fe1d29fe",
+            "e8956ef33c144f127490ab8781ce4d07ecdc112b230b629f5937a1fabb7c467b",
+            "977d459b95bf95fe40a4e37b43f4ad9784731ea30eda2f64cf65e09f6ca7ca01",
+            "bebccd6d5b1ef3e0092e7ad467f0a7bd11b6fd5ca87e66a7f7b53285ba8715ea",
+            "170d0d073e47f1827b7a76f378d51790ac867c5675a1edd36300286f2706afea"
+          ]
+        }
+      ]
+    },
+    "relay": {
+      "uniform": [
+        {
+          "engine": "graphics",
+          "indirect": 6,
+          "records": 48,
+          "positions": 5079,
+          "bytes": 3326976,
+          "grid_sha256": [
+            "c498ec9a5715255a5875a1f99d68444f1d35fd2dd6afc5fab6006a61dd4a91d7",
+            "aba7f4891368eec8376def2b361e7045fa80d6c5aaaf9f557ddfa50c20535dff",
+            "e8956ef33c144f127490ab8781ce4d07ecdc112b230b629f5937a1fabb7c467b",
+            "977d459b95bf95fe40a4e37b43f4ad9784731ea30eda2f64cf65e09f6ca7ca01",
+            "106321f161cf4c3c125a1e33036b4c495bf9ef0239c44bbe8d76c432f776bcc2",
+            "7b02f0b98111bf46c0d68b58f810388cf162414abe844d672811da9ef2b78a63"
+          ]
+        },
+        {
+          "engine": "compute",
+          "indirect": 6,
+          "records": 48,
+          "positions": 5079,
+          "bytes": 3326976,
+          "grid_sha256": [
+            "c498ec9a5715255a5875a1f99d68444f1d35fd2dd6afc5fab6006a61dd4a91d7",
+            "aba7f4891368eec8376def2b361e7045fa80d6c5aaaf9f557ddfa50c20535dff",
+            "e8956ef33c144f127490ab8781ce4d07ecdc112b230b629f5937a1fabb7c467b",
+            "977d459b95bf95fe40a4e37b43f4ad9784731ea30eda2f64cf65e09f6ca7ca01",
+            "106321f161cf4c3c125a1e33036b4c495bf9ef0239c44bbe8d76c432f776bcc2",
+            "7b02f0b98111bf46c0d68b58f810388cf162414abe844d672811da9ef2b78a63"
+          ]
+        }
+      ],
+      "plugin": [
+        {
+          "engine": "graphics",
+          "indirect": 6,
+          "records": 48,
+          "positions": 5079,
+          "bytes": 3326976,
+          "grid_sha256": [
+            "c498ec9a5715255a5875a1f99d68444f1d35fd2dd6afc5fab6006a61dd4a91d7",
+            "aba7f4891368eec8376def2b361e7045fa80d6c5aaaf9f557ddfa50c20535dff",
+            "e8956ef33c144f127490ab8781ce4d07ecdc112b230b629f5937a1fabb7c467b",
+            "977d459b95bf95fe40a4e37b43f4ad9784731ea30eda2f64cf65e09f6ca7ca01",
+            "106321f161cf4c3c125a1e33036b4c495bf9ef0239c44bbe8d76c432f776bcc2",
+            "7b02f0b98111bf46c0d68b58f810388cf162414abe844d672811da9ef2b78a63"
+          ]
+        },
+        {
+          "engine": "compute",
+          "indirect": 6,
+          "records": 48,
+          "positions": 5079,
+          "bytes": 3326976,
+          "grid_sha256": [
+            "c498ec9a5715255a5875a1f99d68444f1d35fd2dd6afc5fab6006a61dd4a91d7",
+            "aba7f4891368eec8376def2b361e7045fa80d6c5aaaf9f557ddfa50c20535dff",
+            "e8956ef33c144f127490ab8781ce4d07ecdc112b230b629f5937a1fabb7c467b",
+            "977d459b95bf95fe40a4e37b43f4ad9784731ea30eda2f64cf65e09f6ca7ca01",
+            "106321f161cf4c3c125a1e33036b4c495bf9ef0239c44bbe8d76c432f776bcc2",
+            "7b02f0b98111bf46c0d68b58f810388cf162414abe844d672811da9ef2b78a63"
+          ]
+        }
+      ],
+      "backend": "Windows AMD Vulkan",
+      "macos_executed": false,
+      "module": "d5d585f4a21604cfa3b8c95e296e4cb0434c636b1e71096188f843163afc81c4",
+      "producer": [
+        {
+          "engine": "graphics",
+          "records": 48,
+          "bytes": 3326976
+        },
+        {
+          "engine": "compute",
+          "records": 48,
+          "bytes": 3326976
+        }
+      ],
+      "crossed": [
+        {
+          "producer": "graphics",
+          "indirect": 24,
+          "bytes": 3326976,
+          "grid_sha256": [
+            "14a32feb7b8b084c63982488c5d2821373d956b8985181c8c6cd7f401515a9ea",
+            "b2d08845838f9e6e13cbd8604af4f8a83cd58e71e362249041063723fe1d29fe",
+            "e8956ef33c144f127490ab8781ce4d07ecdc112b230b629f5937a1fabb7c467b",
+            "977d459b95bf95fe40a4e37b43f4ad9784731ea30eda2f64cf65e09f6ca7ca01",
+            "bebccd6d5b1ef3e0092e7ad467f0a7bd11b6fd5ca87e66a7f7b53285ba8715ea",
+            "170d0d073e47f1827b7a76f378d51790ac867c5675a1edd36300286f2706afea"
+          ]
+        },
+        {
+          "producer": "compute",
+          "indirect": 24,
+          "bytes": 3326976,
+          "grid_sha256": [
+            "14a32feb7b8b084c63982488c5d2821373d956b8985181c8c6cd7f401515a9ea",
+            "b2d08845838f9e6e13cbd8604af4f8a83cd58e71e362249041063723fe1d29fe",
+            "e8956ef33c144f127490ab8781ce4d07ecdc112b230b629f5937a1fabb7c467b",
+            "977d459b95bf95fe40a4e37b43f4ad9784731ea30eda2f64cf65e09f6ca7ca01",
+            "bebccd6d5b1ef3e0092e7ad467f0a7bd11b6fd5ca87e66a7f7b53285ba8715ea",
+            "170d0d073e47f1827b7a76f378d51790ac867c5675a1edd36300286f2706afea"
+          ]
+        }
+      ]
+    },
+    "planes": {
+      "cases": 4,
+      "bytes": 4437,
+      "preserved": 61099,
+      "nvmtl_uploads": 12,
+      "nvmtl_readbacks": 12
+    },
+    "plugin_regions": 32,
+    "plugin_pools": {
+      "allocated_buffers": 70,
+      "pool_reuses": 67,
+      "pools_destroyed": 3
+    },
+    "plugin_submits": 70,
+    "soak_words": 2113536,
+    "per_mode": {
+      "cache_imports": 1,
+      "draw_pixels": 589824,
+      "clear_pixels": 589824,
+      "raster_pixels": 240687,
+      "guard_bytes": 1196032,
+      "roundtrip_pixels": 1179648,
+      "words": 8192,
+      "metal_simd": 32,
+      "requested32_passed": true,
+      "requested64_passed": true
+    }
+  },
+  "completed": [
+    "darwin/transport_lock",
+    "native/test",
+    "darwin/relay",
+    "darwin/shaderpack",
+    "native/icb_replay",
+    "native/firmware",
+    "native/startup",
+    "native/startup_replay",
+    "native/registry_replay",
+    "native/proxy_replay",
+    "native/surface",
+    "native/pci_replay",
+    "native/replay",
+    "native/mes_replay",
+    "native/ring_replay",
+    "native/ring_replay",
+    "native/descriptor_replay",
+    "native/metal_queue",
+    "darwin/transport",
+    "darwin/test_pair",
+    "native/test_results",
+    "native/test_session",
+    "native/test_collect",
+    "native/test_relay",
+    "native/test_edges",
+    "native/test_observation",
+    "darwin/test_icd",
+    "darwin/test_air",
+    "darwin/metal_tools",
+    "darwin/fixture",
+    "darwin/shader_trial",
+    "darwin/transfer_isa",
+    "darwin/bridge",
+    "darwin/bridge",
+    "darwin/bridge",
+    "darwin/bridge",
+    "darwin/reference",
+    "darwin/air_run",
+    "darwin/edge_run",
+    "darwin/relay_run"
+  ]
+}

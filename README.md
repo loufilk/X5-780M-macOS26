@@ -4,15 +4,25 @@ Experimental driver port, portable tests and reviewable source patches for the R
 
 本项目针对无界 X5HP4NAG（1002:1900 BA、1D05:5008）。当前公开的是原生驱动研究代码，Windows 宿主测试和交叉链接都无法证明 macOS 能启动。请勿把其他机型的成功案例当作这台机器的验证结果。不要运行上游硬件初始化脚本。
 
-## [R300.2 · MT7922、YT6801 与面板只读检测](community/README.md)
+## [R400 · 780M 双队列与 Metal 验证](docs/R400.md)
+
+**当前不建议将这台 X5 作为 macOS 主力机。** 两条 Windows AMD Vulkan 队列已在物理 780M 上轮流生成和读取间接参数，两轮测试结果一致。Darwin RADV、GPU 内核模块与 Metal 插件完成了交叉编译。macOS 实机初始化、实际提交、Metal 加速和内屏合成仍需验证。
+
+- 主机回放覆盖 216 次图形提交和 150 次计算提交，合计 732 个指令缓冲区。完成信号由测试组件产生。
+- 两次独立组装的 21 个运行文件和清单逐字节一致。40 项集成检查含 Windows 硬件对照。没有启动虚拟机、修改 EFI 或更改分区。
+- [构建步骤](docs/REPRODUCE-R400.md) · [实机记录约定](docs/SESSION-V7.md) · [社区取舍](docs/COMMUNITY-R400.md) · [验证摘要](validation.json) · [测试数据](docs/qualification-R400.json) · [源码标签](https://github.com/loufilk/X5-780M-macOS26/tree/R400)
+
+## 历史阶段
+
+### [R300.2 · MT7922、YT6801 与面板只读检测](community/README.md)
 
 可按需获取并核验上游固定版本的纯 Wi-Fi、Wi-Fi 加蓝牙或有线网卡包。三个方案各用独立目录。检测工具增加 `--links` 和 `--panel-clock`。本次没有更改 GPU 驱动或提供 EFI，联网和面板实际帧率需要真机验证。
 
-## [R300 · 780M 启动、队列回读和 Metal 验证](docs/R300.md)
+### [R300 · 780M 启动、队列回读和 Metal 验证](docs/R300.md)
 
 [R300.1 检查工具修订](docs/R300.1.md) 修正旧整包脚本对 23 个 RADV 导出的误报，增加独立目录检查。R300.2 保留这项修订。
 
-**当前是开发者源码预览。X5HP4NAG 尚未在真实 macOS 上完成 GPU 初始化、队列回读或 Metal 加速，暂不适合作为主力系统。**
+**R300 为开发者源码预览。X5HP4NAG 尚未在真实 macOS 上完成 GPU 初始化、队列回读或 Metal 加速，暂不适合作为主力系统。**
 
 | 路径 | 本轮可以复查的结果 | 实机尚缺的证据 |
 |---|---|---|
@@ -21,7 +31,7 @@ Experimental driver port, portable tests and reviewable source patches for the R
 | Metal | 108 个 Vulkan 入口、1,332 个 Objective-C 方法，重复项和编译警告均为零。新增三维、压缩和深度模板回读探针 | Metal 框架实际使用该插件、WindowServer 合成及内屏稳定性 |
 | Windows 780M | AMD Vulkan 离屏对照。3 轮渲染结果相同，另有 4 种纹理逐字节对照 | 测量仅适用于 Windows 的 AMD 驱动 |
 
-[复现步骤](docs/REPRODUCE-R300.md) · [21 步日志约定](docs/DARWIN-R300.md) · [结果清单](validation.json) · [社区核对](docs/COMMUNITY-R300.md) · [R180 基线](docs/R180.md) · [版本](https://github.com/loufilk/X5-780M-macOS26/tags) · [反馈](https://github.com/loufilk/X5-780M-macOS26/issues)
+[复现步骤](docs/REPRODUCE-R300.md) · [21 步日志约定](docs/DARWIN-R300.md) · [结果清单](docs/validation-R300.json) · [社区核对](docs/COMMUNITY-R300.md) · [R180 基线](docs/R180.md) · [版本](https://github.com/loufilk/X5-780M-macOS26/tags) · [反馈](https://github.com/loufilk/X5-780M-macOS26/issues)
 
 **Developer preview.** The GPU kernel sources, RADV and the Metal plugin cross-link for x86_64 Darwin. Windows tests use host memory or a separate AMD Vulkan control. Native firmware acceptance, hardware queues on macOS, Metal execution and display operation on this board remain unverified. The source archive contains no installer.
 
@@ -446,3 +456,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R397](docs/R397.md) Revalidate PCI mappings and HDP remapping across cold GPU ownership
 * [R398](docs/R398.md) Verify indirect addresses and ACO code inside both RADV packet streams
 * [R399](docs/R399.md) Make Metal AIR and complete runtime manifests independent of build paths
+* [R400](docs/R400.md) Publish reproducible 780M boot, dual-queue and Metal verification for R400
