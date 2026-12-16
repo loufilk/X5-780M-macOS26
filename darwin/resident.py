@@ -63,7 +63,8 @@ def audit(report):
     check(encode(parse(out)) == encode(report), 'inconsistent Windows reference report')
 
 
-def reference(tmp, include):
+def checked_output(tmp, include, source):
+    check(source in ("resident", "batch"), "unrecognized reference program")
     check(os.name == 'nt', 'physical mode requires Windows')
     profile = translate(ROOT/'X5Devices.m', tmp)
     compile_relay(tmp, profile)
@@ -72,17 +73,21 @@ def reference(tmp, include):
            if not k.upper().startswith(('RADV_', 'MESA_', 'X5_', 'VK_', 'AMD_'))}
     env.update(TEMP=str(tmp), TMP=str(tmp), TMPDIR=str(tmp),
                XDG_CACHE_HOME=str(tmp), X5_TEST_COMPUTE='1')
-    exe = tmp/'resident.exe'
+    exe = tmp/(source+'.exe')
     subprocess.run([env.get('CXX', 'clang++'), '-std=c++17', '-O2',
                     '-Werror', '-Wall', '-Wextra', '-Wno-missing-field-initializers',
-                    '-I'+str(ROOT), '-I'+str(include), ROOT/'native/resident.cpp',
+                    '-I'+str(ROOT), '-I'+str(include), ROOT/'native'/(source+'.cpp'),
                     '-lvulkan-1', '-lbcrypt', '-o', exe],
                    cwd=tmp, env=env, timeout=130, check=True)
     for key, pin in PINS.items():
         check(digest(tmp/(key+'.spv')) == pin, 'changed module '+key)
     result = subprocess.run([exe, '--run-vulkan'], cwd=tmp, env=env,
                             stdout=subprocess.PIPE, timeout=360, check=True)
-    report = parse(result.stdout)
+    return result.stdout
+
+
+def reference(tmp, include):
+    report = parse(checked_output(tmp, include, "resident"))
     audit(report)
     return report
 
