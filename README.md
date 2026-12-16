@@ -86,3 +86,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R48](docs/R48.md) Compare Vulkan dynamic rendering with the Metal readback pattern
 * [R49](docs/R49.md) Draw coordinate patterns across a Vulkan pipeline cache reload
 * [R50](docs/R50.md) Share the draw oracle across Vulkan and Metal and verify the R50 build
+* [R51](docs/R51.md) Pin the exact Mesa source used for Phoenix
