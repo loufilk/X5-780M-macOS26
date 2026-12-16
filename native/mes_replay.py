@@ -44,6 +44,12 @@ def exercise(base,archive):
         check(rows==[dict(mode="scheduler",service=1001,parent=1004,epoch=1,queues=3,packets=4,cursor=512,table_reads=264,
                           uploads=367,upload_words=77469)],("scheduler receipt",rows))
         print(trial.stdout.decode("utf8","replace").strip())
+        wake=subprocess.run([exe,'--wake'],input=payload,env=env,cwd=tmp,timeout=60,stdout=subprocess.PIPE,check=True)
+        lines=wake.stdout.splitlines()
+        check(len(lines)==5 and lines[4].startswith(b'Four firmware and scheduler generations'),"wake receipt count")
+        for epoch,line in enumerate(lines[:4],1):
+            check(json.loads(line)==dict(rows[0],epoch=epoch),("wake scheduler receipt",line))
+        print(lines[4].decode())
         for case in range(1,102):
             run=subprocess.run([exe,str(case)],input=payload,env=env,cwd=tmp,timeout=60,
                                stdout=subprocess.PIPE,stderr=subprocess.STDOUT)

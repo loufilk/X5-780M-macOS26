@@ -4,9 +4,11 @@
 #undef main
 #include "mes_host.hpp"
 #include "boot_host.hpp"
+#include "wake_replay.hpp"
 int main(int argc,char **argv){
     Memory aperture;
     PhxBringup g(aperture);
+    if(argc==2 && !strcmp(argv[1],"--wake")){wakeReplay(g);return 0;}
     startVerified(g);
     MesHost test(g);
     {

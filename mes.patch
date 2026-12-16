@@ -665,7 +665,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     grbm_select(0, 0, 0, 0);
  }
  
-@@ -744,21 +929,84 @@
+@@ -744,21 +929,88 @@
  static void sdma_sys_test(void)
  {
     uint64_t phys = 0, len = 0, v = 0;
@@ -691,6 +691,10 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
 +   return !IOConnectCallScalarMethod(conn,X5_SEL_MES,in,2,data,&n) && n==X5_MES_WORDS;
 +}
 +static int x5_start(void){
++   // A receipt describes one reservation. Never discard an outstanding
++   // batch or clear a prior transport failure to allow another attempt.
++   if(failed || batch_count)return 1;
++   x5_reads=x5_bursts=x5_adopted=x5_writes=0;
 +   uint64_t data[X5_MES_WORDS]={0};
 +   if(!x5_state(0,data) || !x5_mes_state(data,0,X5_IDLE,0))return 1;
 +   const uint64_t epoch=data[1];
@@ -757,7 +761,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
     int all = !strcmp(argv[1], "all");
     if (getenv("MESBOOT_MC") && *getenv("MESBOOT_MC") == '1') use_mc = 1;
     if (!strcmp(argv[1], "db") && argc >= 4) { printf("db +0x%llx <- %llu kr=0x%x\n", strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0), db(strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0))); IOServiceClose(conn); return failed; }
-@@ -772,7 +1020,10 @@
+@@ -772,7 +1024,10 @@
        printf("claim -> kr 0x%x\n", check_io(IOConnectCallScalarMethod(conn, 113, in, 1, NULL, NULL), "claim"));
     }
     if (!strcmp(argv[1], "gfx")) {   // MES already running (after kiqsched): continue its ring where the last run left it
@@ -769,7 +773,7 @@ Base-SHA256: 705c21525ab483b3da97f1d5d2f137db098b4d962d96daa21da14f43eb7e1e78
        printf("sched ring: wptr=%u seq=%llu\n", sch_wptr, (unsigned long long)sch_seq);
        gfx_via_mes();
     }
-@@ -784,4 +1035,5 @@
+@@ -784,4 +1039,5 @@
     if (all || !strcmp(argv[1], "kiq")) kiq_test();
     IOServiceClose(conn);
     return failed;

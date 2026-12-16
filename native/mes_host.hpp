@@ -225,7 +225,7 @@ extern "C" int64_t x5_mes_registry_value(const char *key,int64_t original){
     if(!strcmp(key,"phx-fb-size"))return g.fbSize;
     if(!strcmp(key,"phx-fb-aper-len"))return g.fbAperLen;
     if(!strcmp(key,"phx-debug"))return f!=46;
-    if(!strcmp(key,"phx-x5-wake-epoch"))return 1+(f==47 || (f==49 && g.gpuReady()));
+    if(!strcmp(key,"phx-x5-wake-epoch"))return g.publishedEpoch+(f==47 || (f==49 && g.gpuReady()));
     if(!strcmp(key,"phx-x5-mes-state") && f==50 && g.gpuReady())return X5_INTERRUPTED;
     return original;
 }

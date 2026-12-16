@@ -36,9 +36,7 @@ static inline void readVerified(x5client::ImageSet &set){
     assert(getchar() == EOF);
 }
 
-static inline void startVerified(PhxBringup &g){
-    ImageSet set;
-    readVerified(set);
+static inline void startVerified(PhxBringup &g,ImageSet &set){
     Receipt r{};
     Channel channel(g);
     assert(BootClient(channel,r).start(set,g.x5Epoch()));
@@ -49,4 +47,10 @@ static inline void startVerified(PhxBringup &g){
     g.debug=false;
     fprintf(stderr,"X5 verified firmware %u calls %u bytes %u PSP completions\n",
             r.calls,r.bytes,g.posted);
+}
+
+static inline void startVerified(PhxBringup &g){
+    ImageSet set;
+    readVerified(set);
+    startVerified(g,set);
 }
