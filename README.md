@@ -118,3 +118,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R80](docs/R80.md) Bind the runtime acceptance check to the rebuilt provider
 * [R81](docs/R81.md) Remove large automatic buffers from Metal logging
 * [R82](docs/R82.md) Publish a stable default logging destination once
+* [R83](docs/R83.md) Count concurrent Metal allocations and command lifetimes atomically

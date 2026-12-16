@@ -37,6 +37,29 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  static VkInstance g_inst; static VkPhysicalDevice g_pdev; static VkDevice g_dev; static VkQueue g_queue;
  static int g_host_query_reset, g_occlusion_precise;
  static int g_atomic64_buffer, g_atomic64_shared;
+@@ -162,8 +183,8 @@
+     cached = (me && strcmp(me, "WindowServer") == 0) ? 5000 : 60000;
+     return cached;
+ }
+-static size_t g_alloc_bytes;
+-static uint64_t g_buf_made, g_buf_gone, g_img_made, g_img_gone;
++static _Atomic size_t g_alloc_bytes;
++static _Atomic uint64_t g_buf_made, g_buf_gone, g_img_made, g_img_gone;
+ static uint64_t g_pool_blocks, g_pool_live, g_pool_bytes;
+ static uint64_t g_img_align, g_sys_align;
+ void (*nvmtl_purge_report_hook)(const char *why);
+@@ -194,9 +215,9 @@
+ #define NVMTL_VRAM_HEADROOM nvmtl_vk_headroom()
+ static int nvmtl_vk_vram_wall(uint64_t want, uint64_t *freev_out, uint64_t *bud_out, uint64_t *used_out, int *measured_out);
+ 
+-static uint64_t g_buf_vram_refused;
++static _Atomic uint64_t g_buf_vram_refused;
+ static uint64_t g_heap_vram_refused;
+-static uint64_t g_cmd_begun, g_cmd_submitted, g_cmd_abandoned;
++static _Atomic uint64_t g_cmd_begun, g_cmd_submitted, g_cmd_abandoned;
+ void nvmtl_vk_cmd_counts(uint64_t *begun, uint64_t *submitted, uint64_t *abandoned)
+ {
+     if (begun) *begun = g_cmd_begun; if (submitted) *submitted = g_cmd_submitted; if (abandoned) *abandoned = g_cmd_abandoned;
 @@ -720,7 +741,15 @@
              }
          }
