@@ -1,0 +1,169 @@
+{
+  "cobalt": "d1f7bad8408a0a2c016b067c477422975a59de44",
+  "phoenix": "e1bbe9d0bd872786c25cec5cfe0c41432ed5e4c7",
+  "series": [
+    {
+      "group": "cobalt",
+      "file": "0001-radv-Darwin-macOS-backend-with-canned-gfx1201-device.patch",
+      "sha256": "c70e5b13179edf09c105524d7b36351f5aa9db35f6fffdb91723744ff019679d"
+    },
+    {
+      "group": "cobalt",
+      "file": "0002-radv-Darwin-native-backend-Mesa-half-of-the-Navi48-k.patch",
+      "sha256": "8dfc56cec7369c8337e930cc7a0000099425fd891a0c88fd810b7062de9cb480"
+    },
+    {
+      "group": "cobalt",
+      "file": "0003-radv-Darwin-scanout-API-on-the-N48N-connection-ABI-1.patch",
+      "sha256": "9cf1c92d436255b3fbb3493f1f602e99e888c0f515fb7fea5631b5da37f6f73d"
+    },
+    {
+      "group": "cobalt",
+      "file": "0004-darwin-host-pointer-import-userptr-via-N48N-BoImport.patch",
+      "sha256": "e03062531ba33986507f52635f6b9c1f2c09301108bf06b82223aca2d4ab7807"
+    },
+    {
+      "group": "cobalt",
+      "file": "0005-radv-amdgpu-cs_grow-failure-paths-return-instead-of-.patch",
+      "sha256": "f01262151341e94c2c61c4164e661203dfe9a42d87567bb836441ae0095d8fa7"
+    },
+    {
+      "group": "cobalt",
+      "file": "0006-radv-darwin-report-the-kext-s-per-session-VRAM-budge.patch",
+      "sha256": "5b9933b1e88bbd310ae5b59cf4f01da000917385154b738bd3b9d53e7c205dcf"
+    },
+    {
+      "group": "cobalt",
+      "file": "0007-radv-darwin-take-GB_ADDR_CONFIG-from-QueryInfo-ReadR.patch",
+      "sha256": "8383181e4b3ab9bdbbefc28a4f424e4805d7c17d19366c342abaccf1a8a751f3"
+    },
+    {
+      "group": "cobalt",
+      "file": "0008-radv-darwin-radv_darwin_set_service_class-Navi48Brin.patch",
+      "sha256": "550e5a8fb45e2efe7514c4076d9bfcbad01b29e9e59334eb0c2263327572cfc6"
+    },
+    {
+      "group": "cobalt",
+      "file": "0009-radv-darwin-radv_darwin_n48n_call-selectors-22.26-on.patch",
+      "sha256": "07e6fd710ea0d06f3fa44dd108d77315c2f22825253021e79d054790d7f74701"
+    },
+    {
+      "group": "phoenix",
+      "file": "0001-radv-darwin-selectable-canned-device-default-phoenix.patch",
+      "sha256": "b066c2b60bb58d075c8dfc647dc510e7a02449bb370c8dbf1a9a9f96f77a5532"
+    },
+    {
+      "group": "phoenix",
+      "file": "0002-radv-darwin-report-Radeon-780M-identity-for-the-phoe.patch",
+      "sha256": "5a6874b77c876296ea6cdca1f6cdc01c7654d93fd8651b02e807688e720369e6"
+    },
+    {
+      "group": "phoenix",
+      "file": "0003-radv-darwin-open-the-PhxBringup-service-by-default.patch",
+      "sha256": "ef19977422a94a2a633ddec32cb236f9e60f6f1536691f7d0f82c5f3c3640aa1"
+    },
+    {
+      "group": "phoenix",
+      "file": "0004-radv-darwin-AMDGPU_INFO_TIMESTAMP-from-SMUIO-GOLDEN_TSC.patch",
+      "sha256": "7838c16102c49c3b2e7f1cef143cb316166e08a4cc95d88ab0bbfaae72986a2b"
+    },
+    {
+      "group": "phoenix",
+      "file": "0005-radv-darwin-reach-PhxBringup-through-the-accelerator.patch",
+      "sha256": "058a0a3bc9ec8679bd3ad940aa64d5a7e4024dd0732aa1afcc758a134dfc137a"
+    },
+    {
+      "group": "phoenix",
+      "file": "0006-radv-unroll-nested-loops-without-a-full-optimization.patch",
+      "sha256": "1d0105993888b0ce9283cbf6ae6eeee3612a47deb7bc7482f896a58edac7e4c0"
+    },
+    {
+      "group": "phoenix",
+      "file": "0007-radv-darwin-captured-phoenix-topology.patch",
+      "sha256": "e0b28b318cca10f5f6d9e7eb86b5aa9dfdc12f4b19862f4867bb0b9a551d19d3"
+    },
+    {
+      "group": "local",
+      "file": "radv-darwin.diff",
+      "sha256": "59e7ffcfaaee2ce530ac6065bffc3ea1df80d36f1405410b53fb9ff788166ddf"
+    }
+  ],
+  "before": {
+    "cross-x86_64.ini": null,
+    "include/darwin/amdgpu.h": null,
+    "include/darwin/libsync.h": null,
+    "include/darwin/navi48_native_abi.h": null,
+    "include/darwin/xf86drm.h": null,
+    "include/meson.build": "958e9da7f0ac5e4a9a24b7cd7948879abce60bbcb02f1a3e65ec6a646e64adc1",
+    "meson.build": "43bbf2be1e66dd9293973053ce67af2a5cc7cb67fd35e22ee40641883c4f6e60",
+    "src/amd/common/ac_gpu_info.c": "554406ac65746d14e59d0a34b960967f9d655970242929596ff5bd739498f070",
+    "src/amd/common/ac_linux_drm.c": "fb45ee5b631dbf787c77c0372daa4d293a47d34d783e4a2caffd6bfccb9c3773",
+    "src/amd/common/ac_linux_drm.h": "2eae260db317bdb8abf8b19db2132907f19e2a09522e9d97e9a370ad5928ec0c",
+    "src/amd/common/darwin/ac_darwin_budget.h": null,
+    "src/amd/common/darwin/ac_darwin_drm.c": null,
+    "src/amd/common/darwin/ac_darwin_drm.h": null,
+    "src/amd/common/darwin/ac_darwin_iokit.c": null,
+    "src/amd/common/darwin/ac_darwin_kext.c": null,
+    "src/amd/common/darwin/ac_darwin_kext.h": null,
+    "src/amd/common/darwin/ac_darwin_mock.c": null,
+    "src/amd/common/darwin/ac_darwin_sync.c": null,
+    "src/amd/common/darwin/amdgpu_vamgr.c": null,
+    "src/amd/common/darwin/amdgpu_vamgr_internal.h": null,
+    "src/amd/common/darwin/libdrm_util_double_list.h": null,
+    "src/amd/common/darwin/phx_hp_760m.h": null,
+    "src/amd/common/darwin/phx_topology.h": null,
+    "src/amd/common/darwin/test/acd_budget_test.c": null,
+    "src/amd/common/darwin/test/acd_kext_test.c": null,
+    "src/amd/common/meson.build": "9256fda5339e62b770dcc098a13ebaf19f6faac1876bc75b32c3e7a60dc2007d",
+    "src/amd/vulkan/meson.build": "2ff5e744a1c24dea0020a47d146ab03ea1ffeea5c274c3feb76b4597d3d8cd45",
+    "src/amd/vulkan/radv_instance.c": "c7b359c8e77888f6d969eed88f9f4e69babe6645264c8c02159baf0f352ed449",
+    "src/amd/vulkan/radv_physical_device.c": "f4a70b8908772f6bf541581bd1b423905543f4aa0ef62e07bc7bd895b7498793",
+    "src/amd/vulkan/radv_physical_device.h": "4f67ee4f49cc05cf5d862a225cae164405cf9e87fab4a3e736ead218c0d8ac6a",
+    "src/amd/vulkan/radv_shader.c": "d2284b510f962046328b305ef16ff1bb37cfd73788885216600245777fa9b31f",
+    "src/amd/vulkan/winsys/amdgpu/radv_amdgpu_bo.c": "0c1df0afa4c455a89cd619370c5095542b86f1e63507dcc4905873a7578687e9",
+    "src/amd/vulkan/winsys/amdgpu/radv_amdgpu_cs.c": "f37ca3a796e234d1067092c94190da01cafddc5c3c1496fa3f87dc439bdcb734",
+    "src/amd/vulkan/winsys/amdgpu/radv_amdgpu_winsys.c": "5aaa51d1e62d007f86fa1661cbdc50df24911eecbcc2351c0dd60aef3b37a3f8",
+    "src/amd/vulkan/winsys/amdgpu/radv_darwin_scanout.c": null,
+    "src/amd/vulkan/winsys/amdgpu/radv_darwin_scanout.h": null,
+    "src/vulkan/runtime/meson.build": "0eca75115f7928de7284d2b58b4033196fbbf06f75705ed779a634d1e20ca06c"
+  },
+  "after": {
+    "cross-x86_64.ini": "7fb8b1a673d419496b6c7dd8f33638975d613e9c46f8f545491ba89ecabe57e5",
+    "include/darwin/amdgpu.h": "83f5e436813f0a886f20943cde8535195c6b79ebc58ba2391bdae27e3d1d35ef",
+    "include/darwin/libsync.h": "e4be3a601b879fb3206f07ba38db01f7ada51f2db1cc2d73d643ce91b4ab7e64",
+    "include/darwin/navi48_native_abi.h": "0d990a6ed3484e39a14e47e1f64ed067b1fc78a70ee3f495efb046777ff4d941",
+    "include/darwin/xf86drm.h": "f118de4e38637d43522a4d5244d1273649c1f91cf1f91204460a0cf95414355a",
+    "include/meson.build": "e94c59a0f99b78727a6e113ac317a867db2c97e8874843907d9f1bead79bb1ff",
+    "meson.build": "0d2f53cb2ed2556bc726e21b95ee7842e215d541281a61e5bb6d3c9201e256d1",
+    "src/amd/common/ac_gpu_info.c": "e7b37ef929f02e7e388decb9de69b36e522cbbe34d36495bd7646ad1409ddfd6",
+    "src/amd/common/ac_linux_drm.c": "13bf82bc43a42e8ee7857c3c5c427e028d26c06c1952ad0b4253614e57e2c3de",
+    "src/amd/common/ac_linux_drm.h": "371ef6ab512fd9587e8a07fb57ca8d78eda13da3b1ecee6a6378b7014a9e52fd",
+    "src/amd/common/darwin/ac_darwin_budget.h": "f8421741a08095ff9c7bb6d6c9317a644b808a8ad0e894fe6f41869e429d7445",
+    "src/amd/common/darwin/ac_darwin_drm.c": "b2784bd8ea00b7c235da5983b9099423dcb04b26438e976d15434fced42564ec",
+    "src/amd/common/darwin/ac_darwin_drm.h": "c4dee26e33a97ef561a26dd593dd230e22ed63e28ecc6e032c5e9a7b474a78b6",
+    "src/amd/common/darwin/ac_darwin_iokit.c": "96e4151e6258f302eb167a5be23f478435acbbf563616ea0a895dc91a3a1ada4",
+    "src/amd/common/darwin/ac_darwin_kext.c": "78a73185bfde1bc91900f1ff81ebafc18b7129f4922aa16794a7b6aa7c01cda9",
+    "src/amd/common/darwin/ac_darwin_kext.h": "9af0b3ef565544b19654ff1b872630d6a810c8e7e4d7cc9f7588c14413026f53",
+    "src/amd/common/darwin/ac_darwin_mock.c": "26f4f49f647bc26544c19f0a61d4d2f4c894d82382d788be04ae66276fa30b2e",
+    "src/amd/common/darwin/ac_darwin_sync.c": "00a6f2dca9a487373f7cd7f5fa24fd037a3f2837d9cce884d080582f1e8d9548",
+    "src/amd/common/darwin/amdgpu_vamgr.c": "a33bf267cd46f815ada45b9948fa7e7e6ce395aafef09bd2305c444a2d7e05c4",
+    "src/amd/common/darwin/amdgpu_vamgr_internal.h": "bf9033cc8d2a96241e72ccf482c8eb6968b9119d3834c3d9c5ac3f217bb4287b",
+    "src/amd/common/darwin/libdrm_util_double_list.h": "4e70d453bd42e6d6a76cd49805c80e05707853fffdf40e69807de8954cf863ec",
+    "src/amd/common/darwin/phx_hp_760m.h": "eb823ee5807de5f01d9288817ce75e4464773c2f83e60285297a1d91506eecfd",
+    "src/amd/common/darwin/phx_topology.h": "9869fd32bba70df918e23b1414b495a7795a30ef4428e63e58165d610fce776e",
+    "src/amd/common/darwin/test/acd_budget_test.c": "e393ac4cc02c21376edd6485fe5337c80635968e23df1b00266985cf11963ce1",
+    "src/amd/common/darwin/test/acd_kext_test.c": "d5fd36784a73c06ffc77a9b2a0a4e74c43d864ae2d317c5395a3ab6b24677fba",
+    "src/amd/common/meson.build": "c821051106cae47163d0e996766c0b009ad318fde1ef2710951893485106aa28",
+    "src/amd/vulkan/meson.build": "5c0d8c76ba77ca3ee9eb5bc5531a601fd99f1bb0888e197c7dd74c1ca825e8f2",
+    "src/amd/vulkan/radv_instance.c": "98ff56f08a1e9467dbd729a266817a1d75937e9c249f5392f6618c4e1e04649d",
+    "src/amd/vulkan/radv_physical_device.c": "967de26f3cb4ce7e01bb5534aba815228acdd92aa2cb21e283e690cbac908b02",
+    "src/amd/vulkan/radv_physical_device.h": "5ed9f5445f3168e8623327e1c48f209646ac68b278084a3a58c5da30c9a385ab",
+    "src/amd/vulkan/radv_shader.c": "0f4aead5d9a0a8783845c659a41da57f46da7435dd0bb092906fee0c1446ea4b",
+    "src/amd/vulkan/winsys/amdgpu/radv_amdgpu_bo.c": "94b3b804927b06466497942fe6ed85bdb01d2ab1a4394a3d490c4b76fa410b17",
+    "src/amd/vulkan/winsys/amdgpu/radv_amdgpu_cs.c": "7ab9313d4f746c06893433b07ac12312a2807f14082018641c5ee74540e4d516",
+    "src/amd/vulkan/winsys/amdgpu/radv_amdgpu_winsys.c": "e1a16e10f6df4058ab8efaba700a47f8242ba9fa2d54b49833f54a05168dd722",
+    "src/amd/vulkan/winsys/amdgpu/radv_darwin_scanout.c": "397923b025f895407685ba31e44122a1bbaf79d2ed9dcbd2b8f813e379a83796",
+    "src/amd/vulkan/winsys/amdgpu/radv_darwin_scanout.h": "53b976fd738882e7c1c00f55bd2c84ed9a1be5d74a84c8c612b74ddf8dbb1d24",
+    "src/vulkan/runtime/meson.build": "1d09aa5e58c568a533cf465b1c49a61f9214dcca8977b01781dad7894f0bc92b"
+  }
+}
