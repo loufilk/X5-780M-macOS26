@@ -241,5 +241,23 @@ int main(){
         assert(!x5_sibling(path,buf,n) && x5_sibling(path,buf,n+1));
         assert(!x5_sibling("NVMTLDriver",buf,128) && !x5_sibling(nullptr,buf,128));
     }
+    {
+        uint32_t data[256];
+        for(unsigned i=0;i<128;i++){
+            data[2*i]=uint32_t((uint64_t(i)*1664525+1013904223)^(i/8));
+            data[2*i+1]=32;
+        }
+        assert(x5_compute(data,sizeof data,128,32));
+        for(auto &v:data){
+            v^=1;
+            assert(!x5_compute(data,sizeof data,128,32));
+            v^=1;
+        }
+        assert(!x5_compute(data,sizeof data-1,128,32));
+        assert(!x5_compute(nullptr,0,128,32) && !x5_compute(data,sizeof data,0,32));
+        assert(!x5_compute(data,sizeof data,SIZE_MAX,32) && !x5_compute(data,sizeof data,128,64));
+        for(unsigned i=0;i<128;i++)data[2*i+1]=64;
+        assert(x5_compute(data,sizeof data,128,64) && !x5_compute(data,sizeof data,128,0));
+    }
     return 0;
 }

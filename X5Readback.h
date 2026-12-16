@@ -25,3 +25,13 @@ static inline int x5_pattern(const uint8_t *p,size_t length,size_t width,size_t 
     }
     return 1;
 }
+
+// uint2 per Metal thread. Validate each output, including the pipeline's SIMD width.
+static inline int x5_compute(const uint32_t *p,size_t bytes,size_t n,unsigned simd){
+    if(!p || !n || n>bytes/(2*sizeof *p) || n>UINT32_MAX || (simd!=32 && simd!=64))return 0;
+    for(size_t i=0;i<n;i++){
+        uint32_t v=(uint32_t)i;
+        if(p[i*2]!=((v*1664525u+1013904223u)^(v>>3)) || p[i*2+1]!=simd)return 0;
+    }
+    return 1;
+}
