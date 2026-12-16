@@ -33,7 +33,8 @@ def run(tree,nullarc):
         lookup=text[text.index('static struct amdgpu_bo *\nbo_lookup_locked('):text.index('/* ---- DRM_AMDGPU_')]
         start=text.index('int\nacd_bo_free(')
         end=text.index('/* has_userptr',start)
-        (tmp/'cpumap.inc').write_text(lookup+text[start:end])
+        sweep=text[text.index('static void\nx5_drop_mappings('):text.index('static void\nacd_core_destroy(')]
+        (tmp/'cpumap.inc').write_text(lookup+sweep+text[start:end])
         test(HERE/'cpumap.c')
         text=(d/'ac_darwin_iokit.c').read_text()
         start=text.index('static int\nx5_unique_service(')

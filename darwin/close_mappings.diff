@@ -1,0 +1,37 @@
+SPDX-License-Identifier: MIT
+X5HP4NAG Darwin transport. Retain Mesa notices.
+--- a/src/amd/common/darwin/ac_darwin_drm.c
++++ b/src/amd/common/darwin/ac_darwin_drm.c
+@@ -314,14 +314,29 @@
+    return 0;
+ }
+ 
++/* Last core reference only. Release cached user mappings while the
++ * connection still exists. Userptr mappings remain owned by the caller.
++ * Leave kernel BO destruction to the client's normal idle/close path. */
++static void
++x5_drop_mappings(struct acd_core *c)
++{
++   for (uint32_t i = 0; i < N48N_MAX_BOS; i++) {
++      struct amdgpu_bo *bo = c->bos[i];
++      if (!bo)
++         continue;
++      c->bos[i] = NULL;
++      if (c->kext && i && bo->handle == i && bo->cpu && !bo->userptr)
++         (void)acd_kext_bo_unmap(c->kext, i, bo->cpu);
++      free(bo);
++   }
++}
++
+ static void
+ acd_core_destroy(struct acd_core *c)
+ {
+    amdgpu_va_manager_deinit(c->va_mgr);
+    free(c->va_mgr);
+-   /* BOs RADV leaked: the kext frees them at close; only the Mesa side is released here. */
+-   for (uint32_t i = 0; i < N48N_MAX_BOS; i++)
+-      free(c->bos[i]);
++   x5_drop_mappings(c);
+    acd_kext_destroy(c->kext); /* IOServiceClose */
+    c->sync->finalize(c->sync); /* clones keep the syncobj state alive as long as they need it */
+    pthread_mutex_destroy(&c->bo_lock);
