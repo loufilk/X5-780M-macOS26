@@ -25,12 +25,13 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      const char *e = getenv("NVMTL_ICD_LIB"); if (e && access(e, R_OK) == 0) return e;
      switch (nvmtl_vk_vendor()) {
      case 0x1002: return "/Library/GPUBundles/nvmtl/libvulkan_radeon.dylib";
-@@ -130,6 +146,12 @@
+@@ -130,6 +146,13 @@
  
  static void *g_lib;
  static int g_sample_loader_unwrapped;
 +#include "../../X5Cache.h"
 +#include "../../X5Wave.h"
++#include "../../X5Budget.h"
 +static X5Wave x5Wave;
 +// One device, initialized once. Flags=0 keeps synchronization inside Vulkan.
 +// No serialized driver blobs are shared between GPUs, driver versions or users.
@@ -38,7 +39,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  static VkInstance g_inst; static VkPhysicalDevice g_pdev; static VkDevice g_dev; static VkQueue g_queue;
  static int g_host_query_reset, g_occlusion_precise;
  static int g_atomic64_buffer, g_atomic64_shared;
-@@ -144,6 +166,28 @@
+@@ -144,6 +167,28 @@
  static VkPhysicalDeviceLimits g_lim;
  static uint32_t g_sm_count;
  static _Atomic int g_state;
@@ -67,18 +68,36 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  static _Atomic long g_slow_submit_ms;
  static _Atomic uint64_t g_submit_wait_ns, g_submit_waits;
  void nvmtl_vk_submit_wait_stats(uint64_t *total_ns, uint64_t *waits)
-@@ -162,8 +206,8 @@
-     cached = (me && strcmp(me, "WindowServer") == 0) ? 5000 : 60000;
-     return cached;
+@@ -153,17 +198,17 @@
  }
+ static long nvmtl_gpu_wait_budget_ms(void)
+ {
+-    static long cached;
+-    if (cached) return cached;
+-    const char *e = getenv("NVRM_FLUSH_TIMEOUT_MS");
+-    long v = e ? atol(e) : 0;
+-    if (v > 0) { cached = v; return cached; }
+-    const char *me = getprogname();
+-    cached = (me && strcmp(me, "WindowServer") == 0) ? 5000 : 60000;
+-    return cached;
+-}
 -static size_t g_alloc_bytes;
 -static uint64_t g_buf_made, g_buf_gone, g_img_made, g_img_gone;
++    static _Atomic long cached;
++    const long seen=atomic_load(&cached);
++    if(seen)return seen;
++    const char *name=getprogname();
++    const long value=x5_budget_ms(getenv("NVRM_FLUSH_TIMEOUT_MS"),name && !strcmp(name,"WindowServer"));
++    long expected=0;
++    atomic_compare_exchange_strong(&cached,&expected,value);
++    return atomic_load(&cached);
++}
 +static _Atomic size_t g_alloc_bytes;
 +static _Atomic uint64_t g_buf_made, g_buf_gone, g_img_made, g_img_gone;
  static uint64_t g_pool_blocks, g_pool_live, g_pool_bytes;
  static uint64_t g_img_align, g_sys_align;
  void (*nvmtl_purge_report_hook)(const char *why);
-@@ -194,9 +238,9 @@
+@@ -194,9 +239,9 @@
  #define NVMTL_VRAM_HEADROOM nvmtl_vk_headroom()
  static int nvmtl_vk_vram_wall(uint64_t want, uint64_t *freev_out, uint64_t *bud_out, uint64_t *used_out, int *measured_out);
  
@@ -90,7 +109,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  void nvmtl_vk_cmd_counts(uint64_t *begun, uint64_t *submitted, uint64_t *abandoned)
  {
      if (begun) *begun = g_cmd_begun; if (submitted) *submitted = g_cmd_submitted; if (abandoned) *abandoned = g_cmd_abandoned;
-@@ -720,7 +764,16 @@
+@@ -720,7 +765,16 @@
              }
          }
      }
@@ -108,7 +127,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      if (g_lib) {
          pvkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)dlsym(g_lib, "vkGetInstanceProcAddr");
          if (!pvkGetInstanceProcAddr)
-@@ -748,6 +801,7 @@
+@@ -748,6 +802,7 @@
      } else {
          nvlog("vk: dlopen(%s): %s", NVMTL_ICD_LIB, dlerror());
      }
@@ -116,7 +135,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      if (!pvkGetInstanceProcAddr) {
          if (!getenv("VK_ICD_FILENAMES")) setenv("VK_ICD_FILENAMES", NVMTL_ICD, 1);
          g_lib = dlopen(NVMTL_LOADER, RTLD_NOW | RTLD_LOCAL);
-@@ -791,18 +845,35 @@
+@@ -791,18 +846,35 @@
      }
      snprintf(g_name, sizeof g_name, "%s", pp.deviceName);
      g_lim = pp.limits;
@@ -160,7 +179,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      if (g_qfam == UINT32_MAX) { nvlog("vk: no graphics+compute queue family"); return -1; }
      g_timestamp_bits = qf[g_qfam].timestampValidBits;
  
-@@ -985,6 +1056,28 @@
+@@ -985,6 +1057,28 @@
          nvlog("vk: descriptor indexing %s - bindless textures %s", g_bindless ? "present" : (off && *off == '1') ? "DISABLED by NVMTL_NO_BINDLESS" : "ABSENT",
                g_bindless ? "ON (set 2)" : "OFF");
      }
@@ -189,7 +208,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      VkPhysicalDeviceFeatures supported; pvkGetPhysicalDeviceFeatures(g_pdev, &supported);
      if (!supported.shaderInt64) { nvlog("vk: 64-bit shader addresses unavailable"); return -1; }
      VkPhysicalDeviceFeatures enabled = {0}; enabled.shaderInt64 = VK_TRUE;
-@@ -1016,6 +1109,14 @@
+@@ -1016,6 +1110,14 @@
                                 1, &qci, 0, NULL, next, next ? exts : NULL, &enabled };
      VKCK(pvkCreateDevice(g_pdev, &dci, NULL, &g_dev), "vkCreateDevice");
      DEVICE_FNS(LOAD_D)
@@ -204,7 +223,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      if (g_pstat) { p_pstat_props = (PFN_vkGetPipelineExecutablePropertiesKHR)pvkGetDeviceProcAddr(g_dev, "vkGetPipelineExecutablePropertiesKHR");
                     p_pstat_stats = (PFN_vkGetPipelineExecutableStatisticsKHR)pvkGetDeviceProcAddr(g_dev, "vkGetPipelineExecutableStatisticsKHR");
                     if (!p_pstat_props || !p_pstat_stats) g_pstat = 0;
-@@ -1115,7 +1216,18 @@
+@@ -1115,7 +1217,18 @@
        nvlog("vk: par1 vkCreateRenderPass2 %s; depth resolve modes 0x%x, stencil 0x%x, independent %u/%u", pvkCreateRenderPass2 ? "loaded" : "ABSENT",
              g_dsr_depth_modes, g_dsr_stencil_modes, g_dsr_indep, g_dsr_indep_none); }
      nvlog("vk: apps-dyn dynamic vertex strides (vkCmdBindVertexBuffers2): %s", pvkCmdBindVertexBuffers2 ? "yes" : "NO — MTLBufferLayoutStrideDynamic pipelines are refused");
@@ -223,7 +242,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  
      g_state = 1;
      nvlog("vk: UP in this Metal process — \"%s\" api %u.%u.%u, queue family %u", g_name,
-@@ -2106,35 +2218,12 @@
+@@ -2106,35 +2219,12 @@
      free(heap);
      return ok;
  }
@@ -263,7 +282,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  }
  enum { NVMTL_SLOT_NONE = 0, NVMTL_SLOT_BUF, NVMTL_SLOT_TEX, NVMTL_SLOT_SAMP, NVMTL_SLOT_TEXBUF  };
  typedef struct { uint8_t kind; void *h; size_t off; size_t size; uint64_t address; } nvmtl_slot;
-@@ -2492,6 +2581,12 @@
+@@ -2492,6 +2582,12 @@
  // come from nvmtl_sampler_acquire's cache, so one VkSampler per distinct state: slots are kept for the process and shared
  // by every sampler object with that state. 0 = no slot (no heap, or 2047 distinct states already placed).
  static void *g_heap_samplers[NVMTL_BINDLESS_SAMPLER_SLOTS]; static uint32_t g_heap_sampler_n = 1;
@@ -276,7 +295,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  uint32_t nvmtl_vk_bindless_sampler_slot(void *vksampler)
  {
      if (!vksampler || ensure_descriptors() || !g_heapSet || !g_heap_sampler_binding) return 0;
-@@ -2632,16 +2727,15 @@
+@@ -2632,16 +2728,15 @@
  static pthread_mutex_t g_keep_lock = PTHREAD_MUTEX_INITIALIZER;
  static VkCommandPool g_keep_pool[NVMTL_KEEP]; static unsigned g_keep_npool;
  static nvmtl_address_page *g_keep_page[NVMTL_KEEP]; static unsigned g_keep_npage;
@@ -302,7 +321,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  }
  static VkCommandPool nvmtl_keep_pool_pop(void)
  {
-@@ -3131,7 +3225,7 @@
+@@ -3131,7 +3226,7 @@
      if (index >= NVMTL_NTEX) { nvlog("bind texture: index %u is outside [0,%d)", index, NVMTL_NTEX); return -1; }
      return nvmtl_bind_slot(c, set, NVMTL_NBUF + index, NVMTL_SLOT_TEX, img->view, 0);
  }
@@ -311,7 +330,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  {
      if (index >= NVMTL_NSAMP) { nvlog("bind sampler: index %u is outside [0,%d)", index, NVMTL_NSAMP); return -1; }
      return nvmtl_bind_slot(c, set, NVMTL_NBUF + NVMTL_NTEX + index, s ? NVMTL_SLOT_SAMP : NVMTL_SLOT_NONE, s ? s->s : NULL, 0);
-@@ -3450,23 +3544,28 @@
+@@ -3450,23 +3545,28 @@
  static NSData *nvmtl_address_shader_g0(const void *data, size_t len, uint32_t flags, uint32_t *info);
  static NSData *nvmtl_address_shader_g_uncached(const void *data, size_t len, uint32_t flags, uint32_t *info);
  static NSData *nvmtl_address_shader_g(const void *data, size_t len, uint32_t flags, uint32_t *info) {
@@ -357,7 +376,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      return d;
  }
  static NSData *nvmtl_address_shader_g_uncached(const void *data, size_t len, uint32_t flags, uint32_t *info) {
-@@ -4276,7 +4375,7 @@
+@@ -4276,7 +4376,7 @@
          VK_TRUE, VK_TRUE, VK_COMPARE_OP_LESS, VK_FALSE, VK_FALSE, { 0 }, { 0 }, 0.0f, 1.0f };
      VkGraphicsPipelineCreateInfo gp = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, NULL, 0, nstages, stages,
          &vi, &ia, td ? &tss : NULL, &vps, &rs, &ms, hasDepth ? &ds : NULL, &cb, &dsci, out->layout, out->rp, 0, VK_NULL_HANDLE, -1 };
@@ -366,7 +385,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      if (tcm) pvkDestroyShaderModule(g_dev, tcm, NULL);
      if (tvm) pvkDestroyShaderModule(g_dev, tvm, NULL);
      pvkDestroyShaderModule(g_dev, fmod, NULL);
-@@ -4390,7 +4489,7 @@
+@@ -4390,7 +4490,7 @@
      VkComputePipelineCreateInfo cpi = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, NULL, 0,
          { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_COMPUTE_BIT, mod, "main", NULL },
          out->layout, VK_NULL_HANDLE, -1 };
@@ -375,7 +394,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
      out->mod = mod;
      return 0;
  }
-@@ -4462,7 +4561,20 @@
+@@ -4462,7 +4562,20 @@
          VkComputePipelineCreateInfo cpi = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, NULL, 0,
              { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_COMPUTE_BIT, (VkShaderModule)p->mod, "main", &si },
              (VkPipelineLayout)p->layout, VK_NULL_HANDLE, -1 };
@@ -397,7 +416,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
          if (r != VK_SUCCESS) {
              if (found) pvkDestroyPipeline(g_dev, found, NULL);
              nvlog("vk: compute variant %ux%ux%u -> %d — this dispatch is SKIPPED", l[0], l[1], l[2], r); found = VK_NULL_HANDLE;
-@@ -4716,12 +4828,18 @@
+@@ -4716,12 +4829,18 @@
  }
  #define NVMTL_TSPOOL_MAX 256
  static VkQueryPool g_tspool[NVMTL_TSPOOL_MAX]; static unsigned g_ntspool; static pthread_mutex_t g_tspool_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -422,7 +441,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
  }
  static VkQueryPool nvmtl_tspool_pop(void) {
      VkQueryPool q = VK_NULL_HANDLE;
-@@ -4752,27 +4870,29 @@
+@@ -4752,27 +4871,29 @@
  int nvmtl_vk_cmd_begin(nvk_queue *q, nvk_cmdbuf *out)
  {
      (void)q;
@@ -457,7 +476,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
              out->timing_pool = timing;
              pvkCmdResetQueryPool(out->cb, timing, 0, 2);
              pvkCmdWriteTimestamp(out->cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timing, 0);
-@@ -5863,7 +5983,19 @@
+@@ -5863,7 +5984,19 @@
          }
          if (pre->n && pr == VK_SUCCESS) cbs[ncb++] = pre->cb.cb;
          else {
@@ -478,7 +497,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
              nvmtl_cmd_retire(&pre->cb); nvmtl_pre_drop(pre); pre->begun = 0;
          }
      }
-@@ -5874,11 +6006,12 @@
+@@ -5874,11 +6007,12 @@
      const uint64_t sE = nvmtl_perf_now();
      if (pt[0]) { pt[1] = pt[0] + (sA - pt[0]) + (sD - sC); pt[2] = pt[1] + (sB - sA) + (sE - sD); pt[3] = pt[2] + (sC - sB); }
      result = g_state == 1 ? pvkQueueSubmit(g_queue, 1, &si, fence) : VK_ERROR_DEVICE_LOST;
@@ -492,7 +511,17 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
          nvlog("vk: queue submit -> %d; disabling backend and retaining uncertain in-flight resources", result);
          return -2;
      }
-@@ -6308,8 +6441,9 @@
+@@ -5901,7 +6035,8 @@
+     // for ten budgets (50 s in WindowServer, ten minutes elsewhere) is given up as lost, so a stall nothing reports still ends.
+     const long give_up_ms = budget_ms * 10;
+     for (;;) {
+-        const long slice_ms = budget_ms < 250 ? 500 : budget_ms * 2;
++        const long slice_ms=x5_slice_ms(budget_ms,waited_ms);
++        if(!slice_ms){wr=VK_TIMEOUT;break;}
+         wr = pvkWaitForFences(g_dev, 1, &fence, VK_TRUE, (uint64_t)slice_ms * 1000 * 1000);
+         waited_ms = (long)((clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - w0) / 1000000ull);
+         if (wr != VK_TIMEOUT) break;
+@@ -6308,8 +6443,9 @@
  #endif
  static void nvmtl_copy_from_surface(void *dst, const void *src, size_t n)
  {
@@ -504,7 +533,7 @@ Base-SHA256: b75e638596b680735a64c47cc88bd835af649afcda73c30134fcbc1bd331c565
          nvmtl_copy_surface_stream(dst, src, n); return;
      }
  #endif
-@@ -6997,7 +7131,7 @@
+@@ -6997,7 +7133,7 @@
          VkComputePipelineCreateInfo pi = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, NULL, 0,
                                            stage, layout, VK_NULL_HANDLE, -1 };
          VkPipeline pipeline = VK_NULL_HANDLE;

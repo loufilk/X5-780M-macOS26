@@ -8,6 +8,8 @@
 #include "X5Gart.h"
 #include "X5Mes.h"
 #include "X5MesOwner.hpp"
+#include "X5Budget.h"
+#include <initializer_list>
 int main(){
     {
         uint64_t input[7]={5,1,2,3,4,5,6};
@@ -116,6 +118,17 @@ int main(){
         assert(!x5_mes_region(0x2576ffc,8,1) && !x5_mes_region(UINT64_MAX-3,4,0));
         assert(!x5_mes_region(X5_TMR_OFF,4,0) && !x5_mes_region(X5_RING_OFF,4,0));
         for(unsigned n=0;n<2048;n++)assert(x5_mes_region(0x2510000,n,0)==(n>0 && n<=1024 && !(n&3)));
+    }
+    {
+        assert(x5_budget_ms(nullptr,1)==5000 && x5_budget_ms("",0)==60000);
+        for(auto s:{"123oops","-1","99999999999999999999999","60001","0"," 1"})assert(x5_budget_ms(s,1)==5000);
+        assert(x5_budget_ms("1",1)==1 && x5_budget_ms("60000",1)==60000);
+        for(long i=1;i<=60000;i++){
+            long end=0;
+            unsigned n=0;
+            while(auto slice=x5_slice_ms(i,end)){end+=slice;assert(++n<=5);}
+            assert(end==10*i && x5_slice_ms(i,10*i-1)==1);
+        }
     }
     puts("X5 host checks passed");
 }

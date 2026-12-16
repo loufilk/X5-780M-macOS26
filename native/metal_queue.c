@@ -12,6 +12,7 @@
 #include <vulkan/vulkan.h>
 typedef uint32_t mach_port_t;
 #include "nvmtl_vk.h"
+#include "X5Budget.h"
 #include "MetalTypes.inc"
 #define NVMTL_WSEQ_BLIND 0xffffffffu
 #define F(name) static PFN_vk##name pvk##name

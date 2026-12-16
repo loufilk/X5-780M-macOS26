@@ -205,3 +205,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R167](docs/R167.md) Test the plugin queue implementation with ten Vulkan outcomes
 * [R168](docs/R168.md) Submit all translated graphics batches through the original NVMTL queue functions
 * [R169](docs/R169.md) Verify the NVMTL submission functions on the physical Windows Radeon 780M
+* [R170](docs/R170.md) Bound plugin fence wait arithmetic and publish the process budget atomically
