@@ -142,9 +142,11 @@ struct PhxBringup {
     x5::BootSession x5Fw;
     x5::Startup x5Start;
     x5::Queues x5Queues;
+    mutable unsigned layoutReads=0;
+    unsigned loseLayoutAt=0;
     bool x5Current(X5Layout &v)const{
         v={fbMcBase,fbPhys,fbSize,fbAperLen};
-        return live && x5_valid(v);
+        return ++layoutReads!=loseLayoutAt && live && x5_valid(v);
     }
     unsigned bootProperty=0,mesProperty=0;
     bool registryOnline=true;
@@ -346,10 +348,24 @@ static void failures(Memory &memory,Inputs &input){
     PhxBringup g(memory);
     g.live=false;
     assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnNotReady && !g.ringMc);
+    for(unsigned loss=1;loss<=3;loss++){
+        PhxBringup changing(memory);
+        changing.loseLayoutAt=loss;
+        auto &ring=memory.at(X5_RING_OFF);
+        auto &cmd=memory.at(X5_RING_OFF+PHX_PSP_CMD_REL);
+        ring=0xaabbccdd;cmd=0x7ab123cd;
+        assert(changing.pspRing(1,X5_RING_OFF,out)==kIOReturnNotReady);
+        assert(!changing.mailbox.held && !changing.posted && !changing.cmdMc);
+        assert(changing.x5DmaSeen==(loss==3) && changing.ringControlWrites==(loss==3));
+        assert(cmd==0x7ab123cd);
+        if(loss<3)assert(ring==0xaabbccdd);
+        else assert(changing.x5Start.step()==Step::Failed && changing.ringMc);
+    }
     g.live=true;g.control=0;
+    memory.at(X5_RING_OFF)=0xdeadbeef;
     assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnNotReady && !g.ringMc);
     g.control=PHX_MBOX_TOS_READY;g.createTimeout=true;
-    assert(!g.x5DmaSeen);
+    assert(!g.x5DmaSeen && memory.at(X5_RING_OFF)==0xdeadbeef);
     assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnTimeout && g.ringMc && g.x5DmaSeen);
     assert(g.x5Start.step()==Step::Failed && !g.mailbox.held && !g.posted);
     assert(g.pspRing(2,0,out)==kIOReturnNotPermitted && g.ringControlWrites==1 && g.ringMc);
