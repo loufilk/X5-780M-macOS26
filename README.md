@@ -119,3 +119,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R81](docs/R81.md) Remove large automatic buffers from Metal logging
 * [R82](docs/R82.md) Publish a stable default logging destination once
 * [R83](docs/R83.md) Count concurrent Metal allocations and command lifetimes atomically
+* [R84](docs/R84.md) Initialize pool reuse and timestamp limits outside hot logging
