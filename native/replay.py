@@ -14,8 +14,9 @@ PORT+=['rawFence', 'queueFence', 'adoptQueue']
 
 PORT+=['ringPut', 'gpuSubmit', 'gpuRetired', 'gpuRetiredLocked']
 
-def method(text,key):
-    pattern=r'^(?:IOReturn|void|bool|uint32_t|uint64_t) PhxBringup::'+key+r'\([^;{]*?\)(?: const)? \{.*?^\}'
+CLIENT=['ibCovered','doSubmit','retireFences','doWaitSeq']
+def method(text,key,owner='PhxBringup'):
+    pattern=r'^(?:IOReturn|void|bool|uint32_t|uint64_t) '+owner+'::'+key+r'\([^;{]*?\)(?: const)? \{.*?^\}'
     matches=re.findall(pattern,text,re.M|re.S)
     check(len(matches)==1,'kernel method '+key)
     return matches[0]
@@ -36,6 +37,12 @@ def prepare(base,tmp):
     (tmp/'Port.inc').write_text('\n'.join(methods)+'\n',encoding='utf8',newline='\n')
     decls=[body[:body.index('{')].replace('PhxBringup::','').strip()+';' for body in methods]
     (tmp/'Decls.inc').write_text('\n'.join(decls)+'\n')
+    client=[method(text,key,'IOAccelPhxNativeClient') for key in CLIENT]
+    (tmp/'Client.inc').write_text('\n'.join(client)+'\n',encoding='utf8',newline='\n')
+    helpers=[re.findall(r'^static bool '+key+r'\([^;{]*?\) \{.*?^\}',text,re.M|re.S)
+             for key in ['vaCanonical','shape']]
+    check(all(len(x)==1 for x in helpers),'missing client helper')
+    (tmp/'ClientFunctions.inc').write_text('\n'.join(x[0] for x in helpers)+'\n')
     return text
 
 def run(base,archive):
@@ -51,5 +58,5 @@ def run(base,archive):
         subprocess.run([env.get('CXX','clang++'),*flags,HERE/'replay.cpp','-o',exe],env=env,cwd=tmp,check=True,timeout=90)
         payload=b''.join(data for _,_,data in slices(archive))
         subprocess.run([exe],input=payload,env=env,cwd=tmp,timeout=90,check=True)
-        print('Patched methods',len(PORT),'hardware writes 0')
+        print('Patched methods',len(PORT)+len(CLIENT),'hardware writes 0')
 if __name__=='__main__':run(*(Path(a).resolve() for a in sys.argv[1:]))

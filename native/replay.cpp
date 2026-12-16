@@ -18,11 +18,19 @@
 #include "X5Submission.hpp"
 #include "Frame.inc"
 static uint64_t mach_absolute_time(){return 1;}
-static bool x5Wait(uint64_t started){assert(started==1);return false;}
+static bool x5Wait(uint64_t started,uint64_t=0){assert(started==1);return false;}
 static constexpr uint32_t kFirstUserVmid=8,kNumUserVmids=8;
-#define IOLog(...) ((void)0)
+template<typename... A> static void IOLog(A...){}
 enum IOReturn {kIOReturnSuccess,kIOReturnNotReady,kIOReturnBadArgument,kIOReturnNotPermitted,
-    kIOReturnExclusiveAccess,kIOReturnTimeout,kIOReturnIOError,kIOReturnUnsupported,kIOReturnBusy};
+    kIOReturnExclusiveAccess,kIOReturnTimeout,kIOReturnIOError,kIOReturnUnsupported,kIOReturnBusy,
+    kIOReturnNotFound,kIOReturnNoResources,kIOReturnNoMemory,kIOReturnNotOpen};
+struct IOExternalMethodArguments {
+    uint32_t scalarInputCount{},scalarOutputCount{},structureInputSize{},structureOutputSize{};
+    const void *structureInput{},*structureInputDescriptor{},*structureOutputDescriptor{};
+    const uint64_t *scalarInput{};
+    uint64_t *scalarOutput{};
+};
+#define bcopy(a,b,n) memcpy(b,a,n)
 struct IOLock {bool held=false;};
 static void IOLockLock(IOLock *x){assert(!x->held);x->held=true;}
 static void IOLockUnlock(IOLock *x){assert(x->held);x->held=false;}
@@ -54,6 +62,8 @@ struct PhxBringup {
     struct {uint64_t lastSeq=0,binding=17;} hwv[kNumUserVmids];
     bool vmCtx(uint32_t handle) const{return handle==91;}
     uint32_t vmBind(uint32_t handle) const{assert(vmCtx(handle) && gpuLock->held);return 8;}
+    bool debugEnabled()const{return false;}
+    bool x5Live(uint64_t t)const{return x5Queues.current(t);}
     bool vmHealthy()const{return healthy;}
     bool gpuReady() const{return x5Start.ready() && x5Queues.ready();}
     IOLock mailbox;
@@ -155,6 +165,7 @@ struct PhxBringup {
 };
 #include "Port.inc"
 #include "queue_replay.hpp"
+#include "client_replay.hpp"
 
 using Inputs=std::vector<uint8_t>[18];
 static IOReturn stage(PhxBringup &gpu,Inputs &bytes,unsigned i){
@@ -242,6 +253,7 @@ int main(){
         assert(boot(g,input,i)==kIOReturnSuccess);
         assert(!g.mailbox.held);
         queues(g,i);
+        clientTest(g,i);
     }
     puts("Posted and inspected both kernel PM4 routes, wrap and out-of-order retirement");
     puts("Both queue adoption orders passed, 20 invalid proof and topology cases rejected");

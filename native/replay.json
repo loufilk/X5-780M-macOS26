@@ -2,5 +2,6 @@
   "src/phxbringup/PhxNativeABI.h": "cb37e93dcab4faf8c9e672ad04793f2e363ae1e815c9913251cebcff5cd42c90",
   "src/phxbringup/PhxRange.h": "4f4bcc1259a13f97cfe3b6a9babc77a2879a66ab0fdf8a4e75b60aa2dced3f88",
   "src/phxbringup/PhxGpuQueue.h": "c719d777d9cfd35271d54d0a2000bb7119fd62853d41f1c105ef2e2d446a9cf4",
-  "src/amd/phx_topology.h": "28445bee8fc0f13a08aa52f114e4570ab6d6b8c068421dd10cf16023c06014d5"
+  "src/amd/phx_topology.h": "28445bee8fc0f13a08aa52f114e4570ab6d6b8c068421dd10cf16023c06014d5",
+  "src/phxbringup/PhxPendingFences.h": "8296619ca8d4be10f5d9bb6814262d74ba74d28ee7740591591964c0687281b1"
 }

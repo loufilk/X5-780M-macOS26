@@ -182,3 +182,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R144](docs/R144.md) Inspect every compute and graphics ring word issued by the real kernel methods
 * [R145](docs/R145.md) Validate every normalized IB before reserving a kernel ring slot
 * [R146](docs/R146.md) Require an engine-local completion value inside the active fence window
+* [R147](docs/R147.md) Drive the original user client submit, mapping coverage, fence and wait code
