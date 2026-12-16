@@ -400,3 +400,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R351](docs/R351.md) Run the reviewed 3D Metal translation on both Windows 780M queues
 * [R352](docs/R352.md) Drive both Windows queues through the original NVMTL region encoder
 * [R353](docs/R353.md) Embed the reviewed edge module for loader-free RADV probes
+* [R354](docs/R354.md) Send ragged dispatches through the RADV client and both kernel queue models

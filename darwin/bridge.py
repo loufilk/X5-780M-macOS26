@@ -9,7 +9,7 @@ from pins import images
 from mes_replay import compile_mes
 from metal_queue import compile_queue
 
-def bridge(work,include,base,archive,views=False,model=False):
+def bridge(work,include,base,archive,views=False,model=False,edges=False):
     views=views or model
     dll=work/'b/src/amd/vulkan/vulkan_radeon.dll'
     check(os.name=='nt' and dll.resolve().is_relative_to(work) and digest(dll)==(work/'mock.sha256').read_text().strip(),
@@ -56,6 +56,10 @@ def bridge(work,include,base,archive,views=False,model=False):
             if views:
                 check(re.findall(r'X5 pinned grids (\d+)',log)==['2','1']*((gfx+compute)//2),
                       'command and program coverage')
+            if exe.stem=='edge_trial':
+                calls=list(map(int,re.findall(r'X5 NVMTL queue (\d+)',log)))
+                check(calls==list(range(1,7)) and gfx+compute==6 and not (gfx and compute),'edge queue route')
+                check('"untouched":true' in log and '"hardware":false' in log,'edge fixture must not execute')
             if exe.stem=='gpu26':
                 pools=re.findall(r'X5 NVMTL pools (\d+) reused (\d+) drained (\d+)',log)
                 check(re.findall(r'X5 NVMTL clipped (\d+)',log)==['16'],'plugin scissor routing')
@@ -79,6 +83,17 @@ def bridge(work,include,base,archive,views=False,model=False):
             env.update(X5_TRANSFER_VIEWS='1')
         inspect=['-DX5_TRANSFER_INSPECT','-lbcrypt'] if views else []
         if model:inspect+=['-DX5_TRANSFER_MODEL']
+        if edges:
+            check(not views,'choose a single bridge case')
+            from shaderpack import pack
+            proof=pack(tmp,True)
+            plugin=compile_queue(base,include,tmp,env,['-DX5_EDGE_QUEUE',*[f for f in flags if f.startswith(('-fsanitize','-fno-sanitize'))]])
+            shader=build(ROOT/'native/edge_trial.cpp',['-DX5_DIRECT','-DX5_MOCK','-DX5_PLUGIN_QUEUE'],[plugin])
+            expected='"grids":6,"variants":24,"dispatches":78'
+            common=case(shader,{},6,0,expected)
+            dedicated=case(shader,{'X5_TEST_COMPUTE':'1'},0,6,expected)
+            return dict(hardware=False,untouched=True,edge=proof['edge'],submits=12,
+                        dispatches=156,results=dict(common=common,dedicated=dedicated))
         queue=build(ROOT/'native/queue.cpp',inspect)
         untouched='target regions remained untouched'
         def marker(rounds):
@@ -97,6 +112,6 @@ def bridge(work,include,base,archive,views=False,model=False):
         return dict(hardware=False,plugin_submits=70,
                 plugin_pools=dict(allocated_buffers=70,pool_reuses=67,pools_destroyed=3),transport='RADV to replayed client and queues',results=result)
 if __name__=='__main__':
-    check(len(sys.argv)>=5 and sys.argv[5:] in ([],['--views'],['--model']),'invalid bridge arguments')
+    check(len(sys.argv)>=5 and sys.argv[5:] in ([],['--views'],['--model'],['--edges']),'invalid bridge arguments')
     print(json.dumps(bridge(*(Path(x).resolve() for x in sys.argv[1:5]),
-                            views=sys.argv[5:]==['--views'],model=sys.argv[5:]==['--model'])))
+                            views=sys.argv[5:]==['--views'],model=sys.argv[5:]==['--model'],edges=sys.argv[5:]==['--edges'])))

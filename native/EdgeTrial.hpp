@@ -71,7 +71,11 @@ struct EdgeTrial:Trial {
         }
 #endif
         finish(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
+#ifdef X5_MOCK
+        unchanged();++recorded;
+#else
         require(x5_edge_match(ptr,total,index),"3D guard or position mismatch");
+#endif
         clearVariants();
     }
 };
