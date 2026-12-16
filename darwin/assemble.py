@@ -37,6 +37,8 @@ def assemble(work,base,sdk,include,dest):
         link('devices.o',rt/PROBE,['Foundation','CoreAudio','AVFoundation','CoreMedia','Metal'])
         guard(rt,record,files)
         result=pair(rt,work)
+        import dispatch
+        result.update(dispatch=dispatch.audit(tmp/'src/nmplugin/nvmtl_vk.c',rt/'nvmtl/libvulkan_radeon.dylib',plugin))
         result.update(metal_inputs=count,selectors=selectors)
         (rt/'pair.json').write_text(json.dumps(result,indent=2)+'\n',newline='\n')
         check(not dest.exists(),'destination appeared')
