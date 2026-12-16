@@ -16,7 +16,7 @@ PORT+=['ringPut', 'gpuSubmit', 'gpuRetired', 'gpuRetiredLocked']
 
 PORT+=['sampleIdle','mesState','mesUpload','bootSession','vramRead']
 PORT+=['ptTable','ptTablePhys','vmPte','vmFlushTlb','vmidAlloc','vmBind','vmidFree','vmMap','vmUnmap']
-PORT+=['beginAccess','endAccess','readRegs','writeReg','doorbellWrite']
+PORT+=['setPowerState','beginAccess','endAccess','readRegs','writeReg','doorbellWrite']
 CLIENT_SETUP=['doReadRegs','doDbgWriteReg','doDbgDoorbell','doDbgAdoptQueue']
 CLIENT=CLIENT_SETUP+['externalMethod','dispatchMethod','clientMemoryForType','doBoImportHost','doBoFree','doBoCreate','boRelease','doCtx','doIdleSample','doX5Binding','doX5Progress','ibCovered','doSubmit','retireFences','doWaitSeq','doGemVa','waitIdle']
 def method(text,key,owner="PhxBringup"):

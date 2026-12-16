@@ -413,3 +413,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R364](docs/R364.md) Revalidate the PCI window on every resumed drain sample
 * [R365](docs/R365.md) Require consistent aperture and flush samples across wake
 * [R366](docs/R366.md) Keep pre-ring SMU transactions closed across a power loss
+* [R367](docs/R367.md) Replay power loss on the actual PSP failure paths

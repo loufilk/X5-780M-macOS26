@@ -21,6 +21,7 @@ struct IOAccelPhxNativeClient;
 #include "X5Binding.h"
 #include "X5MesOwner.hpp"
 #include "X5Queues.hpp"
+#include "X5Pci.hpp"
 #include "PhxGpuQueue.h"
 #include "X5Phoenix.hpp"
 #include "X5Submission.hpp"
@@ -77,6 +78,7 @@ static void IODelay(unsigned us){fakeTime+=uint64_t(us)*1000+preempt;++spins;del
 struct Memory {
     std::vector<uint32_t> data;
     explicit Memory(uint32_t length=84*X5_MIB):data(length/4){}
+    uint64_t getPhysicalAddress()const{return 0x900000000ull;}
     size_t getLength() const{return data.size()*4;}
     uintptr_t getVirtualAddress(){return reinterpret_cast<uintptr_t>(data.data());}
     uint32_t &at(uint64_t off){assert(!(off&3) && off/4<data.size());return data[off/4];}
@@ -86,7 +88,28 @@ using UInt32=uint32_t;
 using IOOptionBits=uint32_t;
 static void IORWLockRead(IOLock *p){IOLockLock(p);}
 static void IORWLockUnlock(IOLock *p){IOLockUnlock(p);}
+struct IOService {
+    uint16_t configRead16(int){return 6;}
+    bool removed=false;
+    void removeProperty(const char *name){
+        assert(!strcmp(name,"nmxgpu-claimed"));removed=true;
+    }
+};
+static constexpr auto kIOPMAckImplied=kIOReturnSuccess,IOPMAckImplied=kIOReturnSuccess;
+static constexpr int kIOPCIConfigCommand=4;
+static void IORWLockWrite(IOLock *p){IOLockLock(p);}
 struct PhxBringup {
+    IOService provider,*pci=&provider;
+    uint64_t fbAperPhys=0x900000000ull;
+    bool x5Identity()const{return live;}
+    bool x5WindowsValid()const{return live;}
+    bool x5FlushWindow(uint32_t &n)const{n=1024;return live;}
+    void x5ArmTick(){assert(lifecycle.held && !isSleeping && !hangCall);hangCall=true;}
+    void x5CancelTick(){assert(lifecycle.held && isSleeping && hangCall);hangCall=false;}
+    uint64_t publishedEpoch=1;
+    unsigned waiting=0;
+    bool drainFailed=false,heldWake=false;
+
     IOLock lifecycle;
     IOLock *lifecycleLock=&lifecycle;
     bool stopped=false;
@@ -154,13 +177,17 @@ struct PhxBringup {
     x5::Queues x5Queues;
     mutable unsigned layoutReads=0;
     unsigned loseLayoutAt=0,moveAfter=0;
-    bool x5Current(X5Layout &v)const{
+    bool x5Current(X5Layout &v,bool=false)const{
         v={fbMcBase,fbPhys,fbSize,fbAperLen};
         return ++layoutReads!=loseLayoutAt && live && x5_valid(v);
     }
     unsigned bootProperty=0,mesProperty=0;
     bool registryOnline=true;
     void setProperty(const char *name,uint64_t value,unsigned width){
+        if(!strcmp(name,"phx-x5-wake-epoch")){assert(width==64);publishedEpoch=value;return;}
+        if(!strcmp(name,"phx-x5-drain-pending")){assert(width==32);waiting=unsigned(value);return;}
+        if(!strcmp(name,"phx-x5-drain-us")){assert(width==64);return;}
+        if(!strcmp(name,"phx-hdp-flush-dword")){assert(width==32 && value==1024);return;}
         if(!strcmp(name,"phx-x5-tmr-stop")){
             assert(width==64 && value && !tmrStop);
             tmrStop=value;
@@ -179,9 +206,13 @@ struct PhxBringup {
         startup=uint32_t(value);
     }
     void setProperty(const char *name,bool value){
-        if(!strcmp(name,"phx-x5-online")){assert(!value);registryOnline=false;return;}
-        assert(!strcmp(name,"phx-x5-queues-ready") && !queuePublished && value);
-        queuePublished=true;
+        if(!strcmp(name,"phx-x5-online")){assert(!value || (!isSleeping && hangCall));registryOnline=value;return;}
+        if(!strcmp(name,"phx-x5-wake-held")){heldWake=value;return;}
+        if(!strcmp(name,"phx-x5-drain-failed")){drainFailed=value;return;}
+        if(!strcmp(name,"phx-x5-drain-unmapped") || !strcmp(name,"phx-x5-start-interrupted") ||
+           !strcmp(name,"phx-x5-drain-timeout")){assert(isSleeping);return;}
+        assert(!strcmp(name,"phx-x5-queues-ready") && (value?!queuePublished:isSleeping));
+        queuePublished=value;
     }
     void hdpFlush(){++flushes;}
     uint32_t rreg(uint32_t reg)const{
@@ -359,8 +390,14 @@ static void failures(Memory &memory,Inputs &input){
             assert(g.pspCtl(2,0,out)==kIOReturnNotReady);
             assert(g.pspRing(2,0,out)==kIOReturnNotPermitted && g.ringControlWrites==1);
             assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnExclusiveAccess);
+            const auto ring=g.ringMc,cmd=g.cmdMc;
+            assert(!g.setPowerState(0,g.pci) && !g.setPowerState(1,g.pci));
+            assert(g.drainFailed && g.heldWake && !g.publishedEpoch && !g.registryOnline);
+            assert(g.isSleeping && !g.hangCall && !g.gpuReady() && g.pci->removed);
+            assert(ring && cmd && g.ringMc==ring && g.cmdMc==cmd && g.x5Start.step()==Step::Failed);
         }
     }
+    puts("Power loss after 42 command failures preserved PSP state");
     PhxBringup g(memory);
     g.live=false;
     assert(g.pspRing(1,X5_RING_OFF,out)==kIOReturnNotReady && !g.ringMc);
