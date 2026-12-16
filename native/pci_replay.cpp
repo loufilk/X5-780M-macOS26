@@ -100,6 +100,7 @@ static void attempt(IOPCIDevice &dev,bool allow=false,IOService *other=nullptr,u
         ++accepted;
     }else{
         assert(!sim.published && !sim.events && sim.configWrites==writes);
+        if(sim.loseOnRead)assert(sim.reads==sim.loseOnRead);
         assert(dev.cmd==before && !dev.props.count("model") && !dev.props.count("VRAM,totalMB"));
         ++rejected;
     }
@@ -349,12 +350,28 @@ int main(){
         d.maps[i].length=d.resources[i].length=0;
         attempt(d);d.maps[i]=d.resources[i]=keep;
     }
-    // All three snapshots must agree before changing the PCI command word.
-    for(unsigned i=1;i<=9;i++){sim.badRead=i;attempt(d);}
-    for(unsigned i=13;i<=14;i++){sim.badRead=i;attempt(d,false,nullptr,2);}
+    // Include the initial HDP sample before enabling bus mastering.
+    for(unsigned i=1;i<=11;i++){sim.badRead=i;attempt(d);}
+    for(unsigned i=15;i<=16;i++){sim.badRead=i;attempt(d,false,nullptr,2);}
+    sim.flushMoveAt=11;attempt(d);
+    sim.flushMoveAt=15;attempt(d,false,nullptr,2);
+    sim.flushMoveAt=16;attempt(d,false,nullptr,2);
+    // Each boundary must stop the next MMIO sample. A pre-enabled device
+    // must never be disabled by this driver, even when it vanishes.
+    d.cmd=6;
+    for(unsigned after:{3u,6u,9u,11u,14u,16u})for(unsigned loss=1;loss<=6;loss++){
+        sim.loseOnRead=after;sim.loss=loss;
+        attempt(d);
+    }
+    d.cmd=2;
+    for(unsigned after:{14u,16u})for(unsigned loss=4;loss<=6;loss++){
+        sim.loseOnRead=after;sim.loss=loss;
+        attempt(d,false,nullptr,2);
+    }
+    puts("42 cold PCI window losses and 3 unstable HDP samples rejected");
     sim.noTimer=true;attempt(d);
     sim.blackout=true;attempt(d,false,nullptr,1);
-    for(unsigned i=10;i<=12;i++){sim.badRead=i;attempt(d,false,nullptr,2);}
+    for(unsigned i=12;i<=14;i++){sim.badRead=i;attempt(d,false,nullptr,2);}
     sim.badPm=true;attempt(d,false,nullptr,2);
     d.cmd=6;sim.badPm=true;attempt(d);
     d.cmd=2;
