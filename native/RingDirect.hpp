@@ -1,6 +1,7 @@
 #pragma once
 #include "BootClient.hpp"
 #include "RingTrial.hpp"
+#include "X5Binding.h"
 namespace x5ring {
 template<class Transport> struct Direct {
     Transport &dev;
@@ -18,6 +19,14 @@ template<class Transport> struct Direct {
         size_t written=size;
         io=dev.exchange(op,in,n,data,bytes,out,got,dest,size?&written:nullptr);
         return !io && got==want && written==size;
+    }
+    uint64_t identity[X5_BIND_LEN]{};
+    bool binding(){
+        uint64_t request=X5_BIND_V1,data[X5_BIND_LEN]{};
+        if(!call(X5_SEL_BINDING,&request,1,nullptr,0,data,X5_BIND_LEN) || !x5_binding_valid(data) ||
+           data[X5_B_EPOCH]!=trace.epoch || !dev.matches(data))return false;
+        if(identity[0])return x5_binding_same(identity,data);
+        memcpy(identity,data,sizeof data);return true;
     }
     bool context(bool alloc){
         phxn_ctx in{alloc?PHX_AMDGPU_CTX_OP_ALLOC_CTX:PHX_AMDGPU_CTX_OP_FREE_CTX,0,ctx,0},out{};
@@ -66,7 +75,7 @@ template<class Transport> struct Direct {
            !x5client::BootClient<Transport>(dev,r).probe(layout))return false;
         trace.epoch=dev.epoch;
         uint64_t info[X5_PROGRESS_LEN]{};
-        if(!progress(info) || !x5_progress_valid(info) || info[X5_P_EPOCH]!=trace.epoch ||
+        if(!binding() || !progress(info) || !x5_progress_valid(info) || info[X5_P_EPOCH]!=trace.epoch ||
            info[X5_P_SUBMIT] || !context(true))return false;
         phxn_gem_create_in bo{sizeof(Arena),4096,PHX_AMDGPU_GEM_DOMAIN_GTT,
                              PHX_AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED};
@@ -88,7 +97,7 @@ template<class Transport> struct Direct {
                 const Pattern pattern{mix(197,i+65*high),bool(high)};
                 if(!pair(*this,arena,ctx,handle,pattern,bool(i%2),trace))return false;
             }
-            if(!bind(base,false))return false;
+            if(!binding() || !bind(base,false))return false;
         }
         const uint64_t id=handle;
         if(!unmap() || !call(PHXN_SEL_BOFREE,&id,1,nullptr,0,nullptr,0) ||

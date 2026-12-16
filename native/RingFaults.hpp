@@ -59,6 +59,8 @@ struct Anomaly : RingHost {
     uint32_t exchange(uint32_t op,const uint64_t *in,uint32_t n,const void *data,
                       size_t bytes,uint64_t *out,uint32_t &count,void *dest,size_t *size){
         const auto kr=RingHost::exchange(op,in,n,data,bytes,out,count,dest,size);
+        if(op==X5_SEL_BINDING && fault>=21 && engine.submitted==((fault-21)/X5_BIND_LEN)*4)
+            out[(fault-21)%X5_BIND_LEN]^=1;
         if(op==PHXN_SEL_BOCREATE){
             if(fault==4)out[0]=0;
             if(fault==5)out[1]+=4096;
@@ -88,7 +90,7 @@ struct Anomaly : RingHost {
     }
 };
 static void anomalies(PhxBringup &g){
-    for(unsigned fault=1;fault<=20;++fault){
+    for(unsigned fault=1;fault<=53;++fault){
         assert(g.vmidAlloc()==1);
         Anomaly port(g);
         port.fault=fault;
@@ -98,9 +100,9 @@ static void anomalies(PhxBringup &g){
             if(fault>=13 && fault<=16)assert(driver.trace.mismatch<words);
         }
         assert(port.maps==port.unmaps && !port.frees);
-        assert(port.engine.submitted==(fault==3?8u:fault<=7?0u:fault==16?2u:1u));
+        assert(port.engine.submitted==(fault>=21?((fault-21)/X5_BIND_LEN)*4:fault==3?8u:fault<=7?0u:fault==16?2u:1u));
         assert(g.gpuRetired()==g.gSeq && g.vmidFree(1,g.gSeq));
     }
-    puts("20 malformed allocations, maps, waits, epochs and readbacks rejected");
+    puts("53 malformed allocations, maps, waits, bindings, epochs and readbacks rejected");
 }
 }

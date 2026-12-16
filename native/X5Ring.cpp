@@ -7,6 +7,10 @@
 namespace x5ring {
 struct Darwin : x5client::Device {
     bool connect(){return Device::connect(X5_QUEUES);}
+    bool matches(const uint64_t *v)const{
+        return initial.service==v[X5_B_SERVICE] && initial.parent==v[X5_B_PARENT] &&
+               initial.cu==v[X5_B_CU] && initial.rb==v[X5_B_RB];
+    }
     uint32_t exchange(uint32_t op,const uint64_t *in,uint32_t n,const void *data,size_t bytes,
                       uint64_t *out,uint32_t &count,void *dest,size_t *size){
         return IOConnectCallMethod(port,op,in,n,data,bytes,out,&count,dest,size);
@@ -27,11 +31,11 @@ int main(int argc,const char **argv){
     x5ring::Direct driver(port);
     const bool ok=driver.run(rounds);
     const auto &s=driver.trace;
-    printf("{\"mode\":\"direct-ib\",\"service\":%llu,\"parent\":%llu,\"ok\":%s,\"epoch\":%llu,\"first\":%llu,\"last\":%llu,"
+    printf("{\"mode\":\"direct-ib\",\"service\":%llu,\"parent\":%llu,\"cu\":%llu,\"rb\":%llu,\"ok\":%s,\"epoch\":%llu,\"first\":%llu,\"last\":%llu,"
            "\"graphics\":%u,\"compute\":%u,\"submits\":%u,\"waits\":%u,\"passed\":%u,"
            "\"words\":%u,\"phase\":%u,\"mismatch\":%u,\"selector\":%u,\"io_result\":%u}\n",
            (unsigned long long)port.entry,(unsigned long long)port.initial.parent,
-           ok?"true":"false",(unsigned long long)s.epoch,(unsigned long long)s.first,
+           driver.identity[X5_B_CU],driver.identity[X5_B_RB],ok?"true":"false",(unsigned long long)s.epoch,(unsigned long long)s.first,
            (unsigned long long)s.last,s.graphics,s.compute,s.submits,s.waits,s.passed,
            s.passed*x5ring::words,s.phase,s.mismatch,driver.last,driver.io);
     return ok?0:1;

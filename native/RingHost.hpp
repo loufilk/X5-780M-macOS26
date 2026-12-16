@@ -29,6 +29,10 @@ struct RingHost {
         gpu.debug=false;
     }
     bool connect(){return !c.hello;}
+    bool matches(const uint64_t *v)const{
+        return gpu.serviceID==v[X5_B_SERVICE] && gpu.parentID==v[X5_B_PARENT] &&
+               gpu.x5Topology.enabled_rb_pipes_mask==v[X5_B_RB];
+    }
     bool stable(uint64_t state){return gpu.startup==state && epoch==gpu.x5Epoch();}
     uint32_t call(uint32_t op,const uint64_t *in,uint32_t n,const uint8_t *p,
                   uint32_t bytes,uint64_t *out,uint32_t &count){

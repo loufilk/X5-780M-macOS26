@@ -111,7 +111,7 @@ int main(){
         assert(driver.trace.passed==rounds*4 && transport.engine.submitted==rounds*4);
         assert(!transport.c.ctx[1] && g.vmidFree(1,g.gSeq));
     }
-    assert(shortCalls==39);
+    assert(shortCalls==42);
     lab::interrupted(g,shortCalls);
     lab::anomalies(g);
     puts("Both direct client modes checked with one map, one unmap and one release each");
