@@ -25,6 +25,7 @@ struct Channel {
         a.scalarOutput = out;
         assert(!op || client.hello);
         switch (op) {
+        case X5_SEL_BOOT: return client.doBootSession(&a);
         case PHXN_SEL_HELLO: return client.doHello(&a);
         case X5_SEL_LAYOUT: return client.doX5Layout(&a);
         case PHXN_SEL_DBG_PSP_RING: return client.doDbgPspRing(&a);
@@ -49,6 +50,26 @@ int main(){
     }, [](const Pin &, const uint8_t *){ return true; }));
     assert(getchar() == EOF);
     Memory aperture;
+    {
+        PhxBringup g(aperture);
+        Channel a(g), b(g);
+        a.client.hello = b.client.hello = true;
+        uint64_t words[X5_BOOT_WORDS]{};
+        auto session = [&](Channel &c, uint64_t op, uint64_t epoch) {
+            const uint64_t in[]{X5_BOOT_V1,op,epoch};
+            unsigned n = X5_BOOT_WORDS;
+            return c.call(X5_SEL_BOOT,in,3,nullptr,0,words,n);
+        };
+        const auto epoch = g.x5Epoch();
+        assert(!session(a,X5_BOOT_QUERY,0) && words[1]==epoch && !words[2]);
+        assert(session(a,X5_BOOT_BEGIN,0) && session(a,X5_BOOT_BEGIN,epoch+1));
+        assert(!session(a,X5_BOOT_BEGIN,epoch) && words[2]==X5_RESERVED && words[3]);
+        assert(session(b,X5_BOOT_BEGIN,epoch) && !words[3]);
+        assert(session(a,X5_BOOT_SEAL,epoch) && session(b,X5_BOOT_SEAL,epoch));
+        g.x5Fw.close(&a.client);
+        assert(!session(b,X5_BOOT_QUERY,epoch) && words[2]==X5_INTERRUPTED);
+        assert(session(b,X5_BOOT_BEGIN,epoch));
+    }
     for (unsigned i = 0; i <= 25; ++i) {
         PhxBringup g(aperture);
         Receipt r{};
@@ -69,7 +90,7 @@ int main(){
         } else {
             assert(g.startup == 2 && g.posted == 20 && g.tmrSetUp);
             assert(!g.gpuReady() && r.chunks == 408 && r.loads == 17);
-            printf("8 patched selectors, %u calls, 20 PSP completions, %u bytes, SMU acknowledged\n",
+            printf("9 patched selectors, %u calls, 20 PSP completions, %u bytes, SMU acknowledged\n",
                    r.calls, r.bytes);
         }
     }

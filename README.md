@@ -225,3 +225,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R184](docs/R184.md) Link a Darwin file verifier and unique IOKit service probe
 * [R185](docs/R185.md) Drive the patched Darwin startup selectors from the actual client
 * [R186](docs/R186.md) Reserve one connection for the entire firmware transaction
+* [R187](docs/R187.md) Bind startup reservation to the live Darwin wake epoch

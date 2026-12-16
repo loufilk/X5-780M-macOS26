@@ -84,6 +84,7 @@ struct PhxBringup {
     bool createTimeout=false;
     uint32_t control=PHX_MBOX_TOS_READY;
     x5::MesOwner x5Mes;
+    x5::BootSession x5Fw;
     x5::Startup x5Start;
     x5::Queues x5Queues;
     bool x5Current(X5Layout &v)const{
