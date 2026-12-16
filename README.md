@@ -116,3 +116,4 @@ Required Notice: Copyright (c) 2026 NullMoth Systems (https://nullmothsystems.co
 * [R78](docs/R78.md) Match RADV driver properties and compute limits to Phoenix
 * [R79](docs/R79.md) Gate Metal readiness on queue and rendering entry points
 * [R80](docs/R80.md) Bind the runtime acceptance check to the rebuilt provider
+* [R81](docs/R81.md) Remove large automatic buffers from Metal logging
