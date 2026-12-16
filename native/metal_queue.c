@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: MIT
+// Queue methods are generated unchanged from the pinned plugin at build time.
+// Replace unrelated encoder/query services, never Vulkan entry points in integrated mode.
+#include <assert.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <time.h>
+#include <vulkan/vulkan.h>
+typedef uint32_t mach_port_t;
+#include "nvmtl_vk.h"
+#include "MetalTypes.inc"
+#define NVMTL_WSEQ_BLIND 0xffffffffu
+#define F(name) static PFN_vk##name pvk##name
+F(QueueSubmit);F(EndCommandBuffer);F(CreateFence);F(DestroyFence);F(WaitForFences);
+F(CmdWriteTimestamp);F(CmdPipelineBarrier);F(GetQueryPoolResults);F(DestroyQueryPool);
+#undef F
+static VkDevice g_dev;
+static VkQueue g_queue;
+static VkPhysicalDeviceLimits g_lim;
+static _Atomic int g_state=1;
+static _Atomic long g_slow_submit_ms;
+static _Atomic uint64_t g_submit_wait_ns,g_submit_waits;
+static unsigned g_peak_sets,g_peak_fbs,g_ndescPools,g_timestamp_bits=64;
+static uint64_t g_pt_seq,g_pre_fail,g_pre_subs,g_pre_copies,g_pre_fills,g_pre_bytes,g_cmd_submitted;
+static _Thread_local int g_perf_kind;
+static _Thread_local nvmtl_prologue *g_pre_cur;
+static pthread_mutex_t nvmtl_submit_mutex=PTHREAD_MUTEX_INITIALIZER;
+void (*nvmtl_pre_submit_hook)(void);
+void (*nvmtl_pre_release_hook)(void *);
+static unsigned retired;
+static uint32_t witness;
+static int verdict=1;
+static const char *getprogname(void){return "WindowServer";}
+static void nvlog(const char *fmt,...){(void)fmt;}
+static void nvmtl_subwho_note(const char *who,int event){(void)who;(void)event;}
+static void nvmtl_cmd_retire(nvk_cmdbuf *c){assert(c->cb);++retired;c->cb=NULL;}
+static int nvmtl_counter_flush(nvk_cmdbuf *c){(void)c;return 0;}
+static int nvmtl_counter_reset_finish(nvk_cmdbuf *c,VkCommandBuffer *cb){(void)c;*cb=NULL;return 0;}
+static nvmtl_gpu_clock nvmtl_clock_snapshot(void){return (nvmtl_gpu_clock){0};}
+uint64_t nvmtl_perf_now(void){return 0;}
+static void nvmtl_perf_submit(unsigned n,const uint64_t *times){(void)n;(void)times;}
+static int nvmtl_prologue_on(void){return 1;}
+static int nvmtl_keep_on(void){return !!witness;}
+static uint32_t nvmtl_wit_record(nvk_cmdbuf *c){(void)c;return witness;}
+static int nvmtl_keep_verdict(uint32_t seq){assert(seq==witness);return verdict;}
+static void nvmtl_wit_control(uint32_t seq){assert(seq==witness);}
+static int nvmtl_rp_light(void){return 1;}
+int nvmtl_vk_interval_seconds(const nvmtl_gpu_interval *t,double *a,double *b){
+    (void)t;(void)a;(void)b;assert(0);return -1;
+}
+#define CLOCK_UPTIME_RAW 0
+#ifndef CLOCK_MONOTONIC_RAW
+#define CLOCK_MONOTONIC_RAW 1
+#endif
+static uint64_t now;
+static uint64_t clock_gettime_nsec_np(int which){(void)which;return now;}
+#include "MetalSubmit.inc"
+#ifdef X5_UNIT
+enum Fault {OK,ENCODE,MAIN_END,CREATE,PRE_END,SUBMIT,LATE,STALL,LOST,NO_WITNESS};
+static enum Fault fault;
+static unsigned destroyed,published,dropped,waits;
+static const VkCommandBuffer primary=(VkCommandBuffer)(uintptr_t)1;
+static const VkCommandBuffer upload=(VkCommandBuffer)(uintptr_t)2;
+static const VkFence marker=(VkFence)(uintptr_t)3;
+static void stage(void){
+    assert(g_pre_cur);
+    g_pre_cur->begun=g_pre_cur->n=g_pre_cur->nhold=1;
+    g_pre_cur->cb.cb=upload;
+    g_pre_cur->hold[0]=(void *)(uintptr_t)4;
+}
+static void drop(void *h){assert(h==(void *)(uintptr_t)4);++dropped;}
+static VKAPI_ATTR VkResult VKAPI_CALL end(VkCommandBuffer cb){
+    if((fault==MAIN_END && cb==primary) || (fault==PRE_END && cb==upload))return VK_ERROR_OUT_OF_HOST_MEMORY;
+    return VK_SUCCESS;
+}
+static VKAPI_ATTR VkResult VKAPI_CALL create(VkDevice d,const VkFenceCreateInfo *ci,const VkAllocationCallbacks *a,VkFence *f){
+    assert(d==g_dev && !a && ci->sType==VK_STRUCTURE_TYPE_FENCE_CREATE_INFO);
+    if(fault==CREATE)return VK_ERROR_OUT_OF_HOST_MEMORY;
+    *f=marker;return VK_SUCCESS;
+}
+static VKAPI_ATTR void VKAPI_CALL destroy(VkDevice d,VkFence f,const VkAllocationCallbacks *a){
+    assert(d==g_dev && f==marker && !a);++destroyed;
+}
+static VKAPI_ATTR void VKAPI_CALL barrier(VkCommandBuffer cb,VkPipelineStageFlags src,VkPipelineStageFlags dst,
+    VkDependencyFlags dep,uint32_t n,const VkMemoryBarrier *mb,uint32_t b,const VkBufferMemoryBarrier *buffers,
+    uint32_t i,const VkImageMemoryBarrier *images){
+    assert(!dep && n==1 && !b && !buffers && !i && !images);
+    if(cb==primary)assert(src==VK_PIPELINE_STAGE_ALL_COMMANDS_BIT && (dst&VK_PIPELINE_STAGE_HOST_BIT) &&
+                          (mb->dstAccessMask&VK_ACCESS_HOST_READ_BIT));
+    else assert(cb==upload && src==VK_PIPELINE_STAGE_TRANSFER_BIT && (mb->srcAccessMask&VK_ACCESS_TRANSFER_WRITE_BIT));
+}
+static VKAPI_ATTR VkResult VKAPI_CALL send_work(VkQueue q,uint32_t n,const VkSubmitInfo *si,VkFence f){
+    assert(q==g_queue && n==1 && si->commandBufferCount==2 && f==marker);
+    assert(si->pCommandBuffers[0]==upload && si->pCommandBuffers[1]==primary);
+    ++published;return fault==SUBMIT?VK_ERROR_DEVICE_LOST:VK_SUCCESS;
+}
+static VKAPI_ATTR VkResult VKAPI_CALL finish(VkDevice d,uint32_t n,const VkFence *f,VkBool32 all,uint64_t ns){
+    assert(d==g_dev && n==1 && *f==marker && all && ns>0 && ns<=10000000000ull);
+    ++waits;now+=ns;
+    if(fault==LOST)return VK_ERROR_DEVICE_LOST;
+    if(fault==STALL || (fault==LATE && waits==1))return VK_TIMEOUT;
+    return VK_SUCCESS;
+}
+static void exercise(enum Fault mode){
+    fault=mode;g_state=1;witness=7;verdict=mode==NO_WITNESS?-1:1;
+    retired=destroyed=published=dropped=waits=0;
+    now=0;nvk_cmdbuf cb={0};cb.cb=primary;cb.encoding_error=mode==ENCODE;
+    nvmtl_inflight pending;
+    int result=nvmtl_vk_submit_begin_at(&cb,&pending,"replay");
+    if(!result)result=nvmtl_vk_submit_finish(&pending);
+    assert(!pthread_mutex_trylock(&nvmtl_submit_mutex));
+    pthread_mutex_unlock(&nvmtl_submit_mutex);
+    if(mode==OK || mode==LATE){
+        assert(result==0 && retired==2 && published==1 && dropped==1 && destroyed==1 && g_state==1);
+        assert(waits==(mode==LATE?2u:1u));
+    }else if(mode<=PRE_END){
+        assert(result==-1 && !published && retired==1u+(mode==PRE_END) && g_state==1);
+        assert(dropped==(unsigned)(mode==PRE_END) && destroyed==dropped && !waits);
+    }else{
+        assert(result==-2 && published==1 && !retired && !destroyed && !dropped && g_state<0);
+        if(mode==STALL)assert(waits==5 && now==50000000000ull);
+        assert(nvmtl_vk_submit_begin_at(&cb,&pending,"after-fault")==-2 && published==1);
+    }
+}
+int main(void){
+    pvkEndCommandBuffer=end;pvkCreateFence=create;pvkDestroyFence=destroy;
+    pvkCmdPipelineBarrier=barrier;pvkQueueSubmit=send_work;pvkWaitForFences=finish;
+    nvmtl_pre_submit_hook=stage;nvmtl_pre_release_hook=drop;
+    for(int i=0;i<=NO_WITNESS;i++)exercise((enum Fault)i);
+    assert(g_cmd_submitted==6 && g_pre_fail==1);
+    puts("Ten Metal queue outcomes checked with simulated Vulkan responses");
+}
+#endif
